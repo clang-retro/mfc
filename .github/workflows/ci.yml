@@ -283,8 +283,8 @@ jobs:
           key: haiku-packages-${{ hashFiles('dmodem/platforms/haiku/haiku_sysroot.py') }}
       - name: Make the sysroot
         run: |
-          python3 dmodem/platforms/haiku/haiku_sysroot.py "$RUNNER_TEMP/haiku-sysroot" \
-            --cache haiku-packages haiku haiku_devel gcc gcc_syslibs gcc_syslibs_devel
+          python3 dmodem/platforms/haiku/haiku_sysroot.py --cache haiku-packages \
+            "$RUNNER_TEMP/haiku-sysroot" haiku haiku_devel gcc gcc_syslibs gcc_syslibs_devel
       - name: Build
         run: |
           make -j"$(nproc)" TARGET=x86_64-unknown-haiku SYSROOT="$RUNNER_TEMP/haiku-sysroot" \
