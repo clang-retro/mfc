@@ -114,9 +114,10 @@ static void TestChild() {
   if (!ok) return;
   DWORD n;
   CHECK(::WriteFile(inW, "at&f\r", 5, &n, NULL) && n == 5);
-  // Polled, as a program polls a helper's output without blocking.
+  // Polled, as a program polls a helper's output without blocking. The
+  // child can take some seconds to start in a virtual machine.
   DWORD avail = 0;
-  for (int i = 0; i < 500 && avail < 5; i++) {
+  for (int i = 0; i < 3000 && avail < 5; i++) {
     if (!::PeekNamedPipe(outR, NULL, 0, NULL, &avail, NULL)) break;
     if (avail < 5) ::Sleep(10);
   }
