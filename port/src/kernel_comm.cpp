@@ -527,6 +527,18 @@ std::string CommDevice(const std::string& name) {
   std::sort(devs.begin(), devs.end());
   if ((size_t)num <= devs.size()) return "/dev/" + devs[num - 1];
   return "-";
+#elif defined(__HAIKU__)
+  // The serial ports in /dev/ports, in order: pc_serial0 and the others
+  // on the board first, then usb0 and the others on USB.
+  std::vector<std::string> devs;
+  if (DIR* d = opendir("/dev/ports")) {
+    while (dirent* e = readdir(d))
+      if (e->d_name[0] != '.') devs.push_back(e->d_name);
+    closedir(d);
+  }
+  std::sort(devs.begin(), devs.end());
+  if ((size_t)num <= devs.size()) return "/dev/ports/" + devs[num - 1];
+  return "-";
 #else
   return "/dev/ttyS" + std::to_string(num - 1);
 #endif
@@ -590,12 +602,16 @@ BOOL WINAPI GetCommState(HANDLE h, LPDCB d) {
   d->DCBlength = sizeof(DCB);
   d->fBinary = 1;
   d->BaudRate = BaudOf(cfgetospeed(&t));
+#if CS5 == CS6  // Haiku: 7 and 8 bits only, and CS5 to CS7 are 0
+  d->ByteSize = (t.c_cflag & CSIZE) == CS8 ? 8 : 7;
+#else
   switch (t.c_cflag & CSIZE) {
     case CS5: d->ByteSize = 5; break;
     case CS6: d->ByteSize = 6; break;
     case CS7: d->ByteSize = 7; break;
     default: d->ByteSize = 8; break;
   }
+#endif
   d->Parity = NOPARITY;
   if (t.c_cflag & PARENB) {
 #ifdef CMSPAR

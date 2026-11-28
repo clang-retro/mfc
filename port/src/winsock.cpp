@@ -9,6 +9,9 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#ifdef __HAIKU__
+#include <sys/sockio.h>  // SIOCATMARK
+#endif
 #include <signal.h>
 #include <map>
 #include <set>
@@ -44,7 +47,9 @@ const ErrnoMap kErrors[] = {
     {EPROTOTYPE, WSAEPROTOTYPE},
     {ENOPROTOOPT, WSAENOPROTOOPT},
     {EPROTONOSUPPORT, WSAEPROTONOSUPPORT},
+#ifdef ESOCKTNOSUPPORT  // (not on Haiku)
     {ESOCKTNOSUPPORT, WSAESOCKTNOSUPPORT},
+#endif
     {EOPNOTSUPP, WSAEOPNOTSUPP},
     {EPFNOSUPPORT, WSAEPFNOSUPPORT},
     {EAFNOSUPPORT, WSAEAFNOSUPPORT},
@@ -60,7 +65,9 @@ const ErrnoMap kErrors[] = {
     {EISCONN, WSAEISCONN},
     {ENOTCONN, WSAENOTCONN},
     {ESHUTDOWN, WSAESHUTDOWN},
+#ifdef ETOOMANYREFS  // (not on Haiku)
     {ETOOMANYREFS, WSAETOOMANYREFS},
+#endif
     {ETIMEDOUT, WSAETIMEDOUT},
     {ECONNREFUSED, WSAECONNREFUSED},
     {ELOOP, WSAELOOP},

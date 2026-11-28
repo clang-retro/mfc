@@ -463,6 +463,7 @@ Backend* NewHeadlessBackend();
 Backend* NewX11Backend();  // NULL when there is no X display
 Backend* NewWaylandBackend();  // NULL when there is no Wayland compositor
 Backend* NewCocoaBackend();  // NULL except on macOS
+Backend* NewHaikuBackend();  // the Interface Kit, on Haiku only; NULL with no app_server
 Backend* NewMacBackend();  // the Toolbox, on the classic Mac OS only
 Backend* NewDosBackend();  // VESA or VGA, on 32-bit DOS only
 

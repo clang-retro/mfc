@@ -7,8 +7,8 @@
 // programs run without a display. Without it macOS uses Cocoa; elsewhere
 // the compositor is used when WAYLAND_DISPLAY names one, then the X
 // display when DISPLAY names one, and headless otherwise. On the classic
-// Mac OS the Toolbox shows the windows, and on 32-bit DOS the DOS backend
-// (backend_dos.cpp). WINPORT_SCREEN=WIDTHxHEIGHT sets the headless
+// Mac OS the Toolbox shows the windows, on Haiku the Interface Kit
+// (backend_haiku.cpp), and on 32-bit DOS the DOS backend (backend_dos.cpp). WINPORT_SCREEN=WIDTHxHEIGHT sets the headless
 // screen's size, and on DOS the screen mode's.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
@@ -104,6 +104,18 @@ Backend* GetBackend() {
     const char* name = getenv("WINPORT_BACKEND");
     Backend* b = NULL;
     if (!name || strcmp(name, "headless") != 0) b = NewMacBackend();
+    return b ? b : NewHeadlessBackend();
+  }();
+  return b;
+}
+#elif defined(__HAIKU__)
+// Haiku: the Interface Kit shows the windows, unless WINPORT_BACKEND is
+// "headless" or there is no app_server.
+Backend* GetBackend() {
+  static Backend* b = [] {
+    const char* name = getenv("WINPORT_BACKEND");
+    Backend* b = NULL;
+    if (!name || strcmp(name, "headless") != 0) b = NewHaikuBackend();
     return b ? b : NewHeadlessBackend();
   }();
   return b;

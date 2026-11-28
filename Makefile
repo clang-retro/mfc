@@ -25,7 +25,7 @@ TARGET ?= i586-pc-windows5.1-gnu
 # Linux and macOS targets (make TARGET=x86_64-linux-gnu, or
 # TARGET=arm64-apple-macos11) build over the portable Win32 layer in
 # port/, which goes into libwinport.a beside the MFC libraries.
-ifneq ($(findstring linux,$(TARGET))$(findstring darwin,$(TARGET))$(findstring apple,$(TARGET)),)
+ifneq ($(findstring linux,$(TARGET))$(findstring darwin,$(TARGET))$(findstring apple,$(TARGET))$(findstring haiku,$(TARGET)),)
 PORTABLE = 1
 endif
 # The classic Mac OS (make TARGET=m68k-apple-macos or
@@ -45,6 +45,16 @@ STDLIB = -nostdinc++ -isystem $(MACSDK_LIB)/include/c++/15.2.0/$(CLASSIC_TRIPLE)
   -isystem $(MACSDK_LIB)/include -I$(MACSDK)/include
 CLASSIC_FLAGS = $(if $(findstring m68k,$(TARGET)),-mcmodel=large) -femulated-tls \
   -fexceptions -frtti -ffunction-sections -fdata-sections -D_GNU_SOURCE
+endif
+# Haiku (make TARGET=x86_64-unknown-haiku SYSROOT=/path/to/haiku-sysroot
+# STDLIB=) builds over the portable layer with the Haiku backend
+# (backend_haiku.cpp and haiku_be.cpp), which shows the windows with the
+# Interface Kit. The sysroot has Haiku's packages extracted under
+# boot/system. The C++ library is libstdc++, which is Haiku's. See
+# docs/haiku.md.
+ifneq ($(findstring haiku,$(TARGET)),)
+HAIKU = 1
+HAIKU_FLAGS = -D_DEFAULT_SOURCE
 endif
 # 32-bit DOS (make TARGET=i386-pc-msdos BIN=/path/to/clang-dos/bin) also
 # builds over the portable layer, with the i386-msdos sysroot of
@@ -141,7 +151,7 @@ PORT_SRCS := $(filter-out $(patsubst %,port/src/%.cpp,$(CLASSIC_SKIP)),$(PORT_SR
 PORT_OBJS = $(patsubst port/src/%.cpp,$(OUT)/port/%.o,$(PORT_SRCS))
 ALL_CXXFLAGS += -Iport/include $(CLASSIC_FLAGS) $(DOS32_FLAGS)
 else
-ALL_CXXFLAGS += -Iport/include -fPIC
+ALL_CXXFLAGS += -Iport/include -fPIC $(HAIKU_FLAGS)
 endif
 PORT_LIB = $(OUT)/libwinport.a
 SCRNSAVE_LIBS = $(OUT)/libscrnsave.a $(OUT)/libscrnsavw.a
@@ -252,7 +262,14 @@ SHLIB_SYSLIBS = -framework Cocoa -framework OpenGL -lpthread
 SHLIB_FLAGS = -dynamiclib -Wl,-install_name,@rpath/$(notdir $@) -Wl,-rpath,@loader_path
 else
 SHLIB_EXT = so
+ifeq ($(HAIKU),1)
+# Haiku has dlopen and the threads in libroot. The Interface Kit is in
+# libbe, the sockets in libnetwork, and timegm and dl_iterate_phdr in
+# libbsd.
+SHLIB_SYSLIBS = -lbe -lnetwork -lbsd
+else
 SHLIB_SYSLIBS = -ldl -lpthread
+endif
 SHLIB_FLAGS = -shared -Wl,-soname,$(notdir $@) -Wl,-rpath,'$$ORIGIN'
 endif
 SHARED_DIR = $(OUT)/shared

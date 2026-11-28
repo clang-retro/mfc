@@ -354,6 +354,14 @@ std::vector<std::string> FontDirs() {
   dirs.push_back("/System/Library/Fonts");
   dirs.push_back("/Library/Fonts");
   if (home) dirs.push_back(std::string(home) + "/Library/Fonts");
+#elif defined(__HAIKU__)
+  // The fonts of the packages and those put in by hand, the user's first.
+  if (home) {
+    dirs.push_back(std::string(home) + "/config/non-packaged/data/fonts");
+    dirs.push_back(std::string(home) + "/config/data/fonts");
+  }
+  dirs.push_back("/boot/system/non-packaged/data/fonts");
+  dirs.push_back("/boot/system/data/fonts");
 #else
   if (const char* xdg = getenv("XDG_DATA_HOME"))
     dirs.push_back(std::string(xdg) + "/fonts");

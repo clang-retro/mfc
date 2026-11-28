@@ -542,6 +542,13 @@ program. Windows show on a VESA screen. See [docs/dos.md](docs/dos.md).
 layer for System 7 to Mac OS 9, with the C and C++ libraries of
 clang-retro/mac-sdk. The Toolbox shows the windows. See [docs/macos-classic.md](docs/macos-classic.md).
 
+### Haiku
+
+`make TARGET=x86_64-unknown-haiku SYSROOT=path/to/haiku-sysroot STDLIB= all`
+builds the library and the portable layer for Haiku (x86_64) with the
+system's clang. The Interface Kit shows the windows. See
+[docs/haiku.md](docs/haiku.md).
+
 ### Mac OS X 10.0 to 10.5
 
 `make TARGET=powerpc-apple-macosx10.4 SDK=path/to/MacOSX10.4u.sdk
