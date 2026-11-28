@@ -16,6 +16,11 @@
 
 #include <dirent.h>
 #include <dlfcn.h>
+// The headers of Haiku R1/beta5 have no RTLD_NOLOAD. There a dlopen of a library
+// that is loaded gives its handle, and of one that is not loads it.
+#ifndef RTLD_NOLOAD
+#define RTLD_NOLOAD 0
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -34,20 +39,8 @@
 #elif defined(__MSDOS__)
 #include <dos.h>  // __argc and __argv
 #include <link.h>
-#elif defined(__HAIKU__)
-#include <image.h>  // get_next_image_info
-#include <link.h>
-// Haiku's C library keeps the program's arguments here (it has no /proc).
-extern "C" int __libc_argc;
-extern "C" char** __libc_argv;
 #else
 #include <link.h>
-#endif
-
-// Haiku has no RTLD_NOLOAD. There a dlopen of a library that is loaded
-// gives its handle, and of one that is not loads it.
-#ifndef RTLD_NOLOAD
-#define RTLD_NOLOAD 0
 #endif
 
 #include <mutex>
@@ -63,6 +56,12 @@ extern "C" char** __libc_argv;
 extern char** environ;
 #endif
 extern "C" void _WinportAddResources(const void* anchor, const void* data, size_t size);
+#ifdef __HAIKU__
+#include "haiku.h"
+// libroot keeps main's arguments here.
+extern "C" int __libc_argc;
+extern "C" char** __libc_argv;
+#endif
 
 using namespace winport;
 
@@ -124,19 +123,17 @@ std::string ExecutablePath() {
     if (p.empty() || p.back() != '/') p += '/';
     p.append((const char*)app + 1, app[0] > 31 ? 31 : app[0]);
     return p;
+#elif defined(__HAIKU__)
+    // The path of the program's image, from the kernel.
+    std::string p;
+    if (haiku::ImagePath(&p)) return RealPath(p.c_str());
+    return std::string();
 #elif defined(__MSDOS__)
     // DOS gives the program's path after the environment (argv[0]).
     std::string p = __argc > 0 && __argv[0] ? __argv[0] : "";
     for (char& c : p)
       if (c == '\\') c = '/';
     return p;
-#elif defined(__HAIKU__)
-    // The image of the program itself (Haiku has no /proc).
-    image_info info;
-    int32 cookie = 0;
-    while (get_next_image_info(B_CURRENT_TEAM, &cookie, &info) == B_OK)
-      if (info.type == B_APP_IMAGE) return RealPath(info.name);
-    return std::string();
 #else
     char buf[PATH_MAX];
     ssize_t n = readlink("/proc/self/exe", buf, sizeof buf - 1);
@@ -846,7 +843,8 @@ std::vector<std::string> Argv() {
 #elif defined(__MSDOS__)
   for (int i = 0; i < __argc; i++) v.push_back(__argv[i]);
 #elif defined(__HAIKU__)
-  for (int i = 0; i < __libc_argc && __libc_argv; i++) v.push_back(__libc_argv[i]);
+  // libroot keeps the arguments that main got.
+  for (int i = 0; i < __libc_argc; i++) v.push_back(__libc_argv[i]);
 #else
   FILE* f = fopen("/proc/self/cmdline", "rb");
   if (f) {

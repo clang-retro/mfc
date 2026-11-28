@@ -705,12 +705,7 @@ std::string winport::ConfigDir() {
     base = x;
   } else {
     const char* h = getenv("HOME");
-#ifdef __HAIKU__
-    // Haiku keeps the settings of programs in ~/config/settings.
-    base = std::string(h && *h ? h : "/boot/home") + "/config/settings";
-#else
     base = std::string(h && *h ? h : "/tmp") + "/.config";
-#endif
   }
   return base + "/libmfc";
 }

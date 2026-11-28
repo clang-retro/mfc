@@ -528,8 +528,7 @@ std::string CommDevice(const std::string& name) {
   if ((size_t)num <= devs.size()) return "/dev/" + devs[num - 1];
   return "-";
 #elif defined(__HAIKU__)
-  // The serial ports in /dev/ports, in order: pc_serial0 and the others
-  // on the board first, then usb0 and the others on USB.
+  // The serial ports in /dev/ports (pc_serial0, usb0 and on), by name.
   std::vector<std::string> devs;
   if (DIR* d = opendir("/dev/ports")) {
     while (dirent* e = readdir(d))
@@ -602,7 +601,8 @@ BOOL WINAPI GetCommState(HANDLE h, LPDCB d) {
   d->DCBlength = sizeof(DCB);
   d->fBinary = 1;
   d->BaudRate = BaudOf(cfgetospeed(&t));
-#if CS5 == CS6  // Haiku: 7 and 8 bits only, and CS5 to CS7 are 0
+#ifdef __HAIKU__
+  // Haiku has 7 and 8 bits only: CS5, CS6 and CS7 are all 0.
   d->ByteSize = (t.c_cflag & CSIZE) == CS8 ? 8 : 7;
 #else
   switch (t.c_cflag & CSIZE) {

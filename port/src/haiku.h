@@ -1,17 +1,13 @@
-// haiku.h - between the Haiku backend's two halves: haiku_be.cpp, which
-// uses the Interface Kit and sees none of the Windows headers, and
-// backend_haiku.cpp, which uses the window manager and sees none of
-// Haiku's headers. Their types and macros clash, so neither includes the
-// other's.
+// haiku.h - between the two halves of the Haiku backend:
+// backend_haiku_be.cpp, which uses the Haiku API (BApplication, BWindow,
+// BView, BBitmap) and sees none of the Windows headers, and
+// backend_haiku.cpp, which uses the window manager and sees none of the
+// Haiku headers. Their types and macros clash, so neither includes the
+// other's headers.
 //
-// The Interface Kit runs each window in a thread of its own, and the
-// application's messages in one more. Input from those threads is put in
-// a queue, which Wait empties on the program's thread: the On functions
-// below are called there and only there, as the window manager needs.
-//
-// Coordinates are Windows' screen coordinates: from the top left of the
-// main screen, growing down, in pixels. Mouse positions are in the
-// window, from its top left.
+// Coordinates are screen pixels from the top left of the screen, as in
+// Windows. A window has no border from app_server: the window manager
+// draws the frame and the caption into the window's pixels.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: AGPL-3.0-only
@@ -22,67 +18,66 @@
 #include <stdint.h>
 
 #include <string>
+#include <vector>
 
 namespace winport {
 namespace haiku {
 
-// Called on the window manager's side (backend_haiku.cpp). A window is
-// known to the other side by its owner, an opaque pointer.
+// A window, known to the other half only through this pointer and the
+// owner pointer given to Create.
 struct Win;
-// Starts the application (BApplication) in a thread of its own. False
-// when there is no app_server to show windows on.
+
+// The modifier keys that are held, as one set of flags. Haiku's Command
+// key (the key marked Alt on a PC keyboard) is Alt, and its Option key
+// (the Windows key) is kWin, as their places on the keyboard say.
+enum { kShift = 1, kControl = 2, kAlt = 4, kWin = 8, kCapsLock = 16 };
+
+// Input that the windows receive. The window threads put it in a queue,
+// and Take gives it to the thread that waits for input.
+struct Event {
+  enum Kind { kMouseDown, kMouseUp, kMouseMove, kWheel, kKeyDown, kKeyUp, kActivated, kClose, kQuit } kind;
+  void* owner = NULL;  // the window's owner, or NULL for kQuit
+  int x = 0, y = 0;    // the mouse, in the window
+  int button = 0;      // 0 left, 1 right, 2 middle
+  float wheelX = 0, wheelY = 0;  // in notches: down and right are positive
+  unsigned mods = 0;   // the k flags above
+  unsigned key = 0;    // Haiku's key code (the key's place on the keyboard)
+  uint32_t ch = 0;     // the character the key types with its modifiers, or 0
+  uint32_t raw = 0;    // the character the key types without modifiers, or 0
+  bool active = false; // kActivated: the window became active (true) or not
+};
+
+// The path of the program's image (the executable), from the kernel;
+// false when there is none. kernel_module.cpp uses it.
+bool ImagePath(std::string* path);
+
+// Called on the window manager's side (backend_haiku.cpp).
+// Start makes the BApplication and runs it on a thread of its own. It
+// returns false when there is no app_server to connect to.
 bool Start();
 void ScreenSize(int* width, int* height);
-// The screen without the Deskbar, when the Deskbar is on one edge.
-void WorkArea(int* x, int* y, int* width, int* height);
-// A window with no border: the window manager draws the caption and the
-// frame. A popup (a menu, a drop-down, a tooltip) floats over the
-// program's windows and does not take the focus.
+// Makes a window. A popup (a menu, a tooltip, a drop-down list) floats
+// over the other windows and does not take the focus.
 Win* Create(void* owner, int x, int y, int width, int height, bool popup);
 void Destroy(Win* w);
-enum { kHide, kShow, kShowKey };
-void Show(Win* w, int how);
+void Show(Win* w, bool show, bool activate);
 void SetFrame(Win* w, int x, int y, int width, int height);
 void SetTitle(Win* w, const std::string& utf8);
-// Copies the part (x, y, width, height) of the window's pixels
-// (0x00RRGGBB in the machine's byte order, top row first, stride pixels
-// to a row, of a surface surfaceWidth by surfaceHeight) to the window,
-// and draws it.
-void Blit(Win* w, const uint32_t* pixels, int stride, int surfaceWidth, int surfaceHeight, int x, int y, int width,
-          int height);
-// The pointer's shape: a system cursor by its IDC_ number, or else the
+// Copies a rectangle of the window's pixels (0x00RRGGBB, top row first,
+// stride pixels to a row) and shows it. The rectangle is in the window.
+void Update(Win* w, const uint32_t* pixels, int width, int height, int stride, int x, int y, int cx, int cy);
+// The pointer's shape: a system cursor by its IDC_ number, or the
 // picture (ARGB, not premultiplied, top row first); hidden hides it.
 void SetCursor(bool hidden, int systemId, const uint32_t* argb, int width, int height, int hotX, int hotY);
-// The system clipboard: the number that changes each time something new
-// goes there, its text (false when it has none), and putting text there,
-// which returns the new number.
-uint32_t ClipboardCount();
+// The system clipboard: a number that changes when its contents change,
+// its text, and putting text there (which gives the new number).
+long ClipboardCount();
 bool ClipboardText(std::string* utf8);
-uint32_t SetClipboardText(const std::string& utf8);
-// Takes and handles input for up to timeout ms (-1 for no limit), or
-// until Wake.
-void Wait(long timeout);
+long SetClipboardText(const std::string& utf8);
+// Waits up to timeout ms (-1 for no limit) for input or Wake, and gives
+// the input that came.
+std::vector<Event> Take(long timeout);
 void Wake();
-
-// Called on the window manager's side, on the program's thread, with
-// the owner given to Create.
-enum { kShift = 1, kControl = 2, kAlt = 4, kWin = 8, kCapsLock = 16, kNumLock = 32 };
-enum { kMove, kDown, kUp };
-// button: 0 left, 1 right, 2 middle. x and y are in the window.
-void OnMouse(void* owner, int kind, int button, int x, int y, unsigned mods);
-// In notches: up and right are positive.
-void OnWheel(void* owner, int x, int y, double up, double right, unsigned mods);
-// A key, by Haiku's key code (a place on the keyboard), down or up, with
-// the UTF-8 text it types (empty for none) and the character it types
-// with no modifiers (rawChar, 0 for none).
-void OnKey(void* owner, bool down, unsigned code, unsigned mods, const std::string& text, unsigned rawChar);
-// A modifier key, down or up: mod is one of kShift, kControl, kAlt and
-// kWin, and right tells the right key from the left.
-void OnModifier(void* owner, unsigned mod, bool right, bool down);
-// The window has become the active one, or is no longer.
-void OnActivated(void* owner, bool active);
-// The system asks the program to quit (the Deskbar's Quit, or shutdown).
-void OnQuit();
 
 }  // namespace haiku
 }  // namespace winport

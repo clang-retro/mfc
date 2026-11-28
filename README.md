@@ -98,6 +98,10 @@ clang++ -std=c++17 -Ipath/to/mfc/port/include -Ipath/to/mfc/include app.cpp \
 On macOS the system libraries are `-framework Cocoa -framework OpenGL -lpthread` instead
 of `-ldl -lpthread`.
 
+The libraries also build for Haiku (`TARGET=x86_64-unknown-haiku` or
+`i586-pc-haiku`, with a sysroot from clang-retro/unix-sdk), where the
+windows show with the Be API. See [Haiku](docs/haiku.md).
+
 `make install` (to `/usr/local`, or `PREFIX=dir`; `DESTDIR` works too)
 puts the headers in `include/libmfc` (the portable layer's in
 `include/libmfc/winport`), the static libraries in `lib`, the shared
@@ -541,13 +545,6 @@ program. Windows show on a VESA screen. See [docs/dos.md](docs/dos.md).
 `TARGET=powerpc-apple-macos9`) builds the core classes and the portable
 layer for System 7 to Mac OS 9, with the C and C++ libraries of
 clang-retro/mac-sdk. The Toolbox shows the windows. See [docs/macos-classic.md](docs/macos-classic.md).
-
-### Haiku
-
-`make TARGET=x86_64-unknown-haiku SYSROOT=path/to/haiku-sysroot STDLIB= all`
-builds the library and the portable layer for Haiku (x86_64) with the
-system's clang. The Interface Kit shows the windows. See
-[docs/haiku.md](docs/haiku.md).
 
 ### Mac OS X 10.0 to 10.5
 
