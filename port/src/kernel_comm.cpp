@@ -527,6 +527,17 @@ std::string CommDevice(const std::string& name) {
   std::sort(devs.begin(), devs.end());
   if ((size_t)num <= devs.size()) return "/dev/" + devs[num - 1];
   return "-";
+#elif defined(__HAIKU__)
+  // The serial ports in /dev/ports (pc_serial0, usb0 and on), by name.
+  std::vector<std::string> devs;
+  if (DIR* d = opendir("/dev/ports")) {
+    while (dirent* e = readdir(d))
+      if (e->d_name[0] != '.') devs.push_back(e->d_name);
+    closedir(d);
+  }
+  std::sort(devs.begin(), devs.end());
+  if ((size_t)num <= devs.size()) return "/dev/ports/" + devs[num - 1];
+  return "-";
 #else
   return "/dev/ttyS" + std::to_string(num - 1);
 #endif

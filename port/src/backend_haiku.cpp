@@ -179,6 +179,19 @@ void Handle(const haiku::Event& e) {
         msg = up[e.button];
         g_buttons &= ~flag[e.button];
       }
+      // A disabled window (the owner of a modal dialog) takes no mouse
+      // input. A click on it brings its last active popup to the front,
+      // as on Windows.
+      if ((n->w->style & WS_DISABLED) && !GetCapture()) {
+        if (e.kind != Event::kMouseDown) break;
+        HWND h = GetLastActivePopup(n->w->hwnd);
+        for (Native* p : g_natives)
+          if (p->w->hwnd == h && h != n->w->hwnd && IsWindowEnabled(h)) {
+            SetForegroundWindow(h);
+            haiku::Show(p->win, true, true);
+          }
+        break;
+      }
       MouseInput(n->w, msg, e.x, e.y, Keys(e.mods));
       break;
     }

@@ -17,6 +17,9 @@ which uses the Be API (`BApplication`, `BWindow`, `BView`, `BBitmap`).
   ARCH=x86 unix-sdk/haiku/build-sysroot.sh haiku-sysroot32  # 32-bit x86
   ```
 
+  A sysroot from D-Modem's `platforms/haiku/haiku_sysroot.py` (the
+  packages of Haiku R1/beta5) also builds the x86_64 library.
+
 ## Build the library
 
 ```sh
@@ -71,6 +74,12 @@ How it works:
 - The clipboard is `be_clipboard`, with `text/plain`.
 - The fonts come from `/boot/system/data/fonts` and the font folders of
   the user. The user interface font is Noto Sans.
+- A click on a disabled window (the owner of a modal dialog) does not go
+  to that window. The click brings the dialog to the front, as on
+  Windows.
+- `COM1` is the first serial port in `/dev/ports` (by name), `COM2` is
+  the second port, and so on. The path of a port (`/dev/ports/usb0`)
+  also opens it.
 
 Set `WINPORT_BACKEND=headless` to keep the windows in memory, as on
 Linux.

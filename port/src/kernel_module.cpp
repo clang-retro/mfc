@@ -16,6 +16,11 @@
 
 #include <dirent.h>
 #include <dlfcn.h>
+// The headers of Haiku R1/beta5 have no RTLD_NOLOAD. There a dlopen of a library
+// that is loaded gives its handle, and of one that is not loads it.
+#ifndef RTLD_NOLOAD
+#define RTLD_NOLOAD 0
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
