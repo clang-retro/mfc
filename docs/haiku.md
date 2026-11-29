@@ -171,6 +171,11 @@ by itself and the script keeps a screenshot of each step in
 Without KVM, Haiku takes about five minutes to start in QEMU. With KVM,
 it takes less than one minute.
 
+For 32-bit x86, use `TARGET=i586-pc-haiku`, a 32-bit sysroot and the
+`x86_gcc2h` anyboot image. Without KVM, the 32-bit image is very slow:
+one test can take some minutes. Thus run a small `HAIKU_TESTS` list there,
+or use KVM.
+
 Differences from Linux in the tests:
 
 - The tests run in `/boot/home/mfc`, because `/tmp` is a symbolic link
