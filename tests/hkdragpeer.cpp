@@ -5,7 +5,7 @@
 //                           from it carries the text "from haiku" and
 //                           the file /boot/home/mfc/hkdrag.txt. It writes
 //                           what is dropped on it and ends; it ends with
-//                           status 1 after 120 seconds without a drop.
+//                           status 1 after 600 seconds without a drop.
 //                           It also writes when a drag comes over it, and
 //                           which team asks it to quit.
 //   hkdragpeer mouse X Y    moves the pointer to X, Y through the
@@ -143,10 +143,12 @@ int main(int argc, char** argv) {
   BWindow* w = new BWindow(BRect(x, y, x + 199, y + 99), "hkdragpeer", B_TITLED_WINDOW, B_NOT_RESIZABLE);
   w->AddChild(new PeerView(w->Bounds()));
   w->Show();
-  // The program ends with status 1 when nothing is dropped in time.
+  // The program ends with status 1 when nothing is dropped in time. The
+  // time is long: each step of a mouse move is a request to the virtual
+  // machine's tool, and both drags together can take 2 minutes or more.
   thread_id t = spawn_thread(
       [](void*) -> int32 {
-        snooze(120000000);
+        snooze(600000000);
         printf("peer: nothing was dropped\n");
         exit(1);
       },

@@ -39,7 +39,8 @@ std::string Base(const char* var, const char* fallback) {
 
 // A user folder from ~/.config/user-dirs.dirs (XDG_DOCUMENTS_DIR="$HOME/
 // Documents"), else the usual name under the home folder.
-std::string UserDir(const char* key, const char* fallback) {
+// Not used on Mac OS X, which has its own folders.
+[[maybe_unused]] std::string UserDir(const char* key, const char* fallback) {
   // stdio, not <fstream>: the libc++ of Mac OS X 10.0 to 10.3 has no streams.
   FILE* f = fopen((Base("XDG_CONFIG_HOME", ".config") + "/user-dirs.dirs").c_str(), "r");
   if (!f) return Home() + "/" + fallback;

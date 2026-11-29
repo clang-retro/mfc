@@ -1981,7 +1981,6 @@ BOOL Crack(const C* url, DWORD urlLen, DWORD flags, UC* uc) {
   // Offsets in characters of the original: this works when each character
   // is one unit, which holds for the URL's ASCII structure.
   for (C ch : in) s += ch < 0x80 ? (char)ch : '?';
-  std::string utf = sizeof(C) == 1 ? std::string((const char*)in.c_str()) : U((const wchar_t*)in.c_str());
   Url u;
   if (!ParseUrl(s, &u)) return FALSE;
   // The values from the real text (which may hold non-ASCII).
