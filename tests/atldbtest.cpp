@@ -414,7 +414,7 @@ static void TestTable(CSession& session) {
   CHECK(t.MoveFirst() == S_OK);
   CHECK(t.m_nID == 1 && lstrcmp(t.m_szName, _T("Ada")) == 0);
   CHECK(lstrcmpA(t.m_szScore, "91.5") == 0 && t.m_dwScoreStatus == DBSTATUS_S_OK && t.m_cbScore == 4);
-  CHECK(Eq(t.m_szCity, L"London") && t.m_cbCity == 12);
+  CHECK(Eq(t.m_szCity, L"London") && t.m_cbCity == 6 * sizeof(WCHAR));
   int n = 1;
   while (t.MoveNext() == S_OK) n++;
   CHECK(n == 4);
@@ -429,7 +429,7 @@ static void TestTable(CSession& session) {
   // The same row twice: the same handle.
   CComQIPtr<IRowsetIdentity> spId(t.m_spRowset);
   CHECK(spId != NULL);
-  HROW rows[2] = {NULL, NULL};
+  HROW rows[2] = {0, 0};
   HROW* pRows = rows;
   DBCOUNTITEM c = 0;
   t.m_spRowset->RestartPosition(DB_NULL_HCHAPTER);

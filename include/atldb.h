@@ -390,8 +390,8 @@ _ATL_DBTYPE_OF(DBTIMESTAMP, DBTYPE_DBTIMESTAMP)
 _ATL_DBTYPE_OF(FILETIME, DBTYPE_FILETIME)
 _ATL_DBTYPE_OF(BSTR, DBTYPE_BSTR)
 #undef _ATL_DBTYPE_OF
-// Arrays of characters are text (their size counting the zero); of bytes,
-// bytes.
+// Arrays of characters are text (their size in bytes, counting the zero);
+// of bytes, bytes.
 template <size_t N>
 struct _AtlDbTypeOf<char[N]> {
   static const DBTYPE type = DBTYPE_STR;
@@ -400,7 +400,7 @@ struct _AtlDbTypeOf<char[N]> {
 template <size_t N>
 struct _AtlDbTypeOf<WCHAR[N]> {
   static const DBTYPE type = DBTYPE_WSTR;
-  static const DBLENGTH size = N;
+  static const DBLENGTH size = N * sizeof(WCHAR);
 };
 template <size_t N>
 struct _AtlDbTypeOf<unsigned char[N]> {

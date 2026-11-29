@@ -1391,7 +1391,7 @@ request with the stock MinGW-w64 toolchain.
   IColumnsInfoImpl, IConvertTypeImpl, IRowsetImpl, IRowsetChangeImpl,
   IRowsetIdentityImpl, IRowsetInfoImpl, CRowsetImpl, and schema rowsets
   over BEGIN_SCHEMA_MAP with CSchemaRowsetImpl and the TABLES, COLUMNS and
-  PROVIDER_TYPES rows; Windows only); `atlsnap.h` (MMC snap-ins:
+  PROVIDER_TYPES rows); `atlsnap.h` (MMC snap-ins:
   CSnapInItemImpl with menus from SNAPINMENUID, toolbars from
   BEGIN_SNAPINTOOLBARID_MAP, commands from BEGIN_SNAPINCOMMAND_MAP,
   IComponentDataImpl, IComponentImpl, IExtendContextMenuImpl,
