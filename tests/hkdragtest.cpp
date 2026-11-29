@@ -5,8 +5,9 @@
 // of the text "from winport".
 //
 // The test passes when a drop came in and the drag that it started has
-// ended with a drop, within 120 seconds; run-haiku-tests.sh moves the
-// mouse.
+// ended with a drop, within 600 seconds; run-haiku-tests.sh moves the
+// mouse. The mouse moves are slow in the virtual machine: both drags
+// together can take 2 minutes or more.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: AGPL-3.0-only
@@ -165,7 +166,7 @@ int main() {
   printf("test: window shown\n");
   DWORD start = GetTickCount();
   MSG msg;
-  while (!(g_dropped && g_dragDone) && GetTickCount() - start < 120000) {
+  while (!(g_dropped && g_dragDone) && GetTickCount() - start < 600000) {
     if (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) {
       TranslateMessage(&msg);
       DispatchMessageW(&msg);
