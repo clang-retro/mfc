@@ -18,6 +18,7 @@
 #include <stdint.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace winport {
@@ -35,9 +36,18 @@ enum { kShift = 1, kControl = 2, kAlt = 4, kWin = 8, kCapsLock = 16 };
 // Input that the windows receive. The window threads put it in a queue,
 // and Take gives it to the thread that waits for input.
 struct Event {
-  enum Kind { kMouseDown, kMouseUp, kMouseMove, kWheel, kKeyDown, kKeyUp, kActivated, kClose, kQuit } kind;
+  enum Kind {
+    kMouseDown, kMouseUp, kMouseMove, kWheel, kKeyDown, kKeyUp, kActivated, kClose, kQuit,
+    // A drag of files or text from any program: it is over the window,
+    // it has left the window, or it is dropped there.
+    kDragOver, kDragLeave, kDrop,
+    // The input method: the text it composes (text, with the cursor at
+    // cursor characters; empty text ends it), and the text it has
+    // finished.
+    kImePreedit, kImeCommit
+  } kind;
   void* owner = NULL;  // the window's owner, or NULL for kQuit
-  int x = 0, y = 0;    // the mouse, in the window
+  int x = 0, y = 0;    // the mouse, in the window; on the screen for a drag
   int button = 0;      // 0 left, 1 right, 2 middle
   float wheelX = 0, wheelY = 0;  // in notches: down and right are positive
   unsigned mods = 0;   // the k flags above
@@ -45,6 +55,13 @@ struct Event {
   uint32_t ch = 0;     // the character the key types with its modifiers, or 0
   uint32_t raw = 0;    // the character the key types without modifiers, or 0
   bool active = false; // kActivated: the window became active (true) or not
+  // kDragOver and kDrop: what the drag carries. enter is true for the
+  // first kDragOver in the window; only that one and kDrop give the
+  // contents. local is true for a drag that this program started.
+  bool enter = false, local = false, hasText = false;
+  std::vector<std::string> paths;  // the files, as paths
+  std::string text;                // the text, UTF-8; also of kImePreedit and kImeCommit
+  int cursor = 0;                  // kImePreedit: the cursor, in characters
 };
 
 // The path of the program's image (the executable), from the kernel;
@@ -56,6 +73,21 @@ bool ImagePath(std::string* path);
 // returns false when there is no app_server to connect to.
 bool Start();
 void ScreenSize(int* width, int* height);
+// A screen: its rectangle, and the part that windows can use (without
+// the Deskbar), as left, top, right and bottom.
+struct Screen {
+  int left, top, right, bottom;
+  int workLeft, workTop, workRight, workBottom;
+};
+// The screens, the main screen first.
+std::vector<Screen> Screens();
+// How much bigger than 12 points the system's plain font is: the scale
+// of the user interface, at least 1.
+double Scale();
+// Gives the program file the icon (ARGB, not premultiplied, top row
+// first, size by size), when the file has no icon. The Deskbar shows
+// the icon of the program file.
+void SetAppIcon(const uint32_t* argb, int size);
 // Makes a window. A popup (a menu, a tooltip, a drop-down list) floats
 // over the other windows and does not take the focus.
 Win* Create(void* owner, int x, int y, int width, int height, bool popup);
@@ -74,6 +106,24 @@ void SetCursor(bool hidden, int systemId, const uint32_t* argb, int width, int h
 long ClipboardCount();
 bool ClipboardText(std::string* utf8);
 long SetClipboardText(const std::string& utf8);
+// Other formats on the clipboard, by MIME type: "text/html" (UTF-8)
+// and "image/bmp" (a BMP file, made from the picture that is there).
+bool ClipboardData(const char* mime, std::string* bytes);
+// Puts text (when hasText) and the formats on the clipboard together,
+// and gives the new number.
+long SetClipboard(bool hasText, const std::string& utf8,
+                  const std::vector<std::pair<std::string, std::string>>& data);
+// The pointer on the screen and the mouse buttons held (bit 0 the
+// primary button); false when there is no application.
+bool MouseState(int* x, int* y, uint32_t* buttons);
+// Starts a system drag from the window, of the files and the text (NULL
+// for none), while a mouse button is held. Drops on this program's
+// windows come back as kDrop with local set.
+bool StartDrag(Win* w, const std::vector<std::string>& paths, const std::string* text);
+// The input method: ImeStop ends the composition in the window, and
+// ImeCaret gives where its candidates go (a rectangle on the screen).
+void ImeStop(Win* w);
+void ImeCaret(Win* w, int x, int y, int width, int height);
 // Waits up to timeout ms (-1 for no limit) for input or Wake, and gives
 // the input that came.
 std::vector<Event> Take(long timeout);

@@ -420,6 +420,16 @@ struct Backend {
   virtual bool ClipboardForeign(DWORD* /*generation*/) { return false; }
   virtual bool ClipboardFetch(std::wstring* /*text*/) { return false; }
   virtual void ClipboardOwn(const std::wstring& /*text*/) {}
+  // Formats besides text, by MIME type: "text/html" (UTF-8) and
+  // "image/bmp" (a BMP file). ClipboardFetchData gets one that another
+  // program has put on the system's clipboard. ClipboardOwnData takes
+  // the clipboard with the text and these formats; the default gives
+  // only the text.
+  virtual bool ClipboardFetchData(const char* /*mime*/, std::string* /*bytes*/) { return false; }
+  virtual void ClipboardOwnData(const std::wstring& text,
+                                const std::vector<std::pair<std::string, std::string>>& /*data*/) {
+    ClipboardOwn(text);
+  }
   // The input method: the program has ended a composition itself
   // (ImmNotifyIME), so the input method should forget it; and where its
   // candidates go has changed (see ImeCursorRect).

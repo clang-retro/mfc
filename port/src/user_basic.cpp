@@ -14,6 +14,10 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/stat.h>
+#ifdef __HAIKU__
+#include "audio_hk.h"
+#include "watch_hk.h"
+#endif
 #include <unistd.h>
 #include <algorithm>
 #include <atomic>
@@ -521,23 +525,8 @@ void WatchFile() {
     }
   }).detach();
 #elif defined(__HAIKU__)
-  // Haiku's node monitor needs a BLooper; looking at the file four times
-  // a second is enough for an editor that saves it.
-  std::thread([file] {
-    struct stat was;
-    bool had = stat(file.c_str(), &was) == 0;
-    for (;;) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(250));
-      struct stat now;
-      bool has = stat(file.c_str(), &now) == 0;
-      if (has != had || (has && (now.st_ino != was.st_ino || now.st_size != was.st_size ||
-                                 now.st_mtim.tv_sec != was.st_mtim.tv_sec ||
-                                 now.st_mtim.tv_nsec != was.st_mtim.tv_nsec)))
-        FileChanged();
-      had = has;
-      was = now;
-    }
-  }).detach();
+  // Haiku's node monitor, with a BLooper of its own.
+  hk::WatchFile(dir, base, FileChanged);
 #endif
 }
 
@@ -918,7 +907,13 @@ BOOL WINAPI SystemParametersInfoA(UINT action, UINT uiParam, PVOID pv, UINT winI
   return SystemParametersInfoW(action, uiParam, pv, winIni);
 }
 
-BOOL WINAPI MessageBeep(UINT) { return TRUE; }
+// Plays the system beep on Haiku; elsewhere it does nothing.
+BOOL WINAPI MessageBeep(UINT) {
+#ifdef __HAIKU__
+  winport::audio::hk::Beep();
+#endif
+  return TRUE;
+}
 
 }  // extern "C"
 

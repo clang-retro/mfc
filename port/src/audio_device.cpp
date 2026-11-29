@@ -1,5 +1,6 @@
 // audio_device.cpp - the sound devices: ALSA on Linux (libasound, looked up
-// at run time), Core Audio on macOS, and a loopback device that keeps time
+// at run time), Core Audio on macOS, the Media Kit on Haiku, and a
+// loopback device that keeps time
 // like a real one and hands what was played to whoever records. The
 // loopback device is chosen by WINPORT_AUDIO=null, and is what the tests
 // use; WINPORT_AUDIO_DEVICE names the ALSA device (default "default").
@@ -8,6 +9,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "audio.h"
 #include "audio_ca.h"
+#include "audio_hk.h"
 
 #include <dlfcn.h>
 #include <stdlib.h>
@@ -26,13 +28,15 @@ namespace audio {
 
 namespace {
 
-enum Backend { kNull, kAlsa, kCoreAudio };
+enum Backend { kNull, kAlsa, kCoreAudio, kHaiku };
 
 Backend Chosen() {
   const char* e = getenv("WINPORT_AUDIO");
   if (e && (!strcmp(e, "null") || !strcmp(e, "loopback"))) return kNull;
-#ifdef __APPLE__
+#if defined(__APPLE__)
   return kCoreAudio;
+#elif defined(__HAIKU__)
+  return kHaiku;
 #else
   return kAlsa;
 #endif
@@ -322,6 +326,25 @@ class CoreAudioDevice : public Device {
 };
 #endif
 
+// ---- Haiku ----
+
+#ifdef __HAIKU__
+// A Media Kit stream (audio_haiku.cpp) as a device.
+class HaikuDevice : public Device {
+ public:
+  explicit HaikuDevice(hk::Stream* s) : s_(s) {}
+  ~HaikuDevice() override { hk::Close(s_); }
+  bool Write(const int16_t* frames, size_t n) override { return hk::Write(s_, frames, n); }
+  size_t Read(int16_t* frames, size_t n) override { return hk::Read(s_, frames, n); }
+  size_t Delay() override { return hk::Delay(s_); }
+  void Pause(bool on) override { hk::Pause(s_, on); }
+  void Drop() override { hk::Drop(s_); }
+
+ private:
+  hk::Stream* s_;
+};
+#endif
+
 }  // namespace
 
 int DeviceCount(bool capture) {
@@ -334,6 +357,12 @@ int DeviceCount(bool capture) {
 #else
       return 0;
 #endif
+    case kHaiku:
+#ifdef __HAIKU__
+      return hk::Available(capture) ? 1 : 0;
+#else
+      return 0;
+#endif
   }
   return 0;
 }
@@ -342,7 +371,8 @@ std::string DeviceName(bool capture) {
   switch (Chosen()) {
     case kNull: return "Loopback";
     case kAlsa: return std::string(capture ? "ALSA capture " : "ALSA ") + AlsaName();
-    case kCoreAudio: return capture ? "Default input" : "Default output";
+    case kCoreAudio:
+    case kHaiku: return capture ? "Default input" : "Default output";
   }
   return "";
 }
@@ -358,6 +388,14 @@ Device* OpenDevice(bool capture, int rate, int channels) {
 #ifdef __APPLE__
       ca::Stream* s = ca::Open(capture, rate, channels);
       return s ? new CoreAudioDevice(s) : nullptr;
+#else
+      return nullptr;
+#endif
+    }
+    case kHaiku: {
+#ifdef __HAIKU__
+      hk::Stream* s = hk::Open(capture, rate, channels);
+      return s ? new HaikuDevice(s) : nullptr;
 #else
       return nullptr;
 #endif

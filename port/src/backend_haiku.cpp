@@ -15,6 +15,8 @@
 
 #include "haiku.h"
 
+#include <stdlib.h>
+
 #include <algorithm>
 #include <set>
 
@@ -31,6 +33,57 @@ struct Native {
 
 std::set<Native*> g_natives;
 unsigned g_buttons;  // MK_ flags of the mouse buttons down
+Native* g_pressed;   // the window that the last mouse button went down in
+
+// Drags: the one over our windows; and for a drag of ours that the
+// system runs (DragOut), its data object, and the effect of a drop of it
+// on our windows (-1 before one).
+DesktopOfferPtr g_offer;
+IDataObject* g_dragData = NULL;
+bool g_dragArmed = false;
+long g_localDrop = -1;
+
+// What a drag carries, read from its message as it came in.
+struct HaikuOffer : DesktopOffer {
+  std::string uris, utf8;
+  // Gives the files' URI list or the text that the message carried.
+  bool Fetch(bool wantFiles, std::string* bytes) override {
+    if (wantFiles ? !files : !text) return false;
+    *bytes = wantFiles ? uris : utf8;
+    return true;
+  }
+};
+
+// Makes the offer of a drag from the contents of its first event.
+DesktopOfferPtr MakeOffer(const haiku::Event& e) {
+  std::shared_ptr<HaikuOffer> o = std::make_shared<HaikuOffer>();
+  std::vector<std::wstring> paths;
+  for (const std::string& p : e.paths) paths.push_back(Widen(p.c_str(), (int)p.size()));
+  o->files = !paths.empty();
+  o->uris = UrisFromPaths(paths);
+  o->text = e.hasText;
+  o->utf8 = e.text;
+  if (e.local) o->local = g_dragData;
+  return o;
+}
+
+// The MK_ flags of the modifiers of a drag: Control copies and Shift
+// moves, as on Windows.
+DWORD DragKeys(unsigned mods) {
+  DWORD k = 0;
+  if (mods & haiku::kShift) k |= MK_SHIFT;
+  if (mods & haiku::kControl) k |= MK_CONTROL;
+  if (mods & haiku::kAlt) k |= MK_ALT;
+  return k;
+}
+
+// The effects that a drag allows: files can be copied, moved or linked;
+// text can be copied. A drag of ours allows what DoDragDrop allows.
+DWORD DragAllows(const DesktopOfferPtr& o, DWORD ours) {
+  if (o->local) return ours;
+  return o->files ? (DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK) : DROPEFFECT_COPY;
+}
+DWORD g_dragOk = 0;  // what the drag of ours allows
 
 // The native window of an owner pointer from an event, or NULL when that
 // window is gone.
@@ -162,6 +215,18 @@ void Handle(const haiku::Event& e) {
     if (Native* n = KeyNative(e.owner)) Key(n, e);
     return;
   }
+  if (e.kind == Event::kImePreedit || e.kind == Event::kImeCommit) {
+    Native* n = KeyNative(e.owner);
+    if (!n) return;
+    std::wstring text = Widen(e.text.c_str(), (int)e.text.size());
+    if (e.kind == Event::kImeCommit) {
+      ImePreedit(n->w, std::wstring(), 0);
+      ImeCommit(n->w, text);
+    } else {
+      ImePreedit(n->w, text, e.cursor);
+    }
+    return;
+  }
   Native* n = Valid(e.owner);
   if (!n) return;
   switch (e.kind) {
@@ -175,6 +240,7 @@ void Handle(const haiku::Event& e) {
       if (e.kind == Event::kMouseDown) {
         msg = down[e.button];
         g_buttons |= flag[e.button];
+        g_pressed = n;
       } else if (e.kind == Event::kMouseUp) {
         msg = up[e.button];
         g_buttons &= ~flag[e.button];
@@ -212,6 +278,25 @@ void Handle(const haiku::Event& e) {
     case Event::kClose:
       CloseRequested(n->w);
       break;
+    case Event::kDragOver:
+      if (e.enter || !g_offer) {
+        if (g_offer) DesktopDragLeaveNow(g_offer);
+        g_offer = MakeOffer(e);
+      }
+      DesktopDragOverNow(g_offer, POINT{e.x, e.y}, DragKeys(e.mods) | MK_LBUTTON, DragAllows(g_offer, g_dragOk));
+      break;
+    case Event::kDragLeave:
+      if (g_offer) DesktopDragLeaveNow(g_offer);
+      g_offer.reset();
+      break;
+    case Event::kDrop: {
+      DesktopOfferPtr o = g_offer ? g_offer : MakeOffer(e);
+      g_offer.reset();
+      if (e.local && !o->local) o->local = g_dragData;
+      DWORD effect = DesktopDropNow(o, POINT{e.x, e.y}, DragKeys(e.mods), DragAllows(o, g_dragOk));
+      if (o->local) g_localDrop = (long)effect;
+      break;
+    }
     default:
       break;
   }
@@ -227,6 +312,47 @@ struct HaikuBackend : Backend {
     int w, h;
     haiku::ScreenSize(&w, &h);
     return SIZE{w, h};
+  }
+
+  // The screens and the Deskbar, as they are when asked.
+  std::vector<Monitor> Monitors() override {
+    std::vector<Monitor> out;
+    double scale = haiku::Scale();
+    for (const haiku::Screen& s : haiku::Screens())
+      out.push_back(Monitor{RECT{s.left, s.top, s.right, s.bottom},
+                            RECT{s.workLeft, s.workTop, s.workRight, s.workBottom}, scale});
+    if (out.empty()) return Backend::Monitors();
+    return out;
+  }
+
+  // The main screen without the Deskbar.
+  RECT WorkArea() override {
+    std::vector<haiku::Screen> screens = haiku::Screens();
+    if (screens.empty()) return Backend::WorkArea();
+    const haiku::Screen& s = screens[0];
+    return RECT{s.workLeft, s.workTop, s.workRight, s.workBottom};
+  }
+
+  // The scale from the system's plain font.
+  double DesktopScale() override { return haiku::Scale(); }
+
+  // The Deskbar shows the icon of the program file, which a program
+  // made with the layer does not have: the first window's icon goes
+  // there, 32 by 32 pixels. The Deskbar shows it from the next start.
+  void IconChanged(Window* w) override {
+    static bool done = false;
+    if (done || !w->native || ((Native*)w->native)->popup) return;
+    std::vector<CursorPicture> pics = DesktopIcons(w);
+    const CursorPicture* best = NULL;
+    for (const CursorPicture& p : pics)
+      if (p.width > 0 && p.height > 0 && (!best || std::abs(p.width - 32) < std::abs(best->width - 32))) best = &p;
+    if (!best) return;
+    done = true;
+    std::vector<uint32_t> icon(32 * 32);
+    for (int y = 0; y < 32; y++)
+      for (int x = 0; x < 32; x++)
+        icon[(size_t)y * 32 + x] = best->argb[(size_t)(y * best->height / 32) * best->width + x * best->width / 32];
+    haiku::SetAppIcon(icon.data(), 32);
   }
 
   // Menus, drop-downs and tooltips float; windows with a caption, or
@@ -250,6 +376,7 @@ struct HaikuBackend : Backend {
       w->native = n;
       haiku::SetTitle(n->win, Utf8(w->text));
       Put(n, RECT{0, 0, r.right - r.left, r.bottom - r.top});
+      IconChanged(w);
     }
     haiku::Show(n->win, show, show && !n->popup && !(w->style & WS_DISABLED));
   }
@@ -259,6 +386,7 @@ struct HaikuBackend : Backend {
     if (!n) return;
     haiku::Destroy(n->win);
     g_natives.erase(n);
+    if (g_pressed == n) g_pressed = NULL;
     w->native = NULL;
     delete n;
   }
@@ -329,6 +457,111 @@ struct HaikuBackend : Backend {
   }
 
   void ClipboardOwn(const std::wstring& text) override { clipboardCount = haiku::SetClipboardText(Utf8(text)); }
+
+  // HTML and pictures from the system clipboard.
+  bool ClipboardFetchData(const char* mime, std::string* bytes) override { return haiku::ClipboardData(mime, bytes); }
+
+  // Takes the system clipboard with text, HTML and a picture.
+  void ClipboardOwnData(const std::wstring& text,
+                        const std::vector<std::pair<std::string, std::string>>& data) override {
+    clipboardCount = haiku::SetClipboard(!text.empty(), Utf8(text), data);
+  }
+
+  // Reads the pointer from app_server.
+  bool ReadCursor(POINT* p) override {
+    int x, y;
+    uint32_t buttons;
+    if (!haiku::MouseState(&x, &y, &buttons)) return false;
+    *p = POINT{x, y};
+    return true;
+  }
+
+  // Ends the input method's composition in the window.
+  void ImeReset(Window* w) override {
+    if (Native* n = (Native*)w->native) haiku::ImeStop(n->win);
+  }
+
+  // Where the input method's candidates go: the caret, on the screen.
+  void ImeCursorMoved(Window* w) override {
+    Native* n = (Native*)w->native;
+    RECT r;
+    if (!n || !ImeCursorRect(w, &r)) return;
+    haiku::ImeCaret(n->win, w->rect.left + r.left, w->rect.top + r.top, r.right - r.left, r.bottom - r.top);
+  }
+
+  // A drag of ours that leaves our windows: the system runs the rest of
+  // it, over other programs' windows and ours alike. First the drag
+  // leaves the program's drop target; the system takes it the next time
+  // round. Haiku does not tell the source what a drop on another program
+  // did: that program is taken to copy.
+  int DragOut(IDataObject* data, IDropSource*, DWORD ok, DWORD, POINT pt, DWORD* effect) override {
+    HWND h = WindowFromPoint(pt);
+    if (h && h != GetDesktopWindow()) {
+      g_dragArmed = false;
+      return kDragOurs;
+    }
+    *effect = DROPEFFECT_NONE;
+    if (!g_dragArmed) {
+      g_dragArmed = true;
+      return kDragOther;
+    }
+    std::vector<std::wstring> paths;
+    std::wstring text;
+    bool hasText = DataText(data, &text);
+    DataFiles(data, &paths);
+    std::vector<std::string> utf8;
+    for (const std::wstring& p : paths) utf8.push_back(Utf8(p));
+    std::string t = Utf8(text);
+    Native* from = g_natives.count(g_pressed) ? g_pressed : NULL;
+    if (!from)
+      for (Native* n : g_natives)
+        if (!n->popup) from = n;
+    if (!from || !haiku::StartDrag(from->win, utf8, hasText ? &t : NULL)) return kDragOther;
+    g_dragArmed = false;
+    g_dragData = data;
+    g_dragOk = ok;
+    g_localDrop = -1;
+    // Drags over our windows go to their drop targets as they come; the
+    // mouse is the drag's until the buttons are let go. A drop on our
+    // windows comes a little after that.
+    long after = -1;  // ms since the buttons were let go
+    POINT last = pt;
+    while (g_localDrop < 0 && after < 300) {
+      for (const haiku::Event& e : haiku::Take(20)) {
+        switch (e.kind) {
+          case haiku::Event::kMouseDown:
+          case haiku::Event::kMouseUp:
+          case haiku::Event::kMouseMove:
+          case haiku::Event::kWheel:
+          case haiku::Event::kKeyDown:
+          case haiku::Event::kKeyUp:
+            break;
+          default:
+            Handle(e);
+        }
+      }
+      int x, y;
+      uint32_t buttons = 0;
+      if (haiku::MouseState(&x, &y, &buttons)) last = POINT{x, y};
+      if (buttons == 0 && after < 0) after = 0;
+      if (after >= 0) after += 20;
+    }
+    g_buttons = 0;
+    g_dragData = NULL;
+    g_dragOk = 0;
+    if (g_offer) DesktopDragLeaveNow(g_offer);
+    g_offer.reset();
+    if (g_localDrop >= 0) {
+      *effect = (DWORD)g_localDrop & ok;
+    } else {
+      HWND over = WindowFromPoint(last);
+      if (over && over != GetDesktopWindow())
+        *effect = DROPEFFECT_NONE;  // on our windows, which did not take it
+      else
+        *effect = (ok & DROPEFFECT_COPY) ? DROPEFFECT_COPY : (ok & DROPEFFECT_LINK) ? DROPEFFECT_LINK : (ok & DROPEFFECT_MOVE);
+    }
+    return kDragDone;
+  }
 
   void Wait(DWORD timeout) override {
     for (const haiku::Event& e : haiku::Take(timeout == INFINITE ? -1 : (long)timeout)) Handle(e);
