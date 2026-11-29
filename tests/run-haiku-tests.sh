@@ -250,18 +250,23 @@ fi
 
 if [ $dragpeer = 1 ]; then
   # hkdragpeer moves the mouse through the VM tool. First a drag from
-  # the peer's window (at 50, 100) to the test's window (at 500, 100),
-  # then a drag back.
+  # the peer's window (at 50, 450) to the test's window (at 500, 100),
+  # then a drag back. The peer is low on the screen: the Tracker windows
+  # that haiku-vm.py opened can stay at the top left. The screenshots
+  # hkdrag-*.png show each step.
   if vmexec "cd /boot/home/mfc || exit 1
       for f in hkdragtest hkdragpeer; do curl -sf -o \$f $G/\$f && chmod +x \$f || exit 1; done
       echo text > hkdrag.txt; rm -f drag.status
       export HAIKU_VM_PORT=$PORT; B=http://10.0.2.2:$PORT/input
-      ./hkdragpeer source 50 100 > peer.log 2>&1 & peer=\$!
+      ./hkdragpeer source 50 450 > peer.log 2>&1 & peer=\$!
       (WINPORT_BACKEND= ./hkdragtest > drag.log 2>&1; echo \$? > drag.status) &
-      sleep 5 && ./hkdragpeer mouse 150 150 && curl -sf \$B/button/1 && sleep 1 &&
-      ./hkdragpeer mouse 650 200 && sleep 1 && curl -sf \$B/button/0 && sleep 3 &&
-      ./hkdragpeer mouse 640 190 && curl -sf \$B/button/1 && sleep 1 &&
-      ./hkdragpeer mouse 150 150 && sleep 1 && curl -sf \$B/button/0 && sleep 5
+      sleep 5 && curl -sf -o /dev/null \$B/../shot/hkdrag-start &&
+      ./hkdragpeer mouse 150 500 && curl -sf \$B/button/1 && sleep 1 &&
+      ./hkdragpeer mouse 650 200 && sleep 1 && curl -sf -o /dev/null \$B/../shot/hkdrag-over &&
+      curl -sf \$B/button/0 && sleep 3 && curl -sf -o /dev/null \$B/../shot/hkdrag-in &&
+      ./hkdragpeer mouse 640 190 && curl -sf \$B/button/1 && sleep 3 &&
+      ./hkdragpeer mouse 150 500 && sleep 2 && curl -sf -o /dev/null \$B/../shot/hkdrag-out &&
+      curl -sf \$B/button/0 && sleep 5
       kill \$peer 2>/dev/null; cat peer.log drag.log; grep -q 'dropped text .from haiku' drag.log &&
       grep -q 'dropped text .from winport' peer.log && [ \"\$(cat drag.status 2>/dev/null)\" = 0 ]" \
       > "$T/hkdragtest.log" 2>&1; then

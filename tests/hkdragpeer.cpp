@@ -6,6 +6,8 @@
 //                           the file /boot/home/mfc/hkdrag.txt. It writes
 //                           what is dropped on it and ends; it ends with
 //                           status 1 after 120 seconds without a drop.
+//                           It also writes when a drag comes over it, and
+//                           which team asks it to quit.
 //   hkdragpeer mouse X Y    moves the pointer to X, Y through the
 //                           virtual machine's tool (haiku-vm.py), in small
 //                           steps, and ends.
@@ -23,6 +25,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 namespace {
 
@@ -47,12 +50,24 @@ class PeerView : public BView {
     fflush(stdout);
   }
 
+  // Writes when a drag comes over the view.
+  void MouseMoved(BPoint where, uint32 transit, const BMessage* drag) override {
+    if (drag && transit == B_ENTERED_VIEW) {
+      printf("peer: drag entered, what 0x%08x\n", (unsigned)drag->what);
+      fflush(stdout);
+    }
+    BView::MouseMoved(where, transit, drag);
+  }
+
   // Writes what is dropped and ends the program.
   void MessageReceived(BMessage* m) override {
     if (!m->WasDropped()) {
       BView::MessageReceived(m);
       return;
     }
+    printf("peer: drop came in\n");
+    m->PrintToStream();
+    fflush(stdout);
     const char* text = NULL;
     ssize_t length = 0;
     if (m->FindData("text/plain", B_MIME_TYPE, (const void**)&text, &length) == B_OK)
@@ -61,6 +76,22 @@ class PeerView : public BView {
     for (int32 i = 0; m->FindRef("refs", i, &ref) == B_OK; i++) printf("peer: dropped file %s\n", ref.name);
     fflush(stdout);
     be_app->PostMessage(B_QUIT_REQUESTED);
+  }
+};
+
+// The application of the source window: it writes who asks it to quit.
+class PeerApp : public BApplication {
+ public:
+  // Makes the application with its signature.
+  explicit PeerApp(const char* signature) : BApplication(signature) {}
+
+  // Writes the team that sent B_QUIT_REQUESTED, then handles the message.
+  void DispatchMessage(BMessage* m, BHandler* target) override {
+    if (m->what == B_QUIT_REQUESTED) {
+      printf("peer: quit requested by team %d (this team %d)\n", (int)m->ReturnAddress().Team(), (int)getpid());
+      fflush(stdout);
+    }
+    BApplication::DispatchMessage(m, target);
   }
 };
 
@@ -108,7 +139,7 @@ int main(int argc, char** argv) {
     printf("peer: pointer at %d,%d\n", (int)p.x, (int)p.y);
     return ok ? 0 : 1;
   }
-  BApplication app("application/x-vnd.winport-hkdragpeer");
+  PeerApp app("application/x-vnd.winport-hkdragpeer");
   BWindow* w = new BWindow(BRect(x, y, x + 199, y + 99), "hkdragpeer", B_TITLED_WINDOW, B_NOT_RESIZABLE);
   w->AddChild(new PeerView(w->Bounds()));
   w->Show();
