@@ -617,7 +617,7 @@ public:
   virtual ~CAccessorBase() {}
 
   HACCESSOR GetHAccessor(ULONG nAccessor) const {
-    return nAccessor < m_accessors.size() ? m_accessors[nAccessor].hAccessor : NULL;
+    return nAccessor < m_accessors.size() ? m_accessors[nAccessor].hAccessor : 0;
   }
   ULONG GetNumAccessors() const { return (ULONG)m_accessors.size(); }
   bool IsAutoAccessor(ULONG nAccessor) const {
@@ -630,7 +630,7 @@ public:
       CComPtr<IAccessor> spAccessor;
       if (SUCCEEDED(pUnk->QueryInterface(IID_IAccessor, (void**)&spAccessor))) {
         for (size_t i = 0; i < m_accessors.size(); i++)
-          if (m_accessors[i].hAccessor != NULL)
+          if (m_accessors[i].hAccessor != 0)
             spAccessor->ReleaseAccessor(m_accessors[i].hAccessor, NULL);
       }
     }
@@ -692,7 +692,7 @@ public:
       _CAtlBindingCollector c;
       T::_VisitColumns(static_cast<T*>(this), i, c);
       m_accessors[i].bAutoAccessor = c.m_bAuto;
-      m_accessors[i].hAccessor = NULL;
+      m_accessors[i].hAccessor = 0;
       hr = CreateOne(spAccessor, DBACCESSOR_ROWDATA, c.m_bindings, 0, &m_accessors[i].hAccessor);
       if (FAILED(hr)) return hr;
     }
@@ -712,7 +712,7 @@ private:
     _CAtlBindingCollector c;
     U::_VisitParams(static_cast<U*>(this), c);
     *ppParameterBuffer = static_cast<U*>(this);
-    if (*pHAccessor != NULL) return S_OK;  // made already
+    if (*pHAccessor != 0) return S_OK;  // made already
     CComPtr<IAccessor> spAccessor;
     HRESULT hr = pCommand->QueryInterface(IID_IAccessor, (void**)&spAccessor);
     if (FAILED(hr)) return hr;
@@ -788,7 +788,7 @@ public:
     CComPtr<IAccessor> spAccessor;
     hr = pUnk->QueryInterface(IID_IAccessor, (void**)&spAccessor);
     if (FAILED(hr)) return hr;
-    _AccessorInfo ai = {NULL, true};
+    _AccessorInfo ai = {0, true};
     m_accessors.assign(1, ai);
     return CreateOne(spAccessor, DBACCESSOR_ROWDATA, bindings, 0, &m_accessors[0].hAccessor);
   }
@@ -1018,7 +1018,7 @@ public:
     CComPtr<IAccessor> spAccessor;
     HRESULT hr = pUnk->QueryInterface(IID_IAccessor, (void**)&spAccessor);
     if (FAILED(hr)) return hr;
-    _AccessorInfo ai = {NULL, true};
+    _AccessorInfo ai = {0, true};
     m_accessors.assign(1, ai);
     return CreateOne(spAccessor, DBACCESSOR_ROWDATA, m_columnBindings, 0,
                      &m_accessors[0].hAccessor);
@@ -1028,7 +1028,7 @@ public:
   virtual HRESULT BindParameters(HACCESSOR* pHAccessor, ICommand* pCommand,
                                  void** ppParameterBuffer) {
     *ppParameterBuffer = m_pParamBuffer;
-    if (m_paramBindings.empty() || *pHAccessor != NULL) return S_OK;
+    if (m_paramBindings.empty() || *pHAccessor != 0) return S_OK;
     CComPtr<IAccessor> spAccessor;
     HRESULT hr = pCommand->QueryInterface(IID_IAccessor, (void**)&spAccessor);
     if (FAILED(hr)) return hr;
@@ -1078,7 +1078,7 @@ public:
   HROW m_hRow;
   CAccessorBase* m_pAccessor;
 
-  CRowset() : m_hRow(NULL), m_pAccessor(NULL) {}
+  CRowset() : m_hRow(0), m_pAccessor(NULL) {}
   virtual ~CRowset() { Close(); }
 
   void Close() {
@@ -1094,13 +1094,13 @@ public:
   void SetAccessor(CAccessorBase* pAccessor) { m_pAccessor = pAccessor; }
 
   HRESULT AddRefRows() {
-    if (m_hRow == NULL) return S_OK;
+    if (m_hRow == 0) return S_OK;
     return m_spRowset->AddRefRows(1, &m_hRow, NULL, NULL);
   }
   HRESULT ReleaseRows() {
-    if (m_spRowset == NULL || m_hRow == NULL) return S_OK;
+    if (m_spRowset == NULL || m_hRow == 0) return S_OK;
     HRESULT hr = m_spRowset->ReleaseRows(1, &m_hRow, NULL, NULL, NULL);
-    m_hRow = NULL;
+    m_hRow = 0;
     return hr;
   }
 
@@ -1132,7 +1132,7 @@ public:
   }
 
   HRESULT GetData() {
-    if (m_hRow == NULL || m_pAccessor == NULL) return S_OK;
+    if (m_hRow == 0 || m_pAccessor == NULL) return S_OK;
     HRESULT hr = S_OK;
     for (ULONG i = 0; i < m_pAccessor->GetNumAccessors(); i++) {
       if (!m_pAccessor->IsAutoAccessor(i)) continue;
@@ -1142,7 +1142,7 @@ public:
     return hr;
   }
   HRESULT GetData(int nAccessor) {
-    if (m_hRow == NULL || m_pAccessor == NULL) return E_UNEXPECTED;
+    if (m_hRow == 0 || m_pAccessor == NULL) return E_UNEXPECTED;
     return m_spRowset->GetData(m_hRow, m_pAccessor->GetHAccessor(nAccessor),
                                m_pAccessor->GetBuffer());
   }
@@ -1158,7 +1158,7 @@ public:
     return hr;
   }
   HRESULT SetData(int nAccessor) {
-    if (m_spRowsetChange == NULL || m_hRow == NULL) return E_UNEXPECTED;
+    if (m_spRowsetChange == NULL || m_hRow == 0) return E_UNEXPECTED;
     return m_spRowsetChange->SetData(m_hRow, m_pAccessor->GetHAccessor(nAccessor),
                                      m_pAccessor->GetBuffer());
   }
@@ -1173,7 +1173,7 @@ public:
                                        m_pAccessor->GetBuffer(), NULL);
   }
   HRESULT Delete() const {
-    if (m_spRowsetChange == NULL || m_hRow == NULL) return E_UNEXPECTED;
+    if (m_spRowsetChange == NULL || m_hRow == 0) return E_UNEXPECTED;
     DBROWSTATUS status;
     return m_spRowsetChange->DeleteRows(DB_NULL_HCHAPTER, 1, &m_hRow, &status);
   }
@@ -1220,11 +1220,11 @@ protected:
     HROW* phRow = &m_hRow;
     HRESULT hr = m_spRowset->GetNextRows(DB_NULL_HCHAPTER, lOffset, cRows, &nFetched, &phRow);
     if (FAILED(hr)) {
-      m_hRow = NULL;
+      m_hRow = 0;
       return hr;
     }
     if (nFetched == 0) {
-      m_hRow = NULL;
+      m_hRow = 0;
       return DB_S_ENDOFROWSET;
     }
     return GetData();
@@ -1328,7 +1328,7 @@ public:
   CComPtr<ICommand> m_spCommand;
   HACCESSOR m_hParameterAccessor;
 
-  CCommandBase() : m_hParameterAccessor(NULL) {}
+  CCommandBase() : m_hParameterAccessor(0) {}
   ~CCommandBase() { ReleaseCommand(); }
 
   HRESULT CreateCommand(const CSession& session) {
@@ -1367,12 +1367,12 @@ public:
     return sp->SetParameterInfo(ulParams, pOrdinals, pParamInfo);
   }
   void ReleaseCommand() {
-    if (m_hParameterAccessor != NULL && m_spCommand != NULL) {
+    if (m_hParameterAccessor != 0 && m_spCommand != NULL) {
       CComPtr<IAccessor> sp;
       if (SUCCEEDED(m_spCommand->QueryInterface(IID_IAccessor, (void**)&sp)))
         sp->ReleaseAccessor(m_hParameterAccessor, NULL);
     }
-    m_hParameterAccessor = NULL;
+    m_hParameterAccessor = 0;
     m_spCommand.Release();
   }
 };

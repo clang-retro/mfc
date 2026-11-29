@@ -3,7 +3,6 @@
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: AGPL-3.0-only
 #include <afxwin.h>
-#ifndef _WINPORT  // OLE DB is Windows' own
 #include <afxoledb.h>
 
 IMPLEMENT_DYNAMIC(COleDBRecordView, CFormView)
@@ -80,5 +79,3 @@ void COleDBRecordView::OnUpdateRecordFirst(CCmdUI* pCmdUI) { pCmdUI->Enable(!m_b
 void COleDBRecordView::OnUpdateRecordPrev(CCmdUI* pCmdUI) { pCmdUI->Enable(!m_bOnFirstRow); }
 void COleDBRecordView::OnUpdateRecordNext(CCmdUI* pCmdUI) { pCmdUI->Enable(!m_bOnLastRow); }
 void COleDBRecordView::OnUpdateRecordLast(CCmdUI* pCmdUI) { pCmdUI->Enable(!m_bOnLastRow); }
-
-#endif  // _WINPORT

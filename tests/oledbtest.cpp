@@ -330,7 +330,7 @@ public:
   STDMETHODIMP CreateAccessor(DBACCESSORFLAGS dwFlags, DBCOUNTITEM c, const DBBINDING rg[],
                               DBLENGTH, HACCESSOR* ph, DBBINDSTATUS rgStatus[]) {
     if (ph == NULL) return E_INVALIDARG;
-    *ph = NULL;
+    *ph = 0;
     bool bOK = true;
     for (DBCOUNTITEM i = 0; i < c; i++) {
       bool bGood = rg[i].iOrdinal >= 1;
@@ -587,7 +587,7 @@ static HRESULT MakeRowset(const std::vector<size_t>& rows, bool bChange, REFIID 
   return hr;
 }
 
-static std::vector<size_t> LiveRows(LONG nMinID = LONG_MIN) {
+static std::vector<size_t> LiveRows(LONG nMinID = INT_MIN) {
   std::vector<size_t> rows;
   for (size_t i = 0; i < g_rows.size(); i++)
     if (!g_rows[i].deleted && g_rows[i].id > nMinID) rows.push_back(i);
@@ -649,7 +649,7 @@ public:
     const std::wstring& s = m_strText;
     LONG n = 0;
     if (s == L"SELECT * FROM People" || s == L"SELECT * FROM People WHERE ID > ?") {
-      LONG nMin = LONG_MIN;
+      LONG nMin = INT_MIN;
       if (s.find(L'?') != std::wstring::npos && !Param(pParams, &nMin))
         return RaiseError(DB_E_PARAMNOTOPTIONAL, L"No value for the parameter");
       if (ppRowset == NULL || riid == IID_NULL) return S_OK;
@@ -1025,7 +1025,7 @@ static void TestTable(CSession& session) {
   CHECK(table.MoveNext() == S_OK);
   CHECK(table.m_ID == 3 && Eq(table.m_Name, L"Carol"));
   CHECK(table.MoveNext() == DB_S_ENDOFROWSET);
-  CHECK(table.m_hRow == NULL);
+  CHECK(table.m_hRow == 0);
   CHECK(table.MoveLast() == S_OK && table.m_ID == 3);
   CHECK(table.MovePrev() == DB_S_ERRORSOCCURRED);  // Brian again
   CHECK(table.MovePrev() == S_OK && table.m_ID == 1);
@@ -1069,7 +1069,7 @@ static void TestChanges(CSession& session) {
   wcscpy(table.m_Name, L"Dora");
   table.m_Score = 12.25;
   CHECK(table.Insert(0, true) == S_OK);
-  CHECK(table.m_hRow != NULL);
+  CHECK(table.m_hRow != 0);
   CHECK(g_rows.size() == 4 && g_rows[3].name == L"Dora" && !g_rows[3].scoreNull);
   table.ClearRecord();
   CHECK(table.GetData() == S_OK && table.m_ID == 4 && table.m_Score == 12.25);
@@ -1154,7 +1154,7 @@ static void TestDynamic(CSession& session) {
   double d = 0;
   CHECK(dyn.GetValue(_T("Score"), &d) && d == 40);
   DBLENGTH nLength = 0;
-  CHECK(dyn.GetLength(2, &nLength) && nLength == 12);
+  CHECK(dyn.GetLength(2, &nLength) && nLength == 6 * sizeof(WCHAR));
   CHECK(dyn.MoveNext() == S_OK);  // the status takes Brian's null
   DBSTATUS st = 0;
   CHECK(dyn.GetStatus(3, &st) && st == DBSTATUS_S_ISNULL);
@@ -1194,7 +1194,7 @@ static void TestManual(CSession& session) {
   cmd.AddParameterEntry(1, DBTYPE_I4, sizeof(param.nMin), &param.nMin);
   param.nMin = 2;
   CHECK(cmd.Open(session, L"SELECT * FROM People WHERE ID > ?") == S_OK);
-  CHECK(cmd.MoveNext() == S_OK && row.nID == 3 && Eq(row.szName, L"Carol") && row.nLength == 10 &&
+  CHECK(cmd.MoveNext() == S_OK && row.nID == 3 && Eq(row.szName, L"Carol") && row.nLength == 5 * sizeof(WCHAR) &&
         row.nStatus == DBSTATUS_S_OK);
   cmd.Close();
 

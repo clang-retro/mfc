@@ -10,6 +10,8 @@
 typedef WORD CLIPFORMAT;
 typedef CLIPFORMAT* LPCLIPFORMAT;
 typedef unsigned short VARTYPE;
+// MIDL's one-byte truth value (rpcndr.h on Windows).
+typedef unsigned char boolean;
 typedef short VARIANT_BOOL;
 typedef VARIANT_BOOL _VARIANT_BOOL;
 #define VARIANT_TRUE ((VARIANT_BOOL)-1)
