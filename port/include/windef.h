@@ -29,6 +29,10 @@
 #define __WINPORT_EXTERN_C extern
 #endif
 #endif
+// winnt.h's name for it, which Windows programs use too.
+#ifndef EXTERN_C
+#define EXTERN_C __WINPORT_EXTERN_C
+#endif
 // A function defined in a header: inline in C++, static inline in C
 // (where a plain inline function needs a definition elsewhere).
 #ifndef __WINPORT_INLINE

@@ -582,6 +582,13 @@ INT_PTR CALLBACK SheetProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       return FALSE;
     }
     case WM_DESTROY:
+      // The pages' windows go first: a page's PSPCB_RELEASE can free
+      // what its dialog procedure needs (ATL's page objects delete
+      // themselves there).
+      for (Page& pg : s->pages) {
+        if (pg.hwnd && IsWindow(pg.hwnd)) DestroyWindow(pg.hwnd);
+        pg.hwnd = NULL;
+      }
       for (Page& pg : s->pages) {
         FreePage(pg.data);
         pg.data = NULL;
