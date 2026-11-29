@@ -253,7 +253,9 @@ if [ $dragpeer = 1 ]; then
   # the peer's window (at 50, 450) to the test's window (at 500, 100),
   # then a drag back. The peer is low on the screen: the Tracker windows
   # that haiku-vm.py opened can stay at the top left. The screenshots
-  # hkdrag-*.png show each step.
+  # hkdrag-*.png show the screen before and after each drag. The pointer
+  # stays still for 1 second at most while a button is down: in CI,
+  # longer rests (3 and 2 seconds) lost the drop to the other program.
   if vmexec "cd /boot/home/mfc || exit 1
       for f in hkdragtest hkdragpeer; do curl -sf -o \$f $G/\$f && chmod +x \$f || exit 1; done
       echo text > hkdrag.txt; rm -f drag.status
@@ -262,11 +264,11 @@ if [ $dragpeer = 1 ]; then
       (WINPORT_BACKEND= ./hkdragtest > drag.log 2>&1; echo \$? > drag.status) &
       sleep 5 && curl -sf -o /dev/null \$B/../shot/hkdrag-start &&
       ./hkdragpeer mouse 150 500 && curl -sf \$B/button/1 && sleep 1 &&
-      ./hkdragpeer mouse 650 200 && sleep 1 && curl -sf -o /dev/null \$B/../shot/hkdrag-over &&
-      curl -sf \$B/button/0 && sleep 3 && curl -sf -o /dev/null \$B/../shot/hkdrag-in &&
-      ./hkdragpeer mouse 640 190 && curl -sf \$B/button/1 && sleep 3 &&
-      ./hkdragpeer mouse 150 500 && sleep 2 && curl -sf -o /dev/null \$B/../shot/hkdrag-out &&
-      curl -sf \$B/button/0 && sleep 5
+      ./hkdragpeer mouse 650 200 && sleep 1 && curl -sf \$B/button/0 && sleep 3 &&
+      curl -sf -o /dev/null \$B/../shot/hkdrag-in &&
+      ./hkdragpeer mouse 640 190 && curl -sf \$B/button/1 && sleep 1 &&
+      ./hkdragpeer mouse 150 500 && sleep 1 && curl -sf \$B/button/0 && sleep 5 &&
+      curl -sf -o /dev/null \$B/../shot/hkdrag-out
       kill \$peer 2>/dev/null; cat peer.log drag.log; grep -q 'dropped text .from haiku' drag.log &&
       grep -q 'dropped text .from winport' peer.log && [ \"\$(cat drag.status 2>/dev/null)\" = 0 ]" \
       > "$T/hkdragtest.log" 2>&1; then
