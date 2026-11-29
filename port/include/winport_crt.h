@@ -48,6 +48,9 @@ int _gmtime64_s(struct tm*, const __time64_t*);
 #define _vsnprintf vsnprintf
 #define _strdup strdup
 #define _wcsdup wcsdup
+__WINPORT_INLINE int _wtoi(const wchar_t* s) { return (int)wcstol(s, NULL, 10); }
+__WINPORT_INLINE long _wtol(const wchar_t* s) { return wcstol(s, NULL, 10); }
+__WINPORT_INLINE double _wtof(const wchar_t* s) { return wcstod(s, NULL); }
 
 // The "secure" forms and other helpers of the Visual C++ runtime.
 typedef int errno_t;
