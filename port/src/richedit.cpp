@@ -1115,7 +1115,6 @@ void SetAll(RichEdit* e, const std::wstring& t, std::vector<Attr> attrs, int tai
   e->goalX = -1;
   Relayout(e);
   PlaceCaret(e);
-  std::vector<Attr> none;
   std::vector<std::shared_ptr<Obj>> removed = Gone(old, e->attr);
   if (undo) {
     std::vector<std::shared_ptr<Obj>> more = Gone(undo->attr, e->attr);

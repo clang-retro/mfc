@@ -24,20 +24,22 @@ built for 10.0 runs on all versions from 10.0 to 10.5. See
 - libc++ of dos-sdk (`scripts/build-libcxx-macosx.sh`). For 10.4 and
   later, it has threads, locales, wide characters and the file system
   library.
-- The Mac OS X 10.4 SDK. For Intel and for fat programs, use
-  `MacOSX10.4u.sdk`: `MacOSX10.4.0.sdk` has only PowerPC.
+- The Mac OS X 10.4 SDK. Use `MacOSX10.4.sdk` of the `macosx10.4`
+  sysroot. It comes from clang-retro/macosx-sdk and has no files of
+  Apple. It has the AppKit, ApplicationServices, OpenGL and GLUT headers
+  that the Cocoa back end needs. Apple's `MacOSX10.4u.sdk` also works.
 
 dos-sdk's `scripts/build-runtime-macosx.sh` builds libc++ and the builtins
 for both processors as fat libraries. CI publishes them as the
 `macosx10.4` sysroot. `packaging/get-toolchain.sh -s macosx10.4 DIR`
-downloads it with `MacOSX10.4u.sdk`.
+downloads it with `MacOSX10.4.sdk`.
 
 ## Build the library
 
 ```sh
 export PATH=path/to/cctools/bin:$PATH
 make TARGET=powerpc-apple-macosx10.4 BIN=path/to/clang/bin \
-  SDK=path/to/MacOSX10.4u.sdk LIBCXX=path/to/libcxx-macosx static
+  SDK=path/to/MacOSX10.4.sdk LIBCXX=path/to/libcxx-macosx static
 ```
 
 The archives go into `build/powerpc-apple-macosx10.4`. Use `static`: the

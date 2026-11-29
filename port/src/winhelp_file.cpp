@@ -1121,7 +1121,7 @@ std::shared_ptr<Picture> File::ReadPicture(const BYTE* data, size_t n) const {
     }
     if (h.Has(macroSize)) h.p += macroSize;
     for (auto& x : raw) {
-      std::string name = h.String();
+      h.String();  // the name of the hotspot, which is not shown
       std::string target = h.String();
       if (h.bad) break;
       Picture::Hotspot hs;

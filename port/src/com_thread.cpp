@@ -122,7 +122,7 @@ public:
 // The free-threaded marshaler: an inner object whose IMarshal puts the
 // pointer itself in the stream. Its own IUnknown is the one handed back;
 // its IMarshal goes to the outer object's.
-class FreeThreadedMarshaler : public IMarshal {
+class FreeThreadedMarshaler final : public IMarshal {
 public:
   explicit FreeThreadedMarshaler(IUnknown* pOuter) : m_inner(this), m_pOuter(pOuter) {
     if (m_pOuter == NULL) m_pOuter = &m_inner;
