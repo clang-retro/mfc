@@ -9,6 +9,12 @@
 // prototype that fills every register and a run of stack slots, which a
 // callee with fewer parameters ignores.
 //
+// On 32-bit x86 (the System V i386 convention, which methods use too:
+// the object is the first argument), every argument goes onto the stack
+// in 4-byte words, and the call goes through a prototype with a run of
+// words. The caller removes the arguments, so a callee with fewer
+// parameters ignores the others.
+//
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "winport.h"
@@ -26,10 +32,9 @@ const int kIntRegs = 6;
 #elif defined(__aarch64__)
 const int kIntRegs = 8;
 #endif
+#if defined(__x86_64__) || defined(__aarch64__)
 const int kFpRegs = 8;
 const int kStackSlots = 16;
-
-#if defined(__x86_64__) || defined(__aarch64__)
 
 struct Args {
   uint64_t ints[8] = {};
@@ -152,12 +157,136 @@ typedef double (*FpFn)(WINPORT_DC_ARGS(uint64_t));
 
 #endif  // x86-64 or arm64
 
+#if defined(__i386__)
+const int kWords = 32;
+
+// The arguments of a call on 32-bit x86: 4-byte words on the stack.
+struct Words {
+  uint32_t w[kWords] = {};
+  int n = 0;
+  bool bad = false;
+
+  // Puts size bytes from p onto the stack, in whole words.
+  void Put(const void* p, size_t size) {
+    int words = (int)((size + 3) / 4);
+    if (n + words > kWords) {
+      bad = true;
+      return;
+    }
+    memcpy(&w[n], p, size);
+    n += words;
+  }
+};
+
+#define WINPORT_DC_WORDS                                                                                \
+  uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t,  \
+      uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t,        \
+      uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t,        \
+      uint32_t, uint32_t, uint32_t, uint32_t
+typedef uint64_t (*IntFn32)(WINPORT_DC_WORDS);
+typedef double (*FpFn32)(WINPORT_DC_WORDS);
+#define WINPORT_DC_CALL32(f, a)                                                                            \
+  f(a.w[0], a.w[1], a.w[2], a.w[3], a.w[4], a.w[5], a.w[6], a.w[7], a.w[8], a.w[9], a.w[10], a.w[11],    \
+    a.w[12], a.w[13], a.w[14], a.w[15], a.w[16], a.w[17], a.w[18], a.w[19], a.w[20], a.w[21], a.w[22],   \
+    a.w[23], a.w[24], a.w[25], a.w[26], a.w[27], a.w[28], a.w[29], a.w[30], a.w[31])
+
+// DispCallFunc on 32-bit x86: puts each argument onto the stack in its
+// own size (a VARIANT or a DECIMAL as a copy), calls the function, and
+// reads the result from EAX and EDX, or from the x87 stack for a
+// floating-point type.
+HRESULT DispCall32(void* pvInstance, ULONG_PTR oVft, VARTYPE vtReturn, UINT cActuals, VARTYPE* prgvt,
+                   VARIANTARG** prgpvarg, VARIANT* pvargResult) {
+  if (cActuals > 0 && (prgvt == NULL || prgpvarg == NULL)) return E_INVALIDARG;
+  void* fn = pvInstance ? (*(void***)pvInstance)[oVft / sizeof(void*)] : (void*)oVft;
+  if (fn == NULL) return E_INVALIDARG;
+  Words a;
+  if (pvInstance) a.Put(&pvInstance, sizeof pvInstance);
+  for (UINT i = 0; i < cActuals; i++) {
+    VARTYPE vt = prgvt[i];
+    const VARIANT* v = prgpvarg[i];
+    if (v == NULL) return E_INVALIDARG;
+    if (vt & (VT_BYREF | VT_ARRAY)) {
+      a.Put(&v->byref, sizeof v->byref);
+      continue;
+    }
+    int32_t x = 0;  // a small integer, extended to a word
+    switch (vt) {
+      case VT_I1: x = v->cVal; a.Put(&x, 4); break;
+      case VT_UI1: x = v->bVal; a.Put(&x, 4); break;
+      case VT_I2:
+      case VT_BOOL: x = v->iVal; a.Put(&x, 4); break;
+      case VT_UI2: x = v->uiVal; a.Put(&x, 4); break;
+      case VT_I4:
+      case VT_UI4:
+      case VT_INT:
+      case VT_UINT:
+      case VT_ERROR:
+      case VT_HRESULT: a.Put(&v->lVal, 4); break;
+      case VT_I8:
+      case VT_UI8:
+      case VT_CY: a.Put(&v->llVal, 8); break;
+      case VT_R4: a.Put(&v->fltVal, 4); break;
+      case VT_R8:
+      case VT_DATE: a.Put(&v->dblVal, 8); break;
+      case VT_BSTR:
+      case VT_UNKNOWN:
+      case VT_DISPATCH:
+      case VT_PTR:
+      case VT_INT_PTR:
+      case VT_UINT_PTR:
+      case VT_LPSTR:
+      case VT_LPWSTR:
+      case VT_SAFEARRAY: a.Put(&v->byref, sizeof v->byref); break;
+      case VT_VARIANT: a.Put(v, sizeof(VARIANT)); break;
+      case VT_DECIMAL: a.Put(v, sizeof(DECIMAL)); break;
+      default: return DISP_E_BADVARTYPE;
+    }
+  }
+  if (a.bad) return DISP_E_BADPARAMCOUNT;
+
+  VARIANT r;
+  VariantInit(&r);
+  switch (vtReturn) {
+    case VT_R4: r.fltVal = (float)WINPORT_DC_CALL32(((FpFn32)fn), a); break;
+    case VT_R8:
+    case VT_DATE: r.dblVal = WINPORT_DC_CALL32(((FpFn32)fn), a); break;
+    case VT_VARIANT:
+    case VT_DECIMAL:
+    case VT_RECORD: return DISP_E_BADVARTYPE;  // returned through memory
+    default: {
+      uint64_t v = WINPORT_DC_CALL32(((IntFn32)fn), a);
+      switch (vtReturn) {
+        case VT_I1: r.cVal = (CHAR)v; break;
+        case VT_UI1: r.bVal = (BYTE)v; break;
+        case VT_I2:
+        case VT_BOOL:
+        case VT_UI2: r.iVal = (SHORT)v; break;
+        case VT_I8:
+        case VT_UI8:
+        case VT_CY: r.llVal = (LONGLONG)v; break;
+        default: r.lVal = (LONG)v; break;  // 32-bit values and pointers
+      }
+    }
+  }
+  if (pvargResult && vtReturn != VT_EMPTY && vtReturn != VT_VOID) {
+    r.vt = vtReturn == VT_HRESULT ? VT_ERROR : vtReturn;
+    *pvargResult = r;
+  }
+  return S_OK;
+}
+#endif  // 32-bit x86
+
 }  // namespace
 
+// Calls a function, or the method at offset oVft in the vtable of
+// pvInstance, with the arguments in prgpvarg, and puts the result of type
+// vtReturn in pvargResult.
 extern "C" HRESULT WINAPI DispCallFunc(void* pvInstance, ULONG_PTR oVft, CALLCONV, VARTYPE vtReturn,
                                        UINT cActuals, VARTYPE* prgvt, VARIANTARG** prgpvarg,
                                        VARIANT* pvargResult) {
-#if defined(__x86_64__) || defined(__aarch64__)
+#if defined(__i386__)
+  return DispCall32(pvInstance, oVft, vtReturn, cActuals, prgvt, prgpvarg, pvargResult);
+#elif defined(__x86_64__) || defined(__aarch64__)
   if (cActuals > 0 && (prgvt == NULL || prgpvarg == NULL)) return E_INVALIDARG;
   void* fn = pvInstance ? (*(void***)pvInstance)[oVft / sizeof(void*)] : (void*)oVft;
   if (fn == NULL) return E_INVALIDARG;
