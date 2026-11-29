@@ -160,7 +160,6 @@ bool FindString(HINSTANCE h, UINT id, std::wstring* out) {
     p += 2;
     if (i == id % 16) {
       if (n == 0 || p + 2 * n > end) return false;
-      std::vector<WCHAR> u;
       // UTF-16 to wchar_t, joining surrogate pairs.
       out->clear();
       for (UINT k = 0; k < n; k++) {
@@ -474,7 +473,8 @@ void WatchFile() {
   std::string file = RegistryPath();
   size_t slash = file.rfind('/');
   std::string dir = slash == std::string::npos ? "." : slash == 0 ? "/" : file.substr(0, slash);
-  std::string base = slash == std::string::npos ? file : file.substr(slash + 1);
+  // The kqueue watch does not use it.
+  [[maybe_unused]] std::string base = slash == std::string::npos ? file : file.substr(slash + 1);
   mkdir(dir.c_str(), 0700);
 #if defined(__linux__)
   int fd = inotify_init1(IN_CLOEXEC);

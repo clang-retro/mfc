@@ -346,8 +346,8 @@ CRecordset::CRecordset(CDatabase* pDatabase)
     : m_hstmt(SQL_NULL_HSTMT), m_pDatabase(pDatabase), m_nFields(0), m_nParams(0),
       m_nEditMode(noMode), m_nDefaultType(snapshot), m_nOpenType(snapshot), m_dwOptions(none),
       m_nLockMode(optimistic), m_bBOF(TRUE), m_bEOF(TRUE), m_lRecordCount(0), m_nResultCols(0),
-      m_bDatabaseOwned(FALSE), m_nRowBase(0), m_nCurRow(-1), m_bAllFetched(FALSE), m_bKeyset(FALSE), m_wRowStatus(0),
-      m_pEditBackup(NULL) {}
+      m_bDatabaseOwned(FALSE), m_nRowBase(0), m_nCurRow(-1), m_bAllFetched(FALSE), m_pEditBackup(NULL),
+      m_bKeyset(FALSE), m_wRowStatus(0) {}
 
 CRecordset::~CRecordset() {
   Close();

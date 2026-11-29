@@ -399,7 +399,8 @@ BOOL WINAPI IsBadStringPtrA(LPCSTR p, UINT_PTR n) { return p == NULL && n != 0; 
 BOOL WINAPI IsBadStringPtrW(LPCWSTR p, UINT_PTR n) { return p == NULL && n != 0; }
 
 void WINAPI GlobalMemoryStatus(LPMEMORYSTATUS ms) {
-  ULONGLONG pg = PageSize();
+  // Not used when the system has neither sysconf name.
+  [[maybe_unused]] ULONGLONG pg = PageSize();
   ULONGLONG total = 0, avail = 0;
 #ifdef _SC_PHYS_PAGES
   total = (ULONGLONG)sysconf(_SC_PHYS_PAGES) * pg;
