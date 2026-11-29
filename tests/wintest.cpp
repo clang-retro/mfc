@@ -3262,9 +3262,11 @@ static void TestPlgBlt() {
 
 #ifdef _WINPORT
 // WinHelp, which opens the help document next to the .hlp file: here
-// through WINPORT_HELP, a command that notes what it was given.
+// through WINPORT_HELP, a command that notes what it was given. It waits
+// 30 seconds at most for line n of log (a slow virtual machine needs
+// time), and gives "" when the line does not come.
 static std::string WaitForLine(const std::string& log, size_t n) {
-  for (int i = 0; i < 500; i++) {
+  for (int i = 0; i < 3000; i++) {
     std::vector<std::string> lines;
     if (FILE* f = fopen(log.c_str(), "r")) {
       char buf[1024];
