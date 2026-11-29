@@ -253,9 +253,11 @@ if [ $dragpeer = 1 ]; then
   # the peer's window (at 50, 450) to the test's window (at 500, 100),
   # then a drag back. The peer is low on the screen: the Tracker windows
   # that haiku-vm.py opened can stay at the top left. The screenshots
-  # hkdrag-*.png show the screen before and after each drag. The pointer
-  # stays still for 1 second at most while a button is down: in CI,
-  # longer rests (3 and 2 seconds) lost the drop to the other program.
+  # hkdrag-*.png show the screen before and after each drag. The mouse
+  # moves are slow (each step is a request to the VM tool), so both drags
+  # can take more than 2 minutes: hkdragtest and hkdragpeer wait 600
+  # seconds for their drops. With a wait of 120 seconds, the peer stopped
+  # before the second drop came, and the test failed.
   if vmexec "cd /boot/home/mfc || exit 1
       for f in hkdragtest hkdragpeer; do curl -sf -o \$f $G/\$f && chmod +x \$f || exit 1; done
       echo text > hkdrag.txt; rm -f drag.status
