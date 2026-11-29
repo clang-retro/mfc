@@ -98,6 +98,18 @@ clang++ -std=c++17 -Ipath/to/mfc/port/include -Ipath/to/mfc/include app.cpp \
 On macOS the system libraries are `-framework Cocoa -framework OpenGL -lpthread` instead
 of `-ldl -lpthread`.
 
+`make apps` (Linux and macOS) builds the programs in `apps/`, to
+`$(OUT)/apps`. So far that is `mmc`, a management console that hosts
+MMC 1.2 snap-ins: those registered under `HKLM\Software\Microsoft\MMC\SnapIns`
+(their class's `InprocServer32` a shared library), added with File, Add/Remove
+Snap-in, with the extensions registered for their node types (namespace,
+context menu and property sheet). The scope tree, the result list with
+its columns and sorting, the snap-ins' toolbars, the Action menu (their
+menu items and the standard verbs), property sheets in which
+MMCPropertyChangeNotify reaches the snap-in, and consoles saved to and
+opened from a file (`mmc file.msc`) are there; task pads, views other
+than the list (web pages and controls) and the MMC 2.0 interfaces are not.
+
 The libraries also build for Haiku (`TARGET=x86_64-unknown-haiku` or
 `i586-pc-haiku`, with a sysroot from clang-retro/unix-sdk), where the
 windows show with the Be API. See [Haiku](docs/haiku.md).
@@ -971,6 +983,14 @@ try.
   notifications, the context menu from a menu resource and its commands,
   a toolbar from a TOOLBAR resource with button states, a property page
   applied with OK, and an extension snap-in's node map.
+* `mmctest`: the console of `apps/mmc` hosting a snap-in and an
+  extension made with `atlsnap.h`, created by class ID from the
+  registry: the scope tree expanded (the extension's node under each
+  folder), the result list with the snap-in's columns, toolbar and
+  menu commands, verbs (delete, rename, properties), sorting by the
+  snap-in and by a column click, a property sheet whose change reaches
+  the snap-in through MMCPropertyChangeNotify, a console saved and
+  opened again, and the snap-ins removed. Also CommandLineToArgvW.
 * `atlperftest`: performance counters made with `atlperf.h`, registered
   (the service's Performance key and the Perflib names, or only their
   indexes where Perflib's text is not in the registry), published from
@@ -1680,7 +1700,8 @@ and look the same on macOS and Linux.
 portable Win32 layer (its headers, sources, the generator for its
 placeholders, `res2cpp.py`, and in `port/pkg` the pkg-config and CMake
 package files), `tests/` the
-test programs and `tools/` the generator for the `ON_WM_*` macros and
+test programs, `apps/` the programs (`apps/mmc`, the management
+console) and `tools/` the generator for the `ON_WM_*` macros and
 CWnd's default handlers (`tools/gen-msgmap.py`) and a development helper
 that lists declared functions the library does not define yet, and
 `tools/fetch-wtl.sh`, which fetches WTL's headers for `wtltest`.

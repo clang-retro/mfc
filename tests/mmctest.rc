@@ -1,0 +1,49 @@
+// mmctest.rc - the menu, toolbar and property page of mmctest's snap-in.
+//
+// Part of clang-retro MFC, an independent implementation of the MFC API.
+// SPDX-License-Identifier: AGPL-3.0-only
+#include <windows.h>
+#include "mmctest.h"
+
+// MMC's top, new, task and view insertion points.
+IDR_FOLDERMENU MENU
+BEGIN
+  POPUP "Top"
+  BEGIN
+    MENUITEM "&Sort\nSorts the files", ID_SORT
+  END
+  POPUP "New"
+  BEGIN
+    MENUITEM "&File\nMakes a file", ID_NEWFILE
+  END
+  POPUP "Task"
+  BEGIN
+    MENUITEM "&Task", ID_TASK
+  END
+  POPUP "View"
+  BEGIN
+  END
+END
+
+// version, image width, image height, count, command IDs
+IDR_FOLDERTOOLBAR 241
+BEGIN
+  1, 16, 15, 2,
+  ID_NEWFILE, ID_TASK
+END
+IDR_FOLDERTOOLBAR BITMAP "toolbar.bmp"
+
+STRINGTABLE
+BEGIN
+  ID_NEWFILE "New File\nMake a file"
+  ID_TASK "Task\nDo the task"
+END
+
+IDD_PAGE DIALOG 0, 0, 200, 80
+STYLE WS_CHILD | WS_CAPTION
+CAPTION "General"
+FONT 8, "MS Shell Dlg"
+BEGIN
+  LTEXT "Name:", -1, 7, 9, 40, 8
+  EDITTEXT IDC_NAME, 50, 7, 140, 14, ES_AUTOHSCROLL
+END

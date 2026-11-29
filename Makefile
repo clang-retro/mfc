@@ -452,7 +452,21 @@ else
 	BIN=$(BIN) STDLIB="$(STDLIB)" RC="$(TEST_RC)" LDFLAGS="$(LDFLAGS)" CFG=$(CFG) SYSROOT=$(SYSROOT) TARGET=$(TARGET) OUT=$(OUT) sh tests/run-tests.sh
 endif
 
+# The applications: the MMC console (apps/mmc), which hosts snap-ins
+# natively. Unicode, linked with the static libraries.
+ifeq ($(PORTABLE),1)
+MMC_APP = $(OUT)/apps/mmc
+apps: $(MMC_APP)
+$(MMC_APP): apps/mmc/mmc.cpp apps/mmc/console.cpp apps/mmc/console.h $(OUT)/libmfcu.a $(PORT_LIB)
+	mkdir -p $(dir $@)
+	$(CXX) $(ALL_CXXFLAGS) -DUNICODE -D_UNICODE -o $@ apps/mmc/mmc.cpp apps/mmc/console.cpp \
+	  $(LDFLAGS) -L$(OUT) -lmfcu -lwinport $(SHLIB_SYSLIBS)
+else
+apps:
+	@echo "The applications build for Linux and macOS only."
+endif
+
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all static shared install check clean
+.PHONY: all static shared install check clean apps

@@ -35,7 +35,7 @@ esac
 # WTL's headers, for wtltest (tools/fetch-wtl.sh puts them here).
 WTL_INCLUDE=${WTL_INCLUDE:-build/wtl/include}
 if [ $NATIVE = 1 ]; then
-  TESTS=${NATIVE_TESTS:-"core memtest wintest disptest isapitest dlgtest sditest mditest cmntest splittest docktest dbtest odbctest oledbtest atldbtest atlperftest atlsnaptest rvtest socktest occtest dlltest inettest oletest iptest docobtest linktest bindtest richtest richsrvtest autotest srvtest atlwintest atltest conntest ctltest wltest dragtest daotest dvtest htmltest atlctltest atlutiltest atlnettest comdeftest fptest fpctrltest fpframetest cdlgtest vistatest iotest dpitest imetest audiotest wtltest sstest hlptest"}
+  TESTS=${NATIVE_TESTS:-"core memtest wintest disptest isapitest dlgtest sditest mditest cmntest splittest docktest dbtest odbctest oledbtest atldbtest atlperftest atlsnaptest mmctest rvtest socktest occtest dlltest inettest oletest iptest docobtest linktest bindtest richtest richsrvtest autotest srvtest atlwintest atltest conntest ctltest wltest dragtest daotest dvtest htmltest atlctltest atlutiltest atlnettest comdeftest fptest fpctrltest fpframetest cdlgtest vistatest iotest dpitest imetest audiotest wtltest sstest hlptest"}
   T=$OUT/tests
   mkdir -p "$T/a" "$T/u"
   python3 tests/gen-toolbar-bmp.py "$T/toolbar.bmp" 6 || exit 1
@@ -132,6 +132,8 @@ if [ $NATIVE = 1 ]; then
       extra="-isystem $WTL_INCLUDE -fms-compatibility -fms-compatibility-version=19.29 -fgnuc-version=4.2.1"
       rcextra="-I $WTL_INCLUDE"
     fi
+    # The console app's node manager, which mmctest drives.
+    [ $name = mmctest ] && srcs="$srcs apps/mmc/console.cpp"
     # Resources become C++ that registers them as the program starts.
     if [ -f tests/$name.rc ]; then
       CXX="$CXX" RC="$RC_NATIVE" python3 port/tools/res2cpp.py -I include -I tests -I "$T" $rcextra \

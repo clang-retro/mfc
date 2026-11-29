@@ -1444,3 +1444,76 @@ extern "C" BOOL WINAPI WinHelpW(HWND caller, LPCWSTR file, UINT cmd, ULONG_PTR d
   std::string f = file ? Narrow(file) : std::string();
   return WinHelpCore(caller, file ? f.c_str() : NULL, cmd, data, true);
 }
+
+// The arguments of a command line, split as the C runtime of Windows
+// splits it: the program's name up to a space (or in quotes, taken as
+// they are); then 2n backslashes and a quote are n backslashes and a
+// quote that opens or closes, 2n+1 and a quote n and a literal one, and
+// two quotes in quotes a literal one. One block, freed with LocalFree.
+extern "C" LPWSTR* WINAPI CommandLineToArgvW(LPCWSTR cmd, int* pn) {
+  if (pn == NULL) {
+    SetLastError(ERROR_INVALID_PARAMETER);
+    return NULL;
+  }
+  std::vector<std::wstring> args;
+  if (cmd == NULL || *cmd == 0) {
+    WCHAR sz[MAX_PATH];
+    GetModuleFileNameW(NULL, sz, MAX_PATH);
+    args.push_back(sz);
+  } else {
+    const WCHAR* p = cmd;
+    std::wstring a;
+    if (*p == L'"') {
+      for (p++; *p && *p != L'"'; p++) a += *p;
+      if (*p) p++;
+    } else {
+      for (; *p && *p != L' ' && *p != L'\t'; p++) a += *p;
+    }
+    args.push_back(a);
+    for (;;) {
+      while (*p == L' ' || *p == L'\t') p++;
+      if (!*p) break;
+      a.clear();
+      bool quoted = false;
+      while (*p && (quoted || (*p != L' ' && *p != L'\t'))) {
+        if (*p == L'\\') {
+          size_t n = 0;
+          while (*p == L'\\') n++, p++;
+          if (*p == L'"') {
+            a.append(n / 2, L'\\');
+            if (n % 2) {
+              a += L'"';
+              p++;
+            }
+          } else {
+            a.append(n, L'\\');
+          }
+        } else if (*p == L'"') {
+          if (quoted && p[1] == L'"') {
+            a += L'"';
+            p += 2;
+          } else {
+            quoted = !quoted;
+            p++;
+          }
+        } else {
+          a += *p++;
+        }
+      }
+      args.push_back(a);
+    }
+  }
+  size_t cb = (args.size() + 1) * sizeof(LPWSTR);
+  for (const std::wstring& a : args) cb += (a.size() + 1) * sizeof(WCHAR);
+  LPWSTR* argv = (LPWSTR*)LocalAlloc(LMEM_FIXED, cb);
+  if (argv == NULL) return NULL;
+  WCHAR* s = (WCHAR*)(argv + args.size() + 1);
+  for (size_t i = 0; i < args.size(); i++) {
+    argv[i] = s;
+    memcpy(s, args[i].c_str(), (args[i].size() + 1) * sizeof(WCHAR));
+    s += args[i].size() + 1;
+  }
+  argv[args.size()] = NULL;
+  *pn = (int)args.size();
+  return argv;
+}
