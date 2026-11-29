@@ -1401,8 +1401,7 @@ request with the stock MinGW-w64 toolchain.
   categories with DECLARE_PERF_CATEGORY and BEGIN_COUNTER_MAP, CPerfMon
   with BEGIN_PERF_MAP, instances by number or name, CPerfLock,
   Register through Perflib or lodctr, Collect, and PERFREG_ENTRY with
-  the OpenPerfMon, CollectPerfMon and ClosePerfMon exports; Windows
-  only); `atlimage.h` (CImage: DIB sections made, attached and
+  the OpenPerfMon, CollectPerfMon and ClosePerfMon exports); `atlimage.h` (CImage: DIB sections made, attached and
   drawn with BitBlt, StretchBlt, AlphaBlend, TransparentBlt, MaskBlt and
   PlgBlt, and BMP, GIF, JPEG, PNG and TIFF read and written through
   GDI+, which starts on first use; an image with an alpha channel keeps
