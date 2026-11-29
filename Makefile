@@ -258,7 +258,7 @@ SHLIB_SYSLIBS = -framework Cocoa -framework OpenGL -lpthread
 SHLIB_FLAGS = -dynamiclib -Wl,-install_name,@rpath/$(notdir $@) -Wl,-rpath,@loader_path
 else ifeq ($(HAIKU),1)
 SHLIB_EXT = so
-SHLIB_SYSLIBS = -lbe -lnetwork -lbsd
+SHLIB_SYSLIBS = -lbe -lmedia -ltranslation -lnetwork -lbsd
 SHLIB_FLAGS = -shared -Wl,-soname,$(notdir $@)
 else
 SHLIB_EXT = so

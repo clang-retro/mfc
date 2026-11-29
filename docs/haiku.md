@@ -37,7 +37,7 @@ libraries in `build/TARGET/shared`.
 ```sh
 clang++ --target=x86_64-unknown-haiku --sysroot=path/to/haiku-sysroot -fuse-ld=lld \
   -std=c++17 -D_DEFAULT_SOURCE -Ipath/to/mfc/port/include -Ipath/to/mfc/include app.cpp \
-  -Lpath/to/mfc/build/x86_64-unknown-haiku -lmfc -lwinport -lbe -lnetwork -lbsd -o app
+  -Lpath/to/mfc/build/x86_64-unknown-haiku -lmfc -lwinport -lbe -lmedia -ltranslation -lnetwork -lbsd -o app
 ```
 
 Compile the resources with `port/tools/res2cpp.py`, as on Linux.
@@ -52,6 +52,13 @@ of the portable layer have types and macros with the same names:
 | `port/src/haiku.h` | the interface between the two parts; it includes no headers of Haiku or of Windows |
 | `port/src/backend_haiku_be.cpp` | the part that uses the Be API |
 | `port/src/backend_haiku.cpp` | the part that uses the window manager of the layer |
+
+Other parts for Haiku:
+
+| File | Contents |
+|---|---|
+| `port/src/audio_haiku.cpp`, `audio_hk.h` | sound with the Media Kit (`BSoundPlayer`, `BMediaRecorder`) |
+| `port/src/watch_haiku.cpp`, `watch_hk.h` | a node monitor for the registry file |
 
 How it works:
 
@@ -71,7 +78,41 @@ How it works:
   `Wait`.
 - The Command key of Haiku (the key with the label Alt on a PC keyboard)
   is Alt. The Option key (the Windows key) is the Windows key.
-- The clipboard is `be_clipboard`, with `text/plain`.
+- The clipboard is `be_clipboard`. These formats go in the two
+  directions:
+
+  | Windows format | Haiku clipboard |
+  |---|---|
+  | `CF_UNICODETEXT`, `CF_TEXT` | `text/plain` (UTF-8) |
+  | `CF_HTML` (`HTML Format`) | `text/html` (the fragment, UTF-8) |
+  | `CF_DIB` (and `CF_BITMAP`, made from it) | `image/bmp`, and `image/bitmap` (an archived `BBitmap`, as ShowImage puts it) |
+
+  The Translation Kit changes a picture between BMP and `BBitmap`.
+- Drag and drop works with other programs, in the two directions.
+  Files from Tracker (`refs`) and text (`text/plain`) go to the drop
+  targets of the program (`RegisterDragDrop`, `WS_EX_ACCEPTFILES`). A drag
+  from the program (`DoDragDrop`) that leaves its windows becomes a drag
+  of Haiku (`BView::DragMessage`) with the files and the text of the data
+  object. Haiku does not tell the source what another program did with
+  a drop. Thus `DoDragDrop` gives `DROPEFFECT_COPY` (if the source
+  allows it) for a drop on another program.
+- Input methods work through `B_INPUT_METHOD_EVENT`: the text that the
+  input method composes, and the text that it finishes, go to the
+  window with the focus. The candidate window of the input method is at
+  the caret.
+- The screens are the `BScreen` objects. The work area (for a maximized
+  window and `SPI_GETWORKAREA`) does not include the Deskbar. The rules
+  are those of the zoom button of Haiku windows.
+- The scale of the desktop (the DPI) comes from the size of the plain
+  font of the system: 12 points is 96 DPI. The scale goes in steps of
+  25 %, and it is not less than 100 %.
+- The Deskbar shows the icon of the program file. If the program file
+  has no icon, the backend writes the icon of the first window into the
+  attributes of the file (`BEOS:L:STD_ICON`). The Deskbar shows that
+  icon when the program starts again.
+- Sound goes to the system mixer (`BSoundPlayer`) and comes from the
+  default audio input (`BMediaRecorder`). `MessageBeep` plays the
+  system beep (`beep`).
 - The fonts come from `/boot/system/data/fonts` and the font folders of
   the user. The user interface font is Noto Sans.
 - A click on a disabled window (the owner of a modal dialog) does not go
@@ -103,8 +144,26 @@ With `HAIKU_IMAGE`, it starts Haiku in QEMU with clang-retro/unix-sdk's
 | `HAIKU_VM_PORT` | `8765` | the port of the VM tool on the host |
 | `HAIKU_VM_RUNNING` | none | `1` to use a `haiku-vm.py serve` that runs already (started with `--files build/TARGET/tests`) |
 | `HAIKU_TESTS` | all the tests | the names of the tests to build and run |
+| `WTL_INCLUDE` | `build/wtl/include` | the WTL headers for `wtltest` (`tools/fetch-wtl.sh`) |
 
-The tests run with the headless backend. The showcase sample
+The tests run with the headless backend, with these exceptions:
+
+- `hkdesktoptest` runs with the Haiku backend. It puts text, HTML and a
+  picture on the clipboard and reads them in a second process. It also
+  checks the work area and the icon of the program file.
+- `devsoundtest` plays a tone on the sound card of the virtual machine.
+  It does not record (`--play-only`): QEMU gives Haiku no frames from the
+  input of the sound card, and a recording there stops the output of the
+  card too. Thus recording is not tested in the virtual machine.
+- `hkdragtest` runs with the Haiku backend, beside `hkdragpeer`, a
+  program that uses the Be API. `hkdragpeer` moves the mouse through the
+  VM tool. The test drags text and a file from `hkdragpeer` to the
+  window of the layer, and text back.
+- `odbctest` uses unixODBC and the SQLite ODBC driver. The script builds
+  them with clang-retro/unix-sdk's `haiku/build-odbc.sh` into
+  `build/TARGET/tests/odbc`, and the test loads them from there.
+
+The showcase sample
 (`samples/showcase`) runs with the Haiku backend. It opens its dialogs
 by itself and the script keeps a screenshot of each step in
 `build/TARGET/tests/shots`.
@@ -112,15 +171,16 @@ by itself and the script keeps a screenshot of each step in
 Without KVM, Haiku takes about five minutes to start in QEMU. With KVM,
 it takes less than one minute.
 
+For 32-bit x86, use `TARGET=i586-pc-haiku`, a 32-bit sysroot and the
+`x86_gcc2h` anyboot image. Without KVM, the 32-bit image is very slow:
+one test can take some minutes. Thus run a small `HAIKU_TESTS` list there,
+or use KVM.
+
 Differences from Linux in the tests:
 
 - The tests run in `/boot/home/mfc`, because `/tmp` is a symbolic link
   in Haiku and some tests compare paths.
-- The registry file is not watched with a node monitor. The layer looks
-  at the file four times a second.
-- `odbctest`, `inettest`, `atlnettest` and `wtltest` are not in the
-  list: Haiku has no unixODBC package for the sysroot, and the others
-  need a network server or WTL on the host.
+- If there are no WTL headers, the script does not build `wtltest`.
 
 ## Screenshots
 

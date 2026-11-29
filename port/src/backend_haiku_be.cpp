@@ -14,13 +14,27 @@
 
 #include "haiku.h"
 
+#include <AppFileInfo.h>
 #include <Application.h>
 #include <Bitmap.h>
+#include <BitmapStream.h>
+#include <DataIO.h>
+#include <Deskbar.h>
+#include <File.h>
+#include <Font.h>
 #include <Clipboard.h>
 #include <Cursor.h>
+#include <Entry.h>
+#include <Input.h>
+#include <InterfaceDefs.h>
+#include <Messenger.h>
 #include <Message.h>
 #include <OS.h>
+#include <Path.h>
 #include <Screen.h>
+#include <TranslationUtils.h>
+#include <TranslatorFormats.h>
+#include <TranslatorRoster.h>
 #include <View.h>
 #include <Window.h>
 #include <image.h>
@@ -28,7 +42,9 @@
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -38,6 +54,10 @@ namespace winport {
 namespace haiku {
 
 namespace {
+
+// The field that marks a drag message that this program made, with the
+// team's ID.
+const char kTeamField[] = "be:winport-team";
 
 // The message that asks a window to show the part of its bitmap that
 // Update changed.
@@ -102,6 +122,30 @@ bool IsModifierKey(unsigned key) {
   return false;
 }
 
+// Reads what a drag message carries into a drag event: the files of its
+// "refs" (from Tracker and other programs) and its text/plain data.
+void DragContents(const BMessage* m, Event* e) {
+  entry_ref ref;
+  for (int32 i = 0; m->FindRef("refs", i, &ref) == B_OK; i++) {
+    BPath path(&ref);
+    if (path.InitCheck() == B_OK) e->paths.push_back(path.Path());
+  }
+  const char* text = NULL;
+  ssize_t length = 0;
+  if (m->FindData("text/plain", B_MIME_TYPE, (const void**)&text, &length) == B_OK && text) {
+    e->text.assign(text, (size_t)length);
+    e->hasText = true;
+  }
+  int32 team = -1;
+  e->local = m->FindInt32(kTeamField, &team) == B_OK && team == (int32)getpid();
+}
+
+// Tells if a message can be a drag of files or text.
+bool Draggable(const BMessage* m) {
+  type_code type;
+  return m->GetInfo("refs", &type) == B_OK || m->HasData("text/plain", B_MIME_TYPE);
+}
+
 class PixelView;
 
 }  // namespace
@@ -118,6 +162,11 @@ struct Win {
   bool dirtyPosted = false;
   bool shown = false;
   uint32 buttons = 0;  // the mouse buttons down, as Haiku gives them
+  // The input method that composes in the window (its messenger), and
+  // where its candidates go, on the screen. The lock keeps them.
+  BMessenger ime;
+  bool imeActive = false;
+  BRect imeCaret = BRect(0, 0, 0, 16);
 };
 
 namespace {
@@ -127,7 +176,8 @@ namespace {
 class PixelView : public BView {
  public:
   // Makes the view for a window, as big as the window.
-  PixelView(BRect frame, Win* w) : BView(frame, "winport", B_FOLLOW_ALL, B_WILL_DRAW), win(w) {
+  PixelView(BRect frame, Win* w)
+      : BView(frame, "winport", B_FOLLOW_ALL, B_WILL_DRAW | B_INPUT_METHOD_AWARE), win(w) {
     SetViewColor(B_TRANSPARENT_COLOR);
   }
 
@@ -166,8 +216,120 @@ class PixelView : public BView {
     Buttons(where, (uint32)buttons);
   }
 
-  // Gives a mouse move, also when it leaves the window.
-  void MouseMoved(BPoint where, uint32, const BMessage*) override { Send(Event::kMouseMove, where, 0); }
+  // Gives a mouse move, also when it leaves the window. A drag of files
+  // or text gives drag events instead.
+  void MouseMoved(BPoint where, uint32 transit, const BMessage* drag) override {
+    if (!drag) {
+      Send(Event::kMouseMove, where, 0);
+      return;
+    }
+    if (!Draggable(drag)) return;
+    Event e;
+    e.owner = win->owner;
+    e.mods = ModsOf(modifiers());
+    if (transit == B_EXITED_VIEW || transit == B_OUTSIDE_VIEW) {
+      if (!dragInside) return;
+      dragInside = false;
+      e.kind = Event::kDragLeave;
+      Post(e);
+      return;
+    }
+    BPoint p = ConvertToScreen(where);
+    e.kind = Event::kDragOver;
+    e.x = (int)p.x;
+    e.y = (int)p.y;
+    e.enter = !dragInside;
+    if (e.enter) DragContents(drag, &e);
+    dragInside = true;
+    Post(e);
+  }
+
+  // Gives what the input method composes and finishes, and tells it
+  // where the candidates go.
+  void InputMethod(BMessage* m) {
+    int32 op = -1;
+    m->FindInt32("be:opcode", &op);
+    Event e;
+    e.owner = win->owner;
+    switch (op) {
+      case B_INPUT_METHOD_STARTED: {
+        std::lock_guard<std::mutex> g(win->lock);
+        m->FindMessenger("be:reply_to", &win->ime);
+        win->imeActive = true;
+        return;
+      }
+      case B_INPUT_METHOD_STOPPED: {
+        {
+          std::lock_guard<std::mutex> g(win->lock);
+          if (!win->imeActive) return;
+          win->imeActive = false;
+          win->ime = BMessenger();
+        }
+        e.kind = Event::kImePreedit;
+        Post(e);
+        return;
+      }
+      case B_INPUT_METHOD_CHANGED: {
+        const char* text = NULL;
+        bool confirmed = false;
+        m->FindString("be:string", &text);
+        m->FindBool("be:confirmed", &confirmed);
+        e.text = text ? text : "";
+        if (confirmed) {
+          e.kind = Event::kImeCommit;
+        } else {
+          // The cursor is at the end of the selection, a byte offset.
+          int32 end = (int32)e.text.size();
+          m->FindInt32("be:selection", 1, &end);
+          e.kind = Event::kImePreedit;
+          for (int32 i = 0; i < end && i < (int32)e.text.size(); i++)
+            if (((unsigned char)e.text[i] & 0xC0) != 0x80) e.cursor++;
+        }
+        Post(e);
+        return;
+      }
+      case B_INPUT_METHOD_LOCATION_REQUEST: {
+        BMessenger to;
+        BRect caret;
+        {
+          std::lock_guard<std::mutex> g(win->lock);
+          to = win->ime;
+          caret = win->imeCaret;
+        }
+        // Every character is at the caret: the window does not say
+        // where the program draws them.
+        BMessage reply(B_INPUT_METHOD_EVENT);
+        reply.AddInt32("be:opcode", B_INPUT_METHOD_LOCATION_REQUEST);
+        reply.AddPoint("be:location_reply", caret.LeftTop());
+        reply.AddFloat("be:height_reply", caret.Height());
+        if (to.IsValid()) to.SendMessage(&reply);
+        return;
+      }
+    }
+  }
+
+  // Gives a drop of files or text on the window, and the input method's
+  // messages.
+  void MessageReceived(BMessage* m) override {
+    if (m->what == B_INPUT_METHOD_EVENT) {
+      InputMethod(m);
+      return;
+    }
+    if (m->WasDropped() && Draggable(m)) {
+      dragInside = false;
+      BPoint p = m->DropPoint();
+      Event e;
+      e.kind = Event::kDrop;
+      e.owner = win->owner;
+      e.x = (int)p.x;
+      e.y = (int)p.y;
+      e.mods = ModsOf(modifiers());
+      DragContents(m, &e);
+      Post(e);
+      return;
+    }
+    BView::MessageReceived(m);
+  }
 
   // Compares the buttons now down with those before, and sends a press
   // or a release for each one that changed.
@@ -181,6 +343,7 @@ class PixelView : public BView {
   }
 
   Win* win;
+  bool dragInside = false;  // a drag is over the view
 };
 
 // A window: it sends the keys, the wheel, activation and closing to the
@@ -396,6 +559,83 @@ void ScreenSize(int* width, int* height) {
   *height = (int)f.Height() + 1;
 }
 
+// Gives the screens and their work areas (see haiku.h).
+std::vector<Screen> Screens() {
+  std::vector<Screen> out;
+  BScreen s(B_MAIN_SCREEN_ID);
+  for (int i = 0; i < 16 && s.IsValid(); i++) {
+    BRect f = s.Frame();
+    Screen r;
+    r.left = r.workLeft = (int)f.left;
+    r.top = r.workTop = (int)f.top;
+    r.right = r.workRight = (int)f.right + 1;
+    r.bottom = r.workBottom = (int)f.bottom + 1;
+    out.push_back(r);
+    if (s.SetToNext() != B_OK) break;
+  }
+  if (out.empty()) return out;
+  // The Deskbar is on the main screen. Windows do not cover it, by the
+  // rules of the zoom button of Haiku's windows.
+  BDeskbar deskbar;
+  if (!deskbar.IsRunning() || deskbar.IsAutoHide()) return out;
+  BRect d = deskbar.Frame();
+  bool expanded = deskbar.IsExpanded();
+  bool floats = deskbar.IsAlwaysOnTop() || deskbar.IsAutoRaise();
+  Screen& m = out[0];
+  switch (deskbar.Location()) {
+    case B_DESKBAR_TOP:
+      m.workTop = std::max(m.workTop, (int)d.bottom + 1);
+      break;
+    case B_DESKBAR_BOTTOM:
+    case B_DESKBAR_LEFT_BOTTOM:
+    case B_DESKBAR_RIGHT_BOTTOM:
+      m.workBottom = std::min(m.workBottom, (int)d.top);
+      break;
+    case B_DESKBAR_LEFT_TOP:
+      if (!expanded) m.workTop = std::max(m.workTop, (int)d.bottom + 1);
+      else if (!floats) m.workLeft = std::max(m.workLeft, (int)d.right + 1);
+      break;
+    case B_DESKBAR_RIGHT_TOP:
+      if (expanded && !floats) m.workRight = std::min(m.workRight, (int)d.left);
+      break;
+  }
+  if (m.workRight <= m.workLeft || m.workBottom <= m.workTop) {
+    m.workLeft = m.left, m.workTop = m.top, m.workRight = m.right, m.workBottom = m.bottom;
+  }
+  return out;
+}
+
+// Gives the scale of the user interface from the plain font's size.
+double Scale() {
+  if (!be_plain_font) return 1;
+  double scale = be_plain_font->Size() / 12.0;
+  // In quarter steps, as Windows has 125% and 150%.
+  scale = (int)(scale * 4 + 0.5) / 4.0;
+  return scale < 1 ? 1 : scale;
+}
+
+// Writes the icon into the program file when it has none (see haiku.h).
+void SetAppIcon(const uint32_t* argb, int size) {
+  std::string path;
+  if (!argb || size <= 0 || !ImagePath(&path)) return;
+  BFile file(path.c_str(), B_READ_WRITE);
+  BAppFileInfo info(&file);
+  if (file.InitCheck() != B_OK || info.InitCheck() != B_OK) return;
+  // An icon that the program file has already stays.
+  uint8* vector = NULL;
+  size_t vectorSize = 0;
+  if (info.GetIcon(&vector, &vectorSize) == B_OK) {
+    delete[] vector;
+    return;
+  }
+  BBitmap have(BRect(0, 0, 31, 31), B_CMAP8);
+  if (info.GetIcon(&have, B_LARGE_ICON) == B_OK) return;
+  BBitmap icon(BRect(0, 0, size - 1, size - 1), B_RGBA32);
+  for (int row = 0; row < size; row++)
+    memcpy((uint8*)icon.Bits() + (size_t)row * icon.BytesPerRow(), argb + (size_t)row * size, (size_t)size * 4);
+  info.SetIcon(&icon, size >= 32 ? B_LARGE_ICON : B_MINI_ICON);
+}
+
 Win* Create(void* owner, int x, int y, int width, int height, bool popup) {
   Win* w = new Win;
   w->owner = owner;
@@ -539,6 +779,117 @@ long SetClipboardText(const std::string& utf8) {
   if (!be_clipboard || !be_clipboard->Lock()) return 0;
   be_clipboard->Clear();
   if (BMessage* data = be_clipboard->Data()) data->AddData("text/plain", B_MIME_TYPE, utf8.data(), utf8.size());
+  be_clipboard->Commit();
+  be_clipboard->Unlock();
+  return ClipboardCount();
+}
+
+// Tells the input method of the window to end its composition.
+void ImeStop(Win* w) {
+  BMessenger to;
+  {
+    std::lock_guard<std::mutex> g(w->lock);
+    if (!w->imeActive) return;
+    to = w->ime;
+  }
+  BMessage m(B_INPUT_METHOD_EVENT);
+  m.AddInt32("be:opcode", B_INPUT_METHOD_STOPPED);
+  if (to.IsValid()) to.SendMessage(&m);
+}
+
+// Keeps where the input method's candidates go, for its location
+// requests.
+void ImeCaret(Win* w, int x, int y, int width, int height) {
+  std::lock_guard<std::mutex> g(w->lock);
+  w->imeCaret = BRect(x, y, x + std::max(width, 1) - 1, y + std::max(height, 1) - 1);
+}
+
+// Reads the pointer on the screen and the buttons held (see haiku.h).
+bool MouseState(int* x, int* y, uint32_t* buttons) {
+  if (!be_app) return false;
+  BPoint p;
+  uint32 b = 0;
+  if (get_mouse(&p, &b) != B_OK) return false;
+  *x = (int)p.x;
+  *y = (int)p.y;
+  *buttons = b;
+  return true;
+}
+
+// Starts a system drag of files and text from the window (see haiku.h).
+bool StartDrag(Win* w, const std::vector<std::string>& paths, const std::string* text) {
+  BMessage m(B_SIMPLE_DATA);
+  for (const std::string& path : paths) {
+    entry_ref ref;
+    if (get_ref_for_path(path.c_str(), &ref) == B_OK) m.AddRef("refs", &ref);
+  }
+  if (text) m.AddData("text/plain", B_MIME_TYPE, text->data(), text->size());
+  type_code type;
+  if (m.GetInfo("refs", &type) != B_OK && !text) return false;
+  m.AddInt32(kTeamField, (int32)getpid());
+  if (!w->window->Lock()) return false;
+  BPoint where;
+  uint32 buttons = 0;
+  w->view->GetMouse(&where, &buttons, false);
+  (void)buttons;
+  // The outline that follows the pointer: a small square around it.
+  w->view->DragMessage(&m, BRect(where.x - 12, where.y - 12, where.x + 12, where.y + 12), w->view);
+  w->window->Unlock();
+  return true;
+}
+
+// Reads a format other than text from the clipboard (see haiku.h).
+bool ClipboardData(const char* mime, std::string* bytes) {
+  if (!be_clipboard || !be_clipboard->Lock()) return false;
+  bool ok = false;
+  BMessage* data = be_clipboard->Data();
+  const void* p = NULL;
+  ssize_t length = 0;
+  if (data && data->FindData(mime, B_MIME_TYPE, &p, &length) == B_OK && p) {
+    bytes->assign((const char*)p, (size_t)length);
+    ok = true;
+  } else if (data && strcmp(mime, "image/bmp") == 0) {
+    // ShowImage and other programs put a BBitmap there, archived as
+    // "image/bitmap"; the BMP translator makes the file.
+    BMessage archive;
+    if (data->FindMessage("image/bitmap", &archive) == B_OK) {
+      BBitmap* bitmap = (BBitmap*)BBitmap::Instantiate(&archive);
+      if (bitmap && bitmap->IsValid()) {
+        BBitmapStream in(bitmap);  // the stream frees the bitmap
+        BMallocIO out;
+        if (BTranslatorRoster::Default()->Translate(&in, NULL, NULL, &out, B_BMP_FORMAT) == B_OK) {
+          bytes->assign((const char*)out.Buffer(), out.BufferLength());
+          ok = !bytes->empty();
+        }
+      } else {
+        delete bitmap;
+      }
+    }
+  }
+  be_clipboard->Unlock();
+  return ok;
+}
+
+// Puts text and other formats on the clipboard together (see haiku.h).
+long SetClipboard(bool hasText, const std::string& utf8,
+                  const std::vector<std::pair<std::string, std::string>>& data) {
+  if (!be_clipboard || !be_clipboard->Lock()) return 0;
+  be_clipboard->Clear();
+  if (BMessage* clip = be_clipboard->Data()) {
+    if (hasText) clip->AddData("text/plain", B_MIME_TYPE, utf8.data(), utf8.size());
+    for (const auto& d : data) {
+      clip->AddData(d.first.c_str(), B_MIME_TYPE, d.second.data(), d.second.size());
+      if (d.first != "image/bmp") continue;
+      // The picture also as an archived BBitmap, which Haiku's programs
+      // paste.
+      BMemoryIO in(d.second.data(), d.second.size());
+      if (BBitmap* bitmap = BTranslationUtils::GetBitmap(&in)) {
+        BMessage archive;
+        if (bitmap->Archive(&archive) == B_OK) clip->AddMessage("image/bitmap", &archive);
+        delete bitmap;
+      }
+    }
+  }
   be_clipboard->Commit();
   be_clipboard->Unlock();
   return ClipboardCount();

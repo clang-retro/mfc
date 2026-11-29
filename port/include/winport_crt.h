@@ -61,14 +61,66 @@ typedef int errno_t;
 #define __max(a, b) (((a) > (b)) ? (a) : (b))
 #endif
 #include <stdarg.h>
+// The Microsoft C library writes "%p" as all the hexadecimal digits of
+// the pointer, in upper case, without "0x" (8 digits on 32-bit systems,
+// 16 on 64-bit systems). Windows code sizes its buffers for this form
+// (WTL: "ATL:%p" in 5 + 2 * sizeof(void*) characters). These functions
+// copy fmt to out (n characters at most) with each "%p" changed to that
+// form. A long has the size of a pointer outside Windows. They return
+// out, or fmt when fmt has no "%p" or out is too small.
+__WINPORT_INLINE const char* __winport_fmt_p(const char* fmt, char* out, size_t n) {
+  const char* rep = sizeof(void*) == 8 ? "%016lX" : "%08lX";
+  size_t o = 0, k = strlen(rep);
+  if (!strstr(fmt, "%p")) return fmt;
+  for (const char* p = fmt; *p; p++) {
+    if (p[0] == '%' && (p[1] == '%' || p[1] == 'p')) {
+      const char* add = p[1] == 'p' ? rep : "%%";
+      size_t m = p[1] == 'p' ? k : 2;
+      if (o + m >= n) return fmt;
+      memcpy(out + o, add, m);
+      o += m;
+      p++;
+    } else {
+      if (o + 1 >= n) return fmt;
+      out[o++] = *p;
+    }
+  }
+  out[o] = 0;
+  return out;
+}
+// The wide-character form of __winport_fmt_p.
+__WINPORT_INLINE const wchar_t* __winport_wfmt_p(const wchar_t* fmt, wchar_t* out, size_t n) {
+  const wchar_t* rep = sizeof(void*) == 8 ? L"%016lX" : L"%08lX";
+  size_t o = 0, k = wcslen(rep);
+  if (!wcsstr(fmt, L"%p")) return fmt;
+  for (const wchar_t* p = fmt; *p; p++) {
+    if (p[0] == L'%' && (p[1] == L'%' || p[1] == L'p')) {
+      const wchar_t* add = p[1] == L'p' ? rep : L"%%";
+      size_t m = p[1] == L'p' ? k : 2;
+      if (o + m >= n) return fmt;
+      wmemcpy(out + o, add, m);
+      o += m;
+      p++;
+    } else {
+      if (o + 1 >= n) return fmt;
+      out[o++] = *p;
+    }
+  }
+  out[o] = 0;
+  return out;
+}
+// Writes the formatted text to buf (n characters with the end). Returns
+// the length, or -1 with an empty buf when the text does not fit.
 __WINPORT_INLINE int vsprintf_s(char* buf, size_t n, const char* fmt, va_list args) {
-  int r = vsnprintf(buf, n, fmt, args);
+  char f[512];
+  int r = vsnprintf(buf, n, __winport_fmt_p(fmt, f, sizeof f), args);
   if (r < 0 || (size_t)r >= n) {
     if (n) buf[0] = 0;
     return -1;
   }
   return r;
 }
+// Writes the formatted text to buf, as vsprintf_s does.
 __WINPORT_INLINE int sprintf_s(char* buf, size_t n, const char* fmt, ...) {
   va_list args;
   va_start(args, fmt);
@@ -76,14 +128,17 @@ __WINPORT_INLINE int sprintf_s(char* buf, size_t n, const char* fmt, ...) {
   va_end(args);
   return r;
 }
+// The wide-character form of vsprintf_s.
 __WINPORT_INLINE int vswprintf_s(wchar_t* buf, size_t n, const wchar_t* fmt, va_list args) {
-  int r = vswprintf(buf, n, fmt, args);
+  wchar_t f[512];
+  int r = vswprintf(buf, n, __winport_wfmt_p(fmt, f, sizeof f / sizeof f[0]), args);
   if (r < 0) {
     if (n) buf[0] = 0;
     return -1;
   }
   return r;
 }
+// Writes the formatted text to buf, as vswprintf_s does.
 __WINPORT_INLINE int swprintf_s(wchar_t* buf, size_t n, const wchar_t* fmt, ...) {
   va_list args;
   va_start(args, fmt);
@@ -115,6 +170,7 @@ __WINPORT_INLINE wchar_t* _wcslwr(wchar_t* s) {
 #define strupr _strupr
 #define strlwr _strlwr
 #ifdef __cplusplus
+// sprintf_s for an array: the size comes from the array.
 template <size_t N>
 int sprintf_s(char (&buf)[N], const char* fmt, ...) {
   va_list args;
@@ -123,6 +179,7 @@ int sprintf_s(char (&buf)[N], const char* fmt, ...) {
   va_end(args);
   return r;
 }
+// swprintf_s for an array: the size comes from the array.
 template <size_t N>
 int swprintf_s(wchar_t (&buf)[N], const wchar_t* fmt, ...) {
   va_list args;
