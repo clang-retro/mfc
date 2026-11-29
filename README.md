@@ -1396,8 +1396,8 @@ request with the stock MinGW-w64 toolchain.
   BEGIN_SNAPINTOOLBARID_MAP, commands from BEGIN_SNAPINCOMMAND_MAP,
   IComponentDataImpl, IComponentImpl, IExtendContextMenuImpl,
   IExtendPropertySheetImpl, IExtendControlbarImpl, extension snap-ins
-  over BEGIN_EXTENSION_SNAPIN_NODEINFO_MAP and CSnapInPropertyPageImpl;
-  Windows only); `atlperf.h` (performance counters: CPerfObject
+  over BEGIN_EXTENSION_SNAPIN_NODEINFO_MAP and CSnapInPropertyPageImpl);
+  `atlperf.h` (performance counters: CPerfObject
   categories with DECLARE_PERF_CATEGORY and BEGIN_COUNTER_MAP, CPerfMon
   with BEGIN_PERF_MAP, instances by number or name, CPerfLock,
   Register through Perflib or lodctr, Collect, and PERFREG_ENTRY with

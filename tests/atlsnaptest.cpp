@@ -26,8 +26,10 @@
 #include <vector>
 #include "atlsnaptest.h"
 
-// The IIDs, which a snap-in gets from the SDK's MMC library. The test is
-// both the snap-in and the console, so any values do.
+// The IIDs, which a snap-in gets from the SDK's MMC library on Windows
+// (the portable layer's library has its own). The test is both the
+// snap-in and the console, so any values do.
+#ifndef _WINPORT
 #define TEST_IID(name, n) \
   EXTERN_C const IID IID_##name = {0x7a5e0000 + n, 0x1234, 0x4321, {0x9a, 0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56, 0x78}};
 TEST_IID(IComponentData, 1)
@@ -53,6 +55,7 @@ TEST_IID(IResultDataCompare, 20)
 TEST_IID(ISnapinAbout, 21)
 TEST_IID(ISnapinHelp, 22)
 TEST_IID(IToolbar, 23)
+#endif
 
 CComModule _Module;
 
