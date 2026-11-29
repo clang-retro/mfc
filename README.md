@@ -548,7 +548,7 @@ clang-retro/mac-sdk. The Toolbox shows the windows. See [docs/macos-classic.md](
 
 ### Mac OS X 10.0 to 10.5
 
-`make TARGET=powerpc-apple-macosx10.4 SDK=path/to/MacOSX10.4u.sdk
+`make TARGET=powerpc-apple-macosx10.4 SDK=path/to/MacOSX10.4.sdk
 LIBCXX=path/to/libcxx-macosx static` builds the library and the portable
 layer for PowerPC Macs with Tiger or Leopard. `TARGET=powerpc-apple-macosx10.0`
 with a 10.0 sysroot builds for Mac OS X 10.0 and later. Cocoa shows the windows, and

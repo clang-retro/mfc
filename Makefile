@@ -61,8 +61,9 @@ STDLIB = -isystem port/compat/dos
 DOS32_FLAGS = -ffunction-sections -fdata-sections -D_GNU_SOURCE
 endif
 # Mac OS X 10.0 to 10.5 (make TARGET=powerpc-apple-macosx10.4
-# SDK=/path/to/MacOSX10.4u.sdk LIBCXX=/path/to/libcxx-macosx) build over
-# the portable layer with the Cocoa backend, against Apple's SDK and a
+# SDK=/path/to/MacOSX10.4.sdk LIBCXX=/path/to/libcxx-macosx) build over
+# the portable layer with the Cocoa backend, against the 10.4 SDK of
+# clang-retro/macosx-sdk (or Apple's MacOSX10.4u.sdk) and a
 # libc++ built with threads (dos-sdk's scripts/build-libcxx-macosx.sh, which
 # has them for 10.4). port/compat/macosx adds the C library functions that those
 # versions do not have, and thread_local is emulated. The archives are
