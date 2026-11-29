@@ -680,6 +680,23 @@ WINPORT_UUIDOF(IRequiredExtensions)
 
 // What a property page tells the console when it changes (the handle the
 // console gave CreatePropertyPages), and the help a page asks for.
+//
+// The port's handles: a console gives CreatePropertyPages the address of
+// a WINPORT_MMC_NOTIFY it keeps. MMCPropertyChangeNotify posts the
+// registered message WINPORT_MMC_PROPERTY_CHANGE to its hwnd (wParam the
+// handle, lParam the page's param), MMCFreeNotifyHandle posts
+// WINPORT_MMC_FREE_NOTIFY (wParam the handle), and MMCPropertyHelp sends
+// WINPORT_MMC_PROPERTY_HELP (lParam the topic) to the window a console
+// named with WinportMMCSetHelpWindow.
+typedef struct _WINPORT_MMC_NOTIFY {
+  DWORD cbSize;
+  HWND hwnd;
+  LPARAM lUser;
+} WINPORT_MMC_NOTIFY;
+#define WINPORT_MMC_PROPERTY_CHANGE L"WinportMMCPropertyChange"
+#define WINPORT_MMC_FREE_NOTIFY L"WinportMMCFreeNotify"
+#define WINPORT_MMC_PROPERTY_HELP L"WinportMMCPropertyHelp"
+__WINPORT_EXTERN_C void WINAPI WinportMMCSetHelpWindow(HWND hwnd);
 __WINPORT_EXTERN_C HRESULT WINAPI MMCPropertyChangeNotify(LONG_PTR lNotifyHandle, LPARAM param);
 __WINPORT_EXTERN_C HRESULT WINAPI MMCPropertyHelp(LPOLESTR pszHelpTopic);
 __WINPORT_EXTERN_C HRESULT WINAPI MMCFreeNotifyHandle(LONG_PTR lNotifyHandle);
