@@ -9,9 +9,13 @@
 
 #include "audio_ca.h"
 
-// Audio queues came with Mac OS X 10.5. With an older SDK there is no
-// Core Audio device here, and the layer has only the loopback device.
-#if !__has_include(<AudioToolbox/AudioQueue.h>)
+#include <AvailabilityMacros.h>
+
+// Audio queues came with Mac OS X 10.5. With an older SDK, or an SDK
+// set to an older release (where the 10.5 functions are unavailable),
+// there is no Core Audio device here, and the layer has only the
+// loopback device.
+#if !__has_include(<AudioToolbox/AudioQueue.h>) || MAC_OS_X_VERSION_MAX_ALLOWED < 1050
 namespace winport {
 namespace audio {
 namespace ca {

@@ -7,6 +7,9 @@ Windows 95. They build without changes to their files.
 The SDK is not part of this project. Use the samples of your own copy of
 the SDK.
 
+To build fat programs for the classic Mac OS, Mac OS X or macOS, see
+[fat-samples.md](fat-samples.md).
+
 ## The samples
 
 | Name | Sample | Program |
@@ -32,6 +35,7 @@ That code has its own `WinMain` and does not use `libscrnsave.a`.
    | `CFLAGS` | The flags for C and C++: the target, the SDK of the system and the optimization. |
    | `CXXFLAGS` | More flags for C++: the headers of the C++ library. |
    | `LDFLAGS` | The flags for the link: the target, the linker and the C++ library. |
+   | `EXE_LDFLAGS` | More flags for the link of a program. The script does not use them for a `.saver` bundle. |
    | `MFC_OUT` | The directory with `libwinport.a` and `libglaux.a`. |
    | `SYSLIBS` | The system libraries. The default is `-framework Cocoa -framework OpenGL -framework GLUT` for Mac OS X, and `-ldl -lpthread -lm` for the other systems. |
    | `MACSDK` | clang-retro/mac-sdk, for the classic Mac OS. Its `tools/macapp.py` links the programs. The default is `../mac-sdk`. |
