@@ -4,7 +4,7 @@
 // name without its XK_ or XKB_KEY_ prefix.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 KEY(BackSpace, VK_BACK, false)
 KEY(Tab, VK_TAB, false)
 KEY(ISO_Left_Tab, VK_TAB, false)

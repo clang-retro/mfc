@@ -10,7 +10,7 @@
 # the NuGet package, checked against its SHA-256.
 #
 # Part of clang-retro MFC, an independent implementation of the MFC API.
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 set -e
 DIR=${1:-build/wtl}
 VERSION=10.1.0

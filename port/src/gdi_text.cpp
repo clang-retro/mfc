@@ -8,7 +8,7 @@
 // underline and strikeout. A font's escapement turns the whole line.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include "font.h"
 #include "gdi.h"
 #include "user.h"

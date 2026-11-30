@@ -4,7 +4,7 @@
 // how to copy, move, compare and hash their elements.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #ifndef __ATLCOLL_H__
 #define __ATLCOLL_H__
 

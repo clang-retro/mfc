@@ -7,7 +7,7 @@
 // program, and calls WinMain: the program's own, or else the library's.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include "afximpl.h"
 
 #ifndef _AFX_BUILDING_DLL  // not in mfc.dll: each program has its own main, from libmfcs.a

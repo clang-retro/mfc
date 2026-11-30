@@ -2,7 +2,7 @@
 // has no comctl32.dll.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 // The window does the TVM_ messages in ANSI and sends the TVN_ and NM_
 // notifications of comctl32.dll to its parent. It has the lines, the

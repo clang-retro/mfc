@@ -5,7 +5,7 @@
 // other builds.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include "stdafx.h"
 
 #ifdef _AFX_WIN16

@@ -4,7 +4,7 @@
 // maps for the elements' events and DDX_DHtml functions for their values.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #ifndef __AFXHTML_H__
 #define __AFXHTML_H__
 

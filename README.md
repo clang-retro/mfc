@@ -34,5 +34,5 @@ clang++ --config=winxp.cfg -Ipath/to/mfc/include app.cpp app-res.o \
 
 ## License
 
-clang-retro MFC is under the GNU Affero General Public License, version 3
-only. Refer to [LICENSE](LICENSE) and [docs/license.md](docs/license.md).
+clang-retro MFC is under the Apache License v2.0 with LLVM Exceptions,
+the license of the LLVM Project. Refer to [LICENSE](LICENSE) and [docs/license.md](docs/license.md).

@@ -4,7 +4,7 @@
 // manager, updated by command UI, and the frame's message line in pane 0.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #ifndef __AFXSTATUSBAR_H__
 #define __AFXSTATUSBAR_H__
 

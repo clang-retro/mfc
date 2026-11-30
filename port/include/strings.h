@@ -5,7 +5,7 @@
 // includes this file. string.h hides the two names in the same way.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #if __has_include_next(<strings.h>)
 #define index __winport_bsd_index
 #define rindex __winport_bsd_rindex

@@ -15,7 +15,7 @@
 // It uses only the API of Mac OS X 10.0, and it is built without ARC.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #import <AppKit/AppKit.h>
 #import <ScreenSaver/ScreenSaver.h>
 

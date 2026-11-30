@@ -2,7 +2,7 @@
  * stack: socket() fails with EAFNOSUPPORT. The numbers are those of Linux.
  *
  * Part of clang-retro MFC, an independent implementation of the MFC API.
- * SPDX-License-Identifier: AGPL-3.0-only */
+ * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception */
 #ifndef _SYS_SOCKET_H
 #define _SYS_SOCKET_H
 

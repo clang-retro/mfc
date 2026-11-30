@@ -17,7 +17,7 @@
 // what another allocated, so untracked blocks need nothing more.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #define _AFX_MEMDEBUG_IMPL
 // A pointer in wsprintf, which on 16-bit Windows has no %p.
 #if defined(__WINDOWS__) && defined(__I86__) && !defined(_WIN32)

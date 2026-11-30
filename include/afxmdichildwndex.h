@@ -3,7 +3,7 @@
 // title, for the MDI tabs and the menu bar.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #ifndef __AFXMDICHILDWNDEX_H__
 #define __AFXMDICHILDWNDEX_H__
 

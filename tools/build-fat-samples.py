@@ -25,7 +25,7 @@
 #   LIPO        macos: lipo (default: lipo, else llvm-lipo)
 #
 # Part of clang-retro MFC, an independent implementation of the MFC API.
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 import argparse
 import glob
 import os

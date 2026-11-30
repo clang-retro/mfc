@@ -2,7 +2,7 @@
 // no comctl32.dll.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 // The window does the TTM_ messages in ANSI and sends TTN_GETDISPINFOA,
 // TTN_SHOW and TTN_POP to the window of each tool. A tool is a window

@@ -4,7 +4,7 @@
 // looked up at run time, so that programs need not link it.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #ifdef __APPLE__
 
 #include "audio_ca.h"

@@ -19,7 +19,7 @@
 //   OBJECT_ENTRY_AUTO(CLSID_Thing, CThing)
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #ifndef __ATLCOM_H__
 #define __ATLCOM_H__
 

@@ -5,7 +5,7 @@
 // AFX_WM_CHANGING_ACTIVE_TAB and AFX_WM_CHANGE_ACTIVE_TAB to the parent.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #ifndef __AFXBASETABCTRL_H__
 #define __AFXBASETABCTRL_H__
 

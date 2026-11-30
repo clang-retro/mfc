@@ -10,7 +10,7 @@
 // operation, and the fill leaves out the pixels the pen draws.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include "gdi.h"
 #include "user.h"
 

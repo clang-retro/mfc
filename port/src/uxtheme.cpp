@@ -7,7 +7,7 @@
 // parent's background drawn behind a control.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include <windows.h>
 #include <uxtheme.h>
 #include <vssym32.h>

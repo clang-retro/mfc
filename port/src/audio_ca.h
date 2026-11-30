@@ -2,7 +2,7 @@
 // Windows headers so that the system's and the layer's types never meet.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #ifndef _WINPORT_AUDIO_CA_H
 #define _WINPORT_AUDIO_CA_H
 

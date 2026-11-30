@@ -10,7 +10,7 @@
 // A shell item (IShellItem) is a path in the file system.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include <windows.h>
 #include <commdlg.h>
 #include <dlgs.h>

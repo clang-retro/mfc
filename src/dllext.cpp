@@ -8,7 +8,7 @@
 // classes out again when the DLL unloads.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include "afximpl.h"
 
 static const int CRIT_DYNLINKLIST = 1;  // the lock for the module state's DLL list

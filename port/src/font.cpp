@@ -7,7 +7,7 @@
 // bitmap font built in (font_builtin.inc), scaled by whole pixels.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 // stb_truetype goes first, before the Win32 headers' macros.
 #define STB_TRUETYPE_IMPLEMENTATION

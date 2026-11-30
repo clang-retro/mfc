@@ -3,7 +3,7 @@
 // CFileDialog virtuals), its customization, and CFolderPickerDialog.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // The SDK declares IFileDialog only for Vista and later; the dialog is
 // still found at run time, so the library runs on older Windows.
 #if defined(_WIN32) && !defined(NTDDI_VERSION)

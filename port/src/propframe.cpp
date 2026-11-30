@@ -2,7 +2,7 @@
 // dialog with a tab for each property page, and OK, Cancel and Apply.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include "winport.h"
 
 #include <commctrl.h>

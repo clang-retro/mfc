@@ -1,7 +1,7 @@
 // win16bar.cpp - the toolbar and status bar windows for 16-bit Windows.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 // 16-bit Windows has no comctl32.dll. CToolBar and CStatusBar send the
 // messages of the common toolbar and status bar to their windows. This

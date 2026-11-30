@@ -7,7 +7,7 @@
 // char, as in all of 16-bit OLE 2.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #pragma once
 #include <ole2.h>
 #include <dispatch.h>
