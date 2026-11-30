@@ -1,5 +1,11 @@
 # clang-retro MFC
 
+[![built with clang-retro](https://clang-retro.github.io/assets/brand/badges/built-with.svg)](https://clang-retro.github.io/)
+[![target: Win32](https://clang-retro.github.io/assets/brand/badges/win32.svg)](https://clang-retro.github.io/mfc/)
+[![target: Win16](https://clang-retro.github.io/assets/brand/badges/win16.svg)](https://clang-retro.github.io/mfc/)
+[![target: Mac OS](https://clang-retro.github.io/assets/brand/badges/macos.svg)](https://clang-retro.github.io/mfc/)
+[![target: Mac OS X](https://clang-retro.github.io/assets/brand/badges/macosx.svg)](https://clang-retro.github.io/mfc/)
+
 An independent implementation of the Microsoft Foundation Classes API,
 for building existing MFC programs with clang-retro (and other clang or
 MinGW-w64 toolchains) without Visual C++. The aim is source
