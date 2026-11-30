@@ -355,7 +355,15 @@ static void TestEnvironment() {
   // The home folder, and the XDG folders where they are named.
   CHECK(::SHGetFolderPathA(NULL, CSIDL_PROFILE, NULL, SHGFP_TYPE_CURRENT, path) == S_OK);
   CHECK(strcmp(path, getenv("HOME")) == 0);
-#ifndef __APPLE__
+#ifdef __HAIKU__
+  // Haiku: CSIDL_APPDATA is the user's settings directory
+  // (~/config/settings), and XDG_CONFIG_HOME does not change it.
+  CHECK(::SHGetFolderPathA(NULL, CSIDL_APPDATA, NULL, SHGFP_TYPE_CURRENT, path) == S_OK);
+  {
+    size_t len = strlen(path), tail = strlen("/config/settings");
+    CHECK(len > tail && strcmp(path + len - tail, "/config/settings") == 0);
+  }
+#elif !defined(__APPLE__)
   char tmp[MAX_PATH], want[MAX_PATH];
   ::GetTempPathA(MAX_PATH, tmp);
   snprintf(want, sizeof want, "%s/iotest-config-%d", tmp, (int)getpid());
