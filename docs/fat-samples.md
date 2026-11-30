@@ -105,8 +105,11 @@ tells. The script also does these steps:
   by name, and `libGL` and `libGLU` of the OpenGL framework. In 10.0,
   the Cocoa and OpenGL frameworks do not give the symbols of the
   frameworks and libraries in them.
-- It exports only `main` and the symbols of `crt1.o` (such as
-  `environ`, which libSystem looks up) from a program. The dyld of 10.0 has one
+- It exports only `main`, `start`, `_mh_execute_header` and the data
+  and common symbols of `crt1.o` (such as `environ` and
+  `mach_init_routine`) from a program. libSystem looks up these symbols.
+  If the common symbols are local, malloc stops with "Can't allocate
+  region". The dyld of 10.0 has one
   namespace for all symbols. It stops a program that defines a symbol
   that a library also defines, for example `ShowWindow` (HIToolbox) or
   `glFinish` (libGL). The other symbols of the program are local.
