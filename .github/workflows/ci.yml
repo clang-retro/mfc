@@ -340,7 +340,7 @@ jobs:
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
         with:
           sysroots: macosx10.4
-          path: ${{ runner.temp }}/clang-dos
+          path: ${{ runner.temp }}/clang-retro
       - name: Build
         run: |
           s="$CLANG_DOS/macosx10.4"

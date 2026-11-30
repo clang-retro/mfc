@@ -46,7 +46,7 @@ jobs:
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
         with:
           sysroots: macos-classic
-          path: ${{ runner.temp }}/clang-dos
+          path: ${{ runner.temp }}/clang-retro
       - name: Build
         run: |
           BIN="$CLANG_DOS/bin" MACSDK="$CLANG_DOS/macos-classic" \
@@ -77,7 +77,7 @@ jobs:
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
         with:
           sysroots: macosx10.0,macosx10.4
-          path: ${{ runner.temp }}/clang-dos
+          path: ${{ runner.temp }}/clang-retro
       # Apple's ld64, ar and lipo, built from cctools-port and kept per
       # version of the build script.
       - name: Restore cctools
