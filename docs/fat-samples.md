@@ -70,7 +70,7 @@ Set these variables. The packages of the clang-retro nightly
 | `MACOSX10_0` | `macosx` | The `macosx10.0` sysroot: `MacOSX10.0.sdk`, libc++ and `libc99.a`. |
 | `MACOSX10_4` | `macosx` | The `macosx10.4` sysroot: `MacOSX10.4.sdk` and libc++. |
 | `CCTOOLS` | `macosx` | The `bin` directory of Apple's ld64, ar and lipo (dos-sdk's `scripts/build-cctools-ppc.sh`). The default is `PATH`. |
-| `MACOS_SDK` | `macos` | The macOS SDK for `-isysroot`. On a Mac, leave it out. |
+| `MACOS_SDK` | `macos` | The macOS SDK for `-isysroot`. On Linux, use the clean-room sysroot of macosx-sdk (see below). On a Mac, you can leave it out. |
 | `LIPO` | `macos` | `lipo`. The default is `lipo`, or `llvm-lipo`. |
 
 ## Examples
@@ -119,10 +119,31 @@ tells. The script also does these steps:
   the script makes an empty `libcc_dynamic.a` in
   `build/fat-support`.
 
+## The macOS set on Linux
+
+The `macos` set does not need Apple's SDK. macosx-sdk makes a
+clean-room sysroot for macOS 11 and later (its `docs/macos11.md`):
+
+```sh
+cd macosx-sdk
+./build-sysroot.sh 10.5
+python3 tools/make-macos11.py sysroots/macosx10.5 sysroots/macos11
+```
+
+Then build the set with clang-18 and ld64.lld:
+
+```sh
+MACOS_SDK=/path/to/macosx-sdk/sysroots/macos11 BIN=/usr/lib/llvm-18/bin \
+  LIPO=llvm-lipo-18 python3 tools/build-fat-samples.py macos
+```
+
+On arm64, ld64.lld signs each program ad hoc, as macOS requires.
+
 ## CI
 
 The `Fat samples` workflow (`.github/workflows/fat-samples.yml`) builds
 the showcase sample for the three sets. The programs are the artifacts
-`fat-samples-classic`, `fat-samples-macosx` and `fat-samples-macos`. CI
+`fat-samples-classic`, `fat-samples-macosx` and `fat-samples-macos`. All
+jobs run on Linux. CI
 does not build the SDK samples, because the SDK is not part of this
 project.

@@ -8,8 +8,9 @@
 #   later), with the macosx10.0 and macosx10.4 sysroots of the nightly,
 #   the SDK of clang-retro/macosx-sdk's default branch, and Apple's ld64
 #   and lipo from cctools-port (dos-sdk's scripts/build-cctools-ppc.sh).
-# - macos:   macOS 11 and later on Intel and Apple silicon, on a macOS
-#   runner with its own Xcode.
+# - macos:   macOS 11 and later on Intel and Apple silicon, on Linux with
+#   clang-18, ld64.lld and the clean-room sysroot that macosx-sdk's
+#   tools/make-macos11.py makes.
 #
 # No file of Apple or Microsoft is downloaded. The samples of a Win32 SDK
 # are not built here: they come from your own copy of the SDK (see
@@ -116,17 +117,51 @@ jobs:
             build/fat-macosx/fat
             build/fat-macosx/build.log
 
+  # macOS 11 and later for x86_64 and arm64, built on Linux with clang-18
+  # and ld64.lld against the clean-room sysroot of macosx-sdk
+  # (tools/make-macos11.py), which is made from its 10.5 sysroot.
   macos:
-    runs-on: macos-latest
-    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
+      - uses: actions/checkout@v4
+        with:
+          repository: clang-retro/dos-sdk
+          path: dos-sdk
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: clang-retro/macosx-sdk
+          path: macosx-sdk
+          persist-credentials: false
+      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+      - name: Restore cctools
+        id: cctools
+        uses: actions/cache@v4
+        with:
+          path: ~/cctools-ppc
+          key: cctools-ppc-v1-${{ runner.os }}-${{ hashFiles('dos-sdk/scripts/build-cctools-ppc.sh', 'dos-sdk/scripts/cctools-ppc-old-objects.patch') }}
+      - name: Build cctools
+        if: steps.cctools.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends uuid-dev libssl-dev automake autoconf libtool
+          PREFIX=$HOME/cctools-ppc sh dos-sdk/scripts/build-cctools-ppc.sh >cctools.log 2>&1 || { tail -50 cctools.log; exit 1; }
+      - name: Make the macOS 11 sysroot
+        run: |
+          sudo apt-get install -y -q --no-install-recommends lld-18 llvm-18
+          export PATH=$HOME/cctools-ppc/bin:$PATH
+          OUT=$RUNNER_TEMP/sdk CLANG="$CLANG_DOS/bin/clang" sh macosx-sdk/build-sysroot.sh 10.5
+          python3 macosx-sdk/tools/make-macos11.py "$RUNNER_TEMP/sdk/macosx10.5" "$RUNNER_TEMP/macos11"
       - name: Build
-        run: python3 tools/build-fat-samples.py macos --out build/fat-macos
+        run: |
+          MACOS_SDK=$RUNNER_TEMP/macos11 BIN=/usr/lib/llvm-18/bin LIPO=llvm-lipo-18 \
+            python3 tools/build-fat-samples.py macos --out build/fat-macos
       - name: Check
-        run: lipo -archs build/fat-macos/fat/Showcase.app/Contents/MacOS/showcase
+        run: llvm-lipo-18 -archs build/fat-macos/fat/Showcase.app/Contents/MacOS/showcase
       - uses: actions/upload-artifact@v4
         if: always()
         with:
