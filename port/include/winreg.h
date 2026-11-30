@@ -1,5 +1,6 @@
 // winreg.h - the registry. The layer keeps it in a file per user
-// ($XDG_CONFIG_HOME/libmfc/registry.reg, or ~/.config/libmfc/registry.reg).
+// ($XDG_CONFIG_HOME/libmfc/registry.reg, or ~/.config/libmfc/registry.reg;
+// ~/config/settings/libmfc/registry.reg on Haiku).
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: AGPL-3.0-only

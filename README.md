@@ -160,7 +160,8 @@ has the `WinMain` of the SDK's `scrnsave.h`. See
 [docs/screensavers.md](docs/screensavers.md).
 
 It is a work in progress. So far the non-window classes, automation, the
-registry (kept in `~/.config/libmfc/registry.reg`), resources, sockets
+registry (kept in `~/.config/libmfc/registry.reg`, or
+`~/config/settings/libmfc/registry.reg` on Haiku), resources, sockets
 (with `WSAAsyncSelect`), ODBC through the system's driver manager
 (unixODBC or iODBC, loaded when first used; `WINPORT_ODBC` names its
 library when it is elsewhere),
@@ -231,8 +232,9 @@ what was played. `Beep` plays its tone the same way.
 `GetEnvironmentStrings`, `GetUserName` (from the password database) and
 `SHGetFolderPath` work: `CSIDL_APPDATA` and the other folders are the
 XDG folders on Linux (`XDG_CONFIG_HOME`, `XDG_DATA_HOME` and the
-`user-dirs.dirs` names such as Documents) and the usual folders under
-`~/Library` on macOS, and `CSIDL_PROFILE` is the home folder.
+`user-dirs.dirs` names such as Documents), the usual folders under
+`~/Library` on macOS, and the user's settings directory
+(`~/config/settings`) on Haiku. `CSIDL_PROFILE` is the home folder.
 `SendInput`, `mouse_event` and `keybd_event` feed the window manager's
 input as a real mouse and keyboard would, and mouse messages go to the
 window under the pointer, passing through controls that answer
@@ -276,8 +278,8 @@ file is shared: each change is written at once, under a lock, and a
 program reads the file again when another has changed it. The file is
 plain text, much as regedit exports it (`"name"="text"`,
 `"name"=dword:1`), so a person can edit it. The configuration directory
-(`$XDG_CONFIG_HOME/libmfc`, or `~/.config/libmfc`) holds it and the
-`.ini` files.
+(`$XDG_CONFIG_HOME/libmfc`, or `~/.config/libmfc`; on Haiku,
+`~/config/settings/libmfc`) holds it and the `.ini` files.
 
 The look can be changed there. The system colors come from
 `HKEY_CURRENT_USER\Control Panel\Colors` when a program starts, by

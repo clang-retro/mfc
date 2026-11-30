@@ -1,7 +1,8 @@
 // shell_folder.cpp - the standard folders (SHGetFolderPath): the XDG
 // folders and the home folder on Linux, the folders under ~/Library on
 // macOS. A program's settings in CSIDL_APPDATA land in ~/.config (or
-// ~/Library/Application Support), and CSIDL_PROFILE is the home folder.
+// ~/Library/Application Support, or ~/config/settings on Haiku), and
+// CSIDL_PROFILE is the home folder.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: AGPL-3.0-only
@@ -9,6 +10,9 @@
 #include <shlobj.h>
 
 #include "winport.h"
+#ifdef __HAIKU__
+#include "haiku.h"
+#endif
 
 #include <errno.h>
 #include <pwd.h>
@@ -85,6 +89,14 @@ std::string Folder(int csidl) {
     case CSIDL_PROGRAM_FILES: return "/Applications";
   }
 #else
+#ifdef __HAIKU__
+  // (Haiku: the programs keep their settings in the user's settings
+  // directory, ~/config/settings)
+  if (csidl == CSIDL_APPDATA) {
+    std::string settings;
+    if (winport::haiku::SettingsDir(&settings)) return settings;
+  }
+#endif
   switch (csidl) {
     case CSIDL_APPDATA: return Base("XDG_CONFIG_HOME", ".config");
     case CSIDL_LOCAL_APPDATA: return Base("XDG_DATA_HOME", ".local/share");
