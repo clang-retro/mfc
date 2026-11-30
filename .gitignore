@@ -2,3 +2,4 @@ build/
 /*.log
 /*.bmp
 /site/
+__pycache__/

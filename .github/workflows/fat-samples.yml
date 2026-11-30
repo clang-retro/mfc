@@ -108,13 +108,14 @@ jobs:
         run: |
           BIN="$CLANG_RETRO/bin" CCTOOLS=$HOME/cctools-ppc/bin \
             MACOSX10_0="$CLANG_RETRO/macosx10.0" MACOSX10_4="$CLANG_RETRO/macosx10.4" \
-            python3 tools/build-fat-samples.py macosx --out build/fat-macosx
+            python3 tools/build-fat-samples.py macosx --dmg --out build/fat-macosx
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: fat-samples-macosx
           path: |
             build/fat-macosx/fat
+            build/fat-macosx/macosx.dmg
             build/fat-macosx/build.log
 
   # macOS 11 and later for x86_64 and arm64, built on Linux with clang-18
@@ -159,7 +160,7 @@ jobs:
       - name: Build
         run: |
           MACOS_SDK=$RUNNER_TEMP/macos11 BIN=/usr/lib/llvm-18/bin LIPO=llvm-lipo-18 \
-            python3 tools/build-fat-samples.py macos --out build/fat-macos
+            python3 tools/build-fat-samples.py macos --dmg --out build/fat-macos
       - name: Check
         run: llvm-lipo-18 -archs build/fat-macos/fat/Showcase.app/Contents/MacOS/showcase
       - uses: actions/upload-artifact@v4
@@ -168,4 +169,5 @@ jobs:
           name: fat-samples-macos
           path: |
             build/fat-macos/fat
+            build/fat-macos/macos.dmg
             build/fat-macos/build.log

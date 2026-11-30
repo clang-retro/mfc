@@ -41,7 +41,7 @@ Then it joins the two programs of each sample into one:
 ## Use the script
 
 ```sh
-python3 tools/build-fat-samples.py SET [--sdk DIR] [--only NAME,...] [--out DIR] [--no-libs] [-j N]
+python3 tools/build-fat-samples.py SET [--sdk DIR] [--only NAME,...] [--out DIR] [--no-libs] [-j N] [--dmg]
 ```
 
 | Option | Use |
@@ -52,6 +52,7 @@ python3 tools/build-fat-samples.py SET [--sdk DIR] [--only NAME,...] [--out DIR]
 | `--out DIR` | The output directory. The default is `build/fat-SET`. |
 | `--no-libs` | Do not run `make`. Use the libraries in `build/`. |
 | `-j N` | The number of jobs for `make`. |
+| `--dmg` | For `macosx` and `macos`, also put the programs in a disk image, `OUT/SET.dmg` (see below). |
 
 The fat programs go into `OUT/fat`. For Mac OS X and macOS, each
 program is an application bundle (for example `Showcase.app`), and each
@@ -138,6 +139,28 @@ MACOS_SDK=/path/to/macosx-sdk/sysroots/macos11 BIN=/usr/lib/llvm-18/bin \
 ```
 
 On arm64, ld64.lld signs each program ad hoc, as macOS requires.
+
+## Disk images
+
+With `--dmg`, the script puts the contents of `OUT/fat` into a disk
+image with `tools/make-dmg.py`. This tool works on any system. It does
+not need `hdiutil`, a kernel driver or root access.
+
+- It writes an HFS+ volume with the files and folders. Programs keep
+  mode 755.
+- It puts the volume in a UDIF image, the `.dmg` format of Mac OS X.
+- The image of the `macosx` set is not compressed (UDRO), because Mac OS X
+  10.0 can not read zlib-compressed images. It also has the block table
+  in a resource fork and the trailer values that 10.0 reads. The
+  `hdiutil verify` and `hdiutil hfsanalyze` commands of Mac OS X 10.0
+  accept it.
+- The image of the `macos` set is compressed with zlib (UDZO).
+
+You can also use the tool alone:
+
+```sh
+python3 tools/make-dmg.py [--name NAME] [--raw] FOLDER OUT.dmg
+```
 
 ## CI
 
