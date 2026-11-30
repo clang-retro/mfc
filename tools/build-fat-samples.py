@@ -386,6 +386,22 @@ def make_apps(fat, minimum):
 
 # Builds the set that the arguments name and prints the result of each
 # step. Returns 0 when all steps pass.
+# The volume names of the disk images of the sets.
+DMG_NAMES = {"macosx": "MFC Samples (Mac OS X)", "macos": "MFC Samples (macOS)"}
+
+
+# Puts the programs in FAT into the disk image OUT/SET.dmg with
+# tools/make-dmg.py, and returns its path. The image of the macosx set is
+# not compressed, because Mac OS X 10.0 can not read compressed images.
+def make_disk_image(set_name, fat, out, log):
+    dmg = os.path.join(out, set_name + ".dmg")
+    cmd = [sys.executable, os.path.join(ROOT, "tools", "make-dmg.py"), "--name", DMG_NAMES[set_name]]
+    if set_name == "macosx":
+        cmd.append("--raw")
+    run(cmd + [fat, dmg], log)
+    return dmg
+
+
 def main():
     p = argparse.ArgumentParser(description="Build the samples as fat programs.")
     p.add_argument("set", choices=sorted(SETS))
@@ -394,6 +410,8 @@ def main():
     p.add_argument("--out", default=None, help="the output directory (default: build/fat-SET)")
     p.add_argument("--no-libs", action="store_true", help="use the libraries already in build/")
     p.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 2)
+    p.add_argument("--dmg", action="store_true",
+                   help="also put the programs of macosx or macos in a disk image (OUT/SET.dmg)")
     args = p.parse_args()
     out = os.path.abspath(args.out or os.path.join(ROOT, "build", "fat-" + args.set))
     os.makedirs(out, exist_ok=True)
@@ -435,6 +453,8 @@ def main():
                 apps = make_apps(fat, "10.0" if args.set == "macosx" else "11.0")
                 joined = [j for j in joined if j not in APP_NAMES] + apps
             print("ok     fat: %s (%s)" % (fat, ", ".join(joined)))
+            if args.dmg and args.set != "classic":
+                print("ok     disk image: %s" % make_disk_image(args.set, fat, out, log))
         except RuntimeError as e:
             print("FAIL   fat (%s)" % e)
             return 1
