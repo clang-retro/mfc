@@ -40,16 +40,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
-      # Unpacks the nightly, puts its bin on PATH and sets $CLANG_DOS.
+      # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
-      # Adds the classic Mac OS sysroot as $CLANG_DOS/macos-classic.
+      # Adds the classic Mac OS sysroot as $CLANG_RETRO/macos-classic.
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
         with:
           sysroots: macos-classic
           path: ${{ runner.temp }}/clang-retro
       - name: Build
         run: |
-          BIN="$CLANG_DOS/bin" MACSDK="$CLANG_DOS/macos-classic" \
+          BIN="$CLANG_RETRO/bin" MACSDK="$CLANG_RETRO/macos-classic" \
             python3 tools/build-fat-samples.py classic --out build/fat-classic
       - uses: actions/upload-artifact@v4
         with:
@@ -97,17 +97,17 @@ jobs:
       - name: Make the SDKs
         run: |
           export PATH=$HOME/cctools-ppc/bin:$PATH
-          OUT=$RUNNER_TEMP/sdk CLANG="$CLANG_DOS/bin/clang" sh macosx-sdk/build-sysroot.sh 10.0 10.4
+          OUT=$RUNNER_TEMP/sdk CLANG="$CLANG_RETRO/bin/clang" sh macosx-sdk/build-sysroot.sh 10.0 10.4
           for v in 10.0 10.4; do
-            s=$CLANG_DOS/macosx$v
+            s=$CLANG_RETRO/macosx$v
             if [ -d "$s/MacOSX$v.sdk/usr/local" ]; then cp -R "$s/MacOSX$v.sdk/usr/local" "$RUNNER_TEMP/sdk/macosx$v/usr/"; fi
             rm -rf "$s/MacOSX$v.sdk"
             mv "$RUNNER_TEMP/sdk/macosx$v" "$s/MacOSX$v.sdk"
           done
       - name: Build
         run: |
-          BIN="$CLANG_DOS/bin" CCTOOLS=$HOME/cctools-ppc/bin \
-            MACOSX10_0="$CLANG_DOS/macosx10.0" MACOSX10_4="$CLANG_DOS/macosx10.4" \
+          BIN="$CLANG_RETRO/bin" CCTOOLS=$HOME/cctools-ppc/bin \
+            MACOSX10_0="$CLANG_RETRO/macosx10.0" MACOSX10_4="$CLANG_RETRO/macosx10.4" \
             python3 tools/build-fat-samples.py macosx --dmg --out build/fat-macosx
       - uses: actions/upload-artifact@v4
         if: always()
@@ -155,7 +155,7 @@ jobs:
         run: |
           sudo apt-get install -y -q --no-install-recommends lld-18 llvm-18
           export PATH=$HOME/cctools-ppc/bin:$PATH
-          OUT=$RUNNER_TEMP/sdk CLANG="$CLANG_DOS/bin/clang" sh macosx-sdk/build-sysroot.sh 10.5
+          OUT=$RUNNER_TEMP/sdk CLANG="$CLANG_RETRO/bin/clang" sh macosx-sdk/build-sysroot.sh 10.5
           python3 macosx-sdk/tools/make-macos11.py "$RUNNER_TEMP/sdk/macosx10.5" "$RUNNER_TEMP/macos11"
       - name: Build
         run: |
