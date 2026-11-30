@@ -8,8 +8,8 @@ needs no other file.
 ## Build the library
 
 ```sh
-make static TARGET=i386-pc-msdos BIN=path/to/clang-dos/bin
-make check TARGET=i386-pc-msdos BIN=path/to/clang-dos/bin
+make static TARGET=i386-pc-msdos BIN=path/to/clang-retro/bin
+make check TARGET=i386-pc-msdos BIN=path/to/clang-retro/bin
 ```
 
 The `i486-pc-msdos`, `i586-pc-msdos` and `i686-pc-msdos` targets also

@@ -78,15 +78,15 @@ Set these variables. The packages of the clang-retro nightly
 The classic Mac OS:
 
 ```sh
-export BIN=path/to/clang-dos/bin MACSDK=path/to/clang-dos/macos-classic
+export BIN=path/to/clang-retro/bin MACSDK=path/to/clang-retro/macos-classic
 python3 tools/build-fat-samples.py classic --sdk path/to/SDK
 ```
 
 Mac OS X:
 
 ```sh
-export BIN=path/to/clang-dos/bin CCTOOLS=path/to/cctools-ppc/bin
-export MACOSX10_0=path/to/clang-dos/macosx10.0 MACOSX10_4=path/to/clang-dos/macosx10.4
+export BIN=path/to/clang-retro/bin CCTOOLS=path/to/cctools-ppc/bin
+export MACOSX10_0=path/to/clang-retro/macosx10.0 MACOSX10_4=path/to/clang-retro/macosx10.4
 python3 tools/build-fat-samples.py macosx --sdk path/to/SDK
 ```
 

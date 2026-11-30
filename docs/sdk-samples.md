@@ -97,8 +97,8 @@ OpenGL. Each program is one `.exe` with the DOS/32A extender in it. See
 [dos.md](dos.md).
 
 ```sh
-make static TARGET=i386-pc-msdos BIN=path/to/clang-dos/bin
-export BIN=path/to/clang-dos/bin MFC_OUT=build/i386-pc-msdos HOST_CXX=clang++
+make static TARGET=i386-pc-msdos BIN=path/to/clang-retro/bin
+export BIN=path/to/clang-retro/bin MFC_OUT=build/i386-pc-msdos HOST_CXX=clang++
 export CFLAGS="--target=i386-pc-msdos -O2 -ffunction-sections -fdata-sections \
   -D_GNU_SOURCE -isystem $PWD/port/compat/dos"
 export LDFLAGS="--target=i386-pc-msdos"
