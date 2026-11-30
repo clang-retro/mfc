@@ -27,6 +27,7 @@
 # Part of clang-retro MFC, an independent implementation of the MFC API.
 # SPDX-License-Identifier: AGPL-3.0-only
 import argparse
+import glob
 import os
 import shlex
 import shutil
@@ -61,6 +62,24 @@ def run(cmd, log, env=None, cwd=None):
 def tool(var, name):
     d = os.environ.get(var, "")
     return os.path.join(d, name) if d else name
+
+
+# Gives the path of llvm-rc: $RC, the one in $BIN, the one on PATH, or one
+# that came with an LLVM installed beside the system compiler.
+def find_rc():
+    if os.environ.get("RC"):
+        return os.environ["RC"]
+    if os.environ.get("BIN") and os.path.exists(os.path.join(os.environ["BIN"], "llvm-rc")):
+        return os.path.join(os.environ["BIN"], "llvm-rc")
+    found = shutil.which("llvm-rc")
+    if found:
+        return found
+    for pattern in ("/usr/lib/llvm-*/bin/llvm-rc", "/opt/homebrew/opt/llvm*/bin/llvm-rc",
+                    "/usr/local/opt/llvm*/bin/llvm-rc"):
+        hits = sorted(glob.glob(pattern))
+        if hits:
+            return hits[-1]
+    return "llvm-rc"
 
 
 # Gives the sysroot directory of the environment variable var. Stops the
@@ -179,7 +198,7 @@ def build_showcase(name, s, work, log):
     os.makedirs(work, exist_ok=True)
     run([sys.executable, os.path.join(ROOT, "tests", "gen-toolbar-bmp.py"), os.path.join(work, "toolbar.bmp"), "6"], log)
     res = os.path.join(work, "showcase-res.cpp")
-    rc_env = dict(os.environ, RC=tool("BIN", "llvm-rc"), CXX=os.environ.get("HOST_CXX", "clang++"))
+    rc_env = dict(os.environ, RC=find_rc(), CXX=os.environ.get("HOST_CXX", "clang++"))
     run([sys.executable, os.path.join(ROOT, "port", "tools", "res2cpp.py"), "-I", os.path.join(ROOT, "include"),
          "-I", SHOWCASE, "-I", work, os.path.join(SHOWCASE, "showcase.rc"), "-o", res], log, rc_env)
     srcs = [os.path.join(SHOWCASE, "showcase.cpp"), res]
@@ -214,7 +233,7 @@ def build_sdk_samples(s, sdk, only, work, log):
                CXXFLAGS=" ".join(shlex.quote(f) for f in s["cxxflags"]),
                LDFLAGS=" ".join(shlex.quote(f) for f in s["ldflags"]),
                EXE_LDFLAGS=" ".join(shlex.quote(f) for f in s["exe_ldflags"]), MFC_OUT=s["out"],
-               HOST_CXX=os.environ.get("HOST_CXX", "clang++"), **s["env"])
+               HOST_CXX=os.environ.get("HOST_CXX", "clang++"), RC=find_rc(), **s["env"])
     cmd = [sys.executable, os.path.join(HERE, "build-sdk-samples.py"), "--sdk", sdk, "--out", work]
     if only:
         cmd += ["--only", only]
