@@ -15,6 +15,23 @@
 #include <wctype.h>
 #include <ctype.h>
 
+// picolibc declares some Microsoft names itself when _WIN32 is defined
+// (the Win32 SDK samples define it). Its declarations are not static,
+// and its library may not have these functions. Give the inline
+// versions below other names, so that they do not conflict.
+#ifdef _SYS__WIN32STDLIB_H_
+#define _wtoi __winport_wtoi
+#define _wtol __winport_wtol
+#endif
+#ifdef _SYS__WIN32STRING_H_
+#define _strupr __winport_strupr
+#define _strlwr __winport_strlwr
+#endif
+#ifdef _SYS__WIN32WCHAR_H_
+#define _wcsupr __winport_wcsupr
+#define _wcslwr __winport_wcslwr
+#endif
+
 typedef long long __time64_t;
 typedef int __time32_t;
 

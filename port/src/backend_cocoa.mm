@@ -15,6 +15,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #import <Cocoa/Cocoa.h>
 
+#include <dlfcn.h>
 #include <math.h>
 
 #include <vector>
@@ -366,13 +367,21 @@ bool Start() {
     [call setArgument:&regular atIndex:2];
     [call invokeWithTarget:NSApp];
   }
-#if !defined(GNUSTEP) && (!defined(MAC_OS_X_VERSION_10_6) || MAC_OS_X_VERSION_MIN_REQUIRED < MAC_OS_X_VERSION_10_6) && \
-    MAC_OS_X_VERSION_MAX_ALLOWED >= 1030
-  // (TransformProcessType arrived in 10.3. Before it, such a program stays
-  // in the background.)
+#if !defined(GNUSTEP) && MAC_OS_X_VERSION_MIN_REQUIRED >= 1030 && MAC_OS_X_VERSION_MIN_REQUIRED < 1060
+  // (TransformProcessType arrived in 10.3.)
   else {
     ProcessSerialNumber psn = {0, kCurrentProcess};
     TransformProcessType(&psn, kProcessTransformToForegroundApplication);
+  }
+#elif !defined(GNUSTEP) && MAC_OS_X_VERSION_MIN_REQUIRED < 1030
+  // A program for 10.0 to 10.2 finds TransformProcessType when it runs,
+  // on 10.3 and later. Before 10.3, such a program stays in the
+  // background.
+  else {
+    struct { UInt32 high, low; } psn = {0, 2};  // kCurrentProcess
+    typedef OSStatus (*TransformFn)(const void*, UInt32);
+    if (TransformFn transform = (TransformFn)dlsym(RTLD_DEFAULT, "TransformProcessType"))
+      transform(&psn, 1);  // kProcessTransformToForegroundApplication
   }
 #endif
   g_delegate = [[WinportDelegate alloc] init];

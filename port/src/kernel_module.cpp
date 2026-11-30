@@ -223,13 +223,8 @@ std::vector<ResourceRecord>& Pending() {
   static auto* v = new std::vector<ResourceRecord>;
   return *v;
 }
-// OnAddImage takes the resources of an image that dyld loads. (Before
-// 10.2, dyld's callback takes a non-const header and an unsigned slide.)
-#if defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__) && __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ < 1020
-void OnAddImage(struct mach_header* mh, unsigned long) {
-#else
+// OnAddImage takes the resources of an image that dyld loads.
 void OnAddImage(const struct mach_header* mh, intptr_t) {
-#endif
   unsigned long size = 0;
 #ifdef __LP64__
   uint8_t* p = getsectiondata((const struct mach_header_64*)mh, "__DATA", "__winport_res", &size);
@@ -240,6 +235,12 @@ void OnAddImage(const struct mach_header* mh, intptr_t) {
   std::lock_guard<std::mutex> g(PendingLock());
   for (unsigned long i = 0; i + sizeof(ResourceRecord) <= size; i += sizeof(ResourceRecord))
     Pending().push_back(*(const ResourceRecord*)(p + i));
+}
+// The same for the dyld.h of Mac OS X 10.0 and 10.1, whose callback
+// takes a non-const header and an unsigned slide. The overload that
+// matches the dyld.h of the SDK is the one that is registered.
+[[maybe_unused]] void OnAddImage(struct mach_header* mh, unsigned long slide) {
+  OnAddImage((const struct mach_header*)mh, (intptr_t)slide);
 }
 void ScanImageResources() {
   static std::once_flag once;

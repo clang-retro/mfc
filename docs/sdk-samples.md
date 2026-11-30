@@ -7,6 +7,9 @@ Windows 95. They build without changes to their files.
 The SDK is not part of this project. Use the samples of your own copy of
 the SDK.
 
+To build fat programs for the classic Mac OS, Mac OS X or macOS, see
+[fat-samples.md](fat-samples.md).
+
 ## The samples
 
 | Name | Sample | Program |
