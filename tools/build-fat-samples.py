@@ -110,6 +110,25 @@ def empty_cc_dynamic(cc, cctools, triple, sdk):
     return lib
 
 
+# Writes the list of symbols that a Mac OS X 10.0 program exports: main,
+# and the code and data that crt1.o of the SDK sdk defines. Returns the
+# path of the list.
+def crt_exports(sdk, cctools):
+    d = os.path.join(ROOT, "build", "fat-support")
+    os.makedirs(d, exist_ok=True)
+    nm = os.path.join(cctools, "powerpc-apple-darwin8-nm") if cctools else "powerpc-apple-darwin8-nm"
+    out = subprocess.check_output([nm, "-g", os.path.join(sdk, "usr", "lib", "crt1.o")], universal_newlines=True)
+    names = ["_main"]
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[1] in ("T", "D", "S"):
+            names.append(parts[2])
+    path = os.path.join(d, "exports-10.0.txt")
+    with open(path, "w") as f:
+        f.write("\n".join(names) + "\n")
+    return path
+
+
 # Gives the settings of one part of a set: the arguments of make, and the
 # compiler and linker flags of the samples. cpu and triple come from SETS.
 def part_settings(name, cpu, triple):
@@ -168,9 +187,10 @@ def part_settings(name, cpu, triple):
         if cpu == "ppc":
             # The dyld of 10.0 has one (flat) namespace. It stops a program
             # that defines a symbol that a library defines too, for example
-            # ShowWindow (HIToolbox) or glFinish (libGL). Export only main:
-            # the other symbols of the program are then local.
-            s["exe_ldflags"] = ["-Wl,-exported_symbol,_main"]
+            # ShowWindow (HIToolbox) or glFinish (libGL). Export only main
+            # and the symbols of crt1.o, which libSystem looks up (such as
+            # environ): the other symbols of the program are then local.
+            s["exe_ldflags"] = ["-Wl,-exported_symbols_list," + crt_exports(sdk, cctools)]
         s["env"] = {}
         s["lipo"] = os.path.join(cctools, "powerpc-apple-darwin8-lipo") if cctools else "powerpc-apple-darwin8-lipo"
     else:
