@@ -126,7 +126,7 @@ jobs:
       - name: Build
         run: python3 tools/build-fat-samples.py macos --out build/fat-macos
       - name: Check
-        run: lipo -archs build/fat-macos/fat/showcase
+        run: lipo -archs build/fat-macos/fat/Showcase.app/Contents/MacOS/showcase
       - uses: actions/upload-artifact@v4
         if: always()
         with:

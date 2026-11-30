@@ -111,17 +111,19 @@ def empty_cc_dynamic(cc, cctools, triple, sdk):
 
 
 # Writes the list of symbols that a Mac OS X 10.0 program exports: main,
-# and the code and data that crt1.o of the SDK sdk defines. Returns the
+# start and the data that crt1.o of the SDK sdk defines. Returns the
 # path of the list.
 def crt_exports(sdk, cctools):
     d = os.path.join(ROOT, "build", "fat-support")
     os.makedirs(d, exist_ok=True)
     nm = os.path.join(cctools, "powerpc-apple-darwin8-nm") if cctools else "powerpc-apple-darwin8-nm"
     out = subprocess.check_output([nm, "-g", os.path.join(sdk, "usr", "lib", "crt1.o")], universal_newlines=True)
-    names = ["_main"]
+    # The code of crt1.o other than start is private extern: only its
+    # data (environ and the others) is exported.
+    names = ["_main", "start"]
     for line in out.splitlines():
         parts = line.split()
-        if len(parts) == 3 and parts[1] in ("T", "D", "S"):
+        if len(parts) == 3 and parts[1] in ("D", "S"):
             names.append(parts[2])
     path = os.path.join(d, "exports-10.0.txt")
     with open(path, "w") as f:
