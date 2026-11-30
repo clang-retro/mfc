@@ -68,6 +68,11 @@ struct Event {
 // false when there is none. kernel_module.cpp uses it.
 bool ImagePath(std::string* path);
 
+// The user's settings directory (B_USER_SETTINGS_DIRECTORY, usually
+// ~/config/settings), from find_directory; false when there is none.
+// kernel_misc.cpp and shell_folder.cpp use it.
+bool SettingsDir(std::string* path);
+
 // Called on the window manager's side (backend_haiku.cpp).
 // Start makes the BApplication and runs it on a thread of its own. It
 // returns false when there is no app_server to connect to.

@@ -97,7 +97,8 @@ std::string PosixPath(const char* path);
 std::string PosixPath(const wchar_t* path);
 
 // The layer's configuration directory, where the registry and .ini files
-// are: $XDG_CONFIG_HOME/libmfc, or ~/.config/libmfc.
+// are: $XDG_CONFIG_HOME/libmfc, or ~/.config/libmfc. On Haiku, it is
+// ~/config/settings/libmfc (find_directory, B_USER_SETTINGS_DIRECTORY).
 std::string ConfigDir();
 // The registry file: $WINPORT_REGISTRY, or registry.reg there.
 std::string RegistryPath();

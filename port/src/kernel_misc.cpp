@@ -4,6 +4,9 @@
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "winport.h"
+#ifdef __HAIKU__
+#include "haiku.h"
+#endif
 
 #include <errno.h>
 #include <signal.h>
@@ -698,7 +701,14 @@ void WINAPI GetSystemInfo(LPSYSTEM_INFO si) {
 // configuration directory (see ConfigDir); the profile functions without
 // "Private" use win.ini there.
 
+// Gets the layer's configuration directory. On Haiku, this is libmfc in
+// the user's settings directory (~/config/settings/libmfc). On other
+// systems, this is libmfc in $XDG_CONFIG_HOME, or in ~/.config.
 std::string winport::ConfigDir() {
+#ifdef __HAIKU__
+  std::string settings;
+  if (haiku::SettingsDir(&settings)) return settings + "/libmfc";
+#endif
   const char* x = getenv("XDG_CONFIG_HOME");
   std::string base;
   if (x && *x) {

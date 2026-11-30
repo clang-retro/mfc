@@ -125,6 +125,21 @@ How it works:
 Set `WINPORT_BACKEND=headless` to keep the windows in memory, as on
 Linux.
 
+## Settings
+
+On Haiku, the layer uses the user's settings directory. The layer gets
+this directory from `find_directory(B_USER_SETTINGS_DIRECTORY)`. Usually,
+this directory is `~/config/settings`.
+
+- The configuration directory of the layer is
+  `~/config/settings/libmfc`. This directory holds the registry
+  (`registry.reg`) and the `.ini` files.
+- `SHGetFolderPath(CSIDL_APPDATA)` gives `~/config/settings`. A program
+  keeps its settings in a directory there, for example
+  `~/config/settings/dmodem`.
+
+The layer does not use `XDG_CONFIG_HOME` on Haiku.
+
 ## Tests
 
 ```sh

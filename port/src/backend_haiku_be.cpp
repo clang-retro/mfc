@@ -21,6 +21,7 @@
 #include <DataIO.h>
 #include <Deskbar.h>
 #include <File.h>
+#include <FindDirectory.h>
 #include <Font.h>
 #include <Clipboard.h>
 #include <Cursor.h>
@@ -537,6 +538,15 @@ bool ImagePath(std::string* path) {
       return true;
     }
   return false;
+}
+
+// Gets the user's settings directory from find_directory. The function
+// makes the directory if it is not there.
+bool SettingsDir(std::string* path) {
+  char buf[B_PATH_NAME_LENGTH];
+  if (find_directory(B_USER_SETTINGS_DIRECTORY, -1, true, buf, sizeof buf) != B_OK) return false;
+  *path = buf;
+  return true;
 }
 
 bool Start() {
