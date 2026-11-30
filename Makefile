@@ -46,7 +46,7 @@ STDLIB = -nostdinc++ -isystem $(MACSDK_LIB)/include/c++/15.2.0/$(CLASSIC_TRIPLE)
 CLASSIC_FLAGS = $(if $(findstring m68k,$(TARGET)),-mcmodel=large) -femulated-tls \
   -fexceptions -frtti -ffunction-sections -fdata-sections -D_GNU_SOURCE
 endif
-# 32-bit DOS (make TARGET=i386-pc-msdos BIN=/path/to/clang-dos/bin) also
+# 32-bit DOS (make TARGET=i386-pc-msdos BIN=/path/to/clang-retro/bin) also
 # builds over the portable layer, with the i386-msdos sysroot of
 # clang-retro/dos-sdk (picolibc with cooperative threads, and libc++).
 # port/compat/dos has the POSIX headers and port/src/compat_dos.cpp the

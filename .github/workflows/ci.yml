@@ -1,6 +1,6 @@
 # Builds the libraries and runs the tests under Wine, twice:
 #
-# - clang-dos: with clang-retro's own toolchain (the nightly package from
+# - clang-retro: with clang-retro's own toolchain (the nightly package from
 #   clang-retro/dos-sdk, which is rebuilt every night from the default
 #   branches) and its Windows 2000/XP sysroot with libc++.
 # - mingw-wine: with the nightly's clang and Ubuntu's MinGW-w64 headers,
@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 jobs:
-  clang-dos:
+  clang-retro:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -43,7 +43,7 @@ jobs:
         with:
           path: ~/pkg-cache
           key: ${{ steps.pkg-key.outputs.key }}
-      # Unpacks the nightly, puts its bin on PATH and sets $CLANG_DOS.
+      # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
       - name: Install Wine and Xvfb
         timeout-minutes: 25
@@ -63,7 +63,7 @@ jobs:
           path: ~/wineprefix
           key: wineprefix-v1-${{ runner.os }}-${{ steps.wine.outputs.version }}
       - name: Build
-        run: make -j"$(nproc)" BIN="$CLANG_DOS/bin" SYSROOT="$CLANG_DOS/sysroots/win2k-xp"
+        run: make -j"$(nproc)" BIN="$CLANG_RETRO/bin" SYSROOT="$CLANG_RETRO/sysroots/win2k-xp"
       # WTL's headers, kept per fetch-wtl.sh (which names the version).
       - name: Restore WTL
         id: wtl-cache
@@ -82,11 +82,11 @@ jobs:
       - name: Test
         run: |
           export MFC_TEST_WINEPREFIX="$HOME/wineprefix"
-          make check BIN="$CLANG_DOS/bin" SYSROOT="$CLANG_DOS/sysroots/win2k-xp"
+          make check BIN="$CLANG_RETRO/bin" SYSROOT="$CLANG_RETRO/sysroots/win2k-xp"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: test-output-clang-dos
+          name: test-output-clang-retro
           path: |
             build/i586-pc-windows5.1-gnu/tests/a
             build/i586-pc-windows5.1-gnu/tests/u
@@ -116,7 +116,7 @@ jobs:
         with:
           path: ~/pkg-cache
           key: ${{ steps.pkg-key.outputs.key }}
-      # Unpacks the nightly, puts its bin on PATH and sets $CLANG_DOS.
+      # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
       - name: Install MinGW-w64, Wine and Xvfb
         timeout-minutes: 25
@@ -137,7 +137,7 @@ jobs:
           path: ~/wineprefix
           key: wineprefix-v1-${{ runner.os }}-${{ steps.wine.outputs.version }}
       - name: Build
-        run: make -j"$(nproc)" TARGET=i686-w64-mingw32 STDLIB= BIN="$CLANG_DOS/bin"
+        run: make -j"$(nproc)" TARGET=i686-w64-mingw32 STDLIB= BIN="$CLANG_RETRO/bin"
       # WTL's headers, kept per fetch-wtl.sh (which names the version).
       - name: Restore WTL
         id: wtl-cache
@@ -156,8 +156,8 @@ jobs:
       - name: Test
         run: |
           export MFC_TEST_WINEPREFIX="$HOME/wineprefix"
-          make check TARGET=i686-w64-mingw32 STDLIB= BIN="$CLANG_DOS/bin" \
-            TEST_RC="$CLANG_DOS/bin/llvm-windres" LDFLAGS="-static -lpthread"
+          make check TARGET=i686-w64-mingw32 STDLIB= BIN="$CLANG_RETRO/bin" \
+            TEST_RC="$CLANG_RETRO/bin/llvm-windres" LDFLAGS="-static -lpthread"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -334,15 +334,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
-      # Unpacks the nightly, puts its bin on PATH and sets $CLANG_DOS.
+      # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
-      # Adds the sysroot and its SDK as $CLANG_DOS/macosx10.4.
+      # Adds the sysroot and its SDK as $CLANG_RETRO/macosx10.4.
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
         with:
           sysroots: macosx10.4
-          path: ${{ runner.temp }}/clang-dos
+          path: ${{ runner.temp }}/clang-retro
       - name: Build
         run: |
-          s="$CLANG_DOS/macosx10.4"
-          make -j"$(nproc)" TARGET=${{ matrix.arch }}-apple-macosx10.4 BIN="$CLANG_DOS/bin" \
-            SDK="$s/MacOSX10.4.sdk" LIBCXX="$s" AR="$CLANG_DOS/bin/llvm-ar" static
+          s="$CLANG_RETRO/macosx10.4"
+          make -j"$(nproc)" TARGET=${{ matrix.arch }}-apple-macosx10.4 BIN="$CLANG_RETRO/bin" \
+            SDK="$s/MacOSX10.4.sdk" LIBCXX="$s" AR="$CLANG_RETRO/bin/llvm-ar" static
