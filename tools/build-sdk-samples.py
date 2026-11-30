@@ -16,6 +16,7 @@
 #   CFLAGS    flags for C and C++ (target, sysroot and so on)
 #   CXXFLAGS  more flags for C++ (the C++ library's headers)
 #   LDFLAGS   flags for the link (target, sysroot, linker, C++ library)
+#   EXE_LDFLAGS  more flags for the link of a program only
 #   MFC_OUT   the directory with libwinport.a and libglaux.a
 #   SYSLIBS   system libraries (default: the Mac OS X frameworks on Mac
 #             OS X, none on 32-bit DOS, else -ldl -lpthread -lm)
@@ -522,7 +523,7 @@ def build_sample(sample, sdk, out, env, log):
         return exe
     if env["DOS"]:
         exe = os.path.splitext(exe)[0] + ".exe"
-    run([env["CXX"]] + env["LDFLAGS"] + objects + libs + env["SYSLIBS"] + ["-o", exe], log)
+    run([env["CXX"]] + env["LDFLAGS"] + env["EXE_LDFLAGS"] + objects + libs + env["SYSLIBS"] + ["-o", exe], log)
     if saver and env["MACHO"]:
         build_saver_bundle(name, program, objects, libs, objdir, env, log)
     return exe
@@ -622,6 +623,8 @@ def environment():
         "CFLAGS": shlex.split(os.environ.get("CFLAGS", "")),
         "CXXFLAGS": shlex.split(os.environ.get("CXXFLAGS", "")),
         "LDFLAGS": shlex.split(os.environ.get("LDFLAGS", "")),
+        # More flags for the link of a program (not of a .saver bundle).
+        "EXE_LDFLAGS": shlex.split(os.environ.get("EXE_LDFLAGS", "")),
         "MFC_OUT": os.environ.get("MFC_OUT", os.path.join(ROOT, "build")),
     }
     macros = target_macros(env)

@@ -95,7 +95,7 @@ def empty_cc_dynamic(cc, cctools, triple, sdk):
 # compiler and linker flags of the samples. cpu and triple come from SETS.
 def part_settings(name, cpu, triple):
     port = os.path.join(ROOT, "port")
-    s = {"cpu": cpu, "triple": triple, "out": os.path.join(ROOT, "build", triple),
+    s = {"cpu": cpu, "triple": triple, "exe_ldflags": [], "out": os.path.join(ROOT, "build", triple),
          "cc": tool("BIN", "clang"), "cxx": tool("BIN", "clang++")}
     bindir = os.environ.get("BIN", "")
     make = ["TARGET=" + triple] + (["BIN=" + bindir] if bindir else [])
@@ -146,6 +146,12 @@ def part_settings(name, cpu, triple):
                              "-L" + os.path.join(sdk, "System", "Library", "Frameworks", "OpenGL.framework",
                                                  "Libraries"), "-lGL", "-lGLU"]
         s["ldflags"] += [builtins]
+        if cpu == "ppc":
+            # The dyld of 10.0 has one (flat) namespace. It stops a program
+            # that defines a symbol that a library defines too, for example
+            # ShowWindow (HIToolbox) or glFinish (libGL). Export only main:
+            # the other symbols of the program are then local.
+            s["exe_ldflags"] = ["-Wl,-exported_symbol,_main"]
         s["env"] = {}
         s["lipo"] = os.path.join(cctools, "powerpc-apple-darwin8-lipo") if cctools else "powerpc-apple-darwin8-lipo"
     else:
@@ -196,7 +202,7 @@ def build_showcase(name, s, work, log):
     exe = os.path.join(work, "showcase")
     syslibs = ["-framework", "Cocoa", "-framework", "OpenGL", "-lobjc"]
     run([s["cxx"]] + s["cflags"] + s["cxxflags"] + ["-fno-delete-null-pointer-checks", "-w"] + incs + srcs +
-        libs + s["ldflags"] + syslibs + ["-o", exe], log)
+        libs + s["ldflags"] + s["exe_ldflags"] + syslibs + ["-o", exe], log)
     return exe
 
 
@@ -206,7 +212,8 @@ def build_showcase(name, s, work, log):
 def build_sdk_samples(s, sdk, only, work, log):
     env = dict(os.environ, CC=s["cc"], CXX=s["cxx"], CFLAGS=" ".join(shlex.quote(f) for f in s["cflags"]),
                CXXFLAGS=" ".join(shlex.quote(f) for f in s["cxxflags"]),
-               LDFLAGS=" ".join(shlex.quote(f) for f in s["ldflags"]), MFC_OUT=s["out"],
+               LDFLAGS=" ".join(shlex.quote(f) for f in s["ldflags"]),
+               EXE_LDFLAGS=" ".join(shlex.quote(f) for f in s["exe_ldflags"]), MFC_OUT=s["out"],
                HOST_CXX=os.environ.get("HOST_CXX", "clang++"), **s["env"])
     cmd = [sys.executable, os.path.join(HERE, "build-sdk-samples.py"), "--sdk", sdk, "--out", work]
     if only:
@@ -260,6 +267,77 @@ def join_dir(name, a, b, out, lipo, log):
     return joined
 
 
+# The names of the applications that make_apps makes, by program.
+APP_NAMES = {
+    "showcase": "Showcase",
+    "multipad": "Multipad",
+    "ss3dfo.scr": "3D Flying Objects",
+    "ssflwbox.scr": "3D Flower Box",
+    "ssmaze.scr": "3D Maze",
+    "sspipes.scr": "3D Pipes",
+    "sstext3d.scr": "3D Text",
+}
+APP_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>English</string>
+	<key>CFBundleExecutable</key>
+	<string>{exe}</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.clang-retro.mfc.{ident}</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>{name}</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleVersion</key>
+	<string>1.0</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>{minimum}</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+</dict>
+</plist>
+"""
+
+
+# Puts each Mach-O program of the directory fat in an application bundle
+# (NAME.app, with Contents/Info.plist, Contents/PkgInfo and the program in
+# Contents/MacOS), and removes the bare program. minimum is the oldest
+# release that the bundle runs on. Returns the names of the bundles.
+def make_apps(fat, minimum):
+    apps = []
+    for f in sorted(os.listdir(fat)):
+        p = os.path.join(fat, f)
+        if not os.path.isfile(p) or f not in APP_NAMES:
+            continue
+        name = APP_NAMES[f]
+        app = os.path.join(fat, name + ".app")
+        if os.path.isdir(app):
+            shutil.rmtree(app)
+        macos = os.path.join(app, "Contents", "MacOS")
+        os.makedirs(macos)
+        os.makedirs(os.path.join(app, "Contents", "Resources"))
+        exe = f.replace(".scr", "")
+        shutil.move(p, os.path.join(macos, exe))
+        ident = "".join(c for c in exe if c.isalnum())
+        with open(os.path.join(app, "Contents", "Info.plist"), "w") as out:
+            out.write(APP_PLIST.format(exe=exe, ident=ident, name=name, minimum=minimum))
+        with open(os.path.join(app, "Contents", "PkgInfo"), "w") as out:
+            out.write("APPL????")
+        apps.append(name + ".app")
+    return apps
+
+
 # Builds the set that the arguments name and prints the result of each
 # step. Returns 0 when all steps pass.
 def main():
@@ -307,6 +385,9 @@ def main():
         try:
             fat = os.path.join(out, "fat")
             joined = join_dir(args.set, dirs[0], dirs[1], fat, parts[0].get("lipo"), log)
+            if args.set != "classic":
+                apps = make_apps(fat, "10.0" if args.set == "macosx" else "11.0")
+                joined = [j for j in joined if j not in APP_NAMES] + apps
             print("ok     fat: %s (%s)" % (fat, ", ".join(joined)))
         except RuntimeError as e:
             print("FAIL   fat (%s)" % e)

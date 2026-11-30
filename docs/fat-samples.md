@@ -53,7 +53,9 @@ python3 tools/build-fat-samples.py SET [--sdk DIR] [--only NAME,...] [--out DIR]
 | `--no-libs` | Do not run `make`. Use the libraries in `build/`. |
 | `-j N` | The number of jobs for `make`. |
 
-The fat programs go into `OUT/fat`. The programs of each processor go
+The fat programs go into `OUT/fat`. For Mac OS X and macOS, each
+program is an application bundle (for example `Showcase.app`), and each
+OpenGL screen saver is also a `.saver` bundle. The programs of each processor go
 into `OUT/CPU/bin`. The log of the commands goes into `OUT/build.log`.
 
 ## The environment
@@ -103,6 +105,10 @@ tells. The script also does these steps:
   by name, and `libGL` and `libGLU` of the OpenGL framework. In 10.0,
   the Cocoa and OpenGL frameworks do not give the symbols of the
   frameworks and libraries in them.
+- It exports only `main` from a program. The dyld of 10.0 has one
+  namespace for all symbols. It stops a program that defines a symbol
+  that a library also defines, for example `ShowWindow` (HIToolbox) or
+  `glFinish` (libGL). The other symbols of the program are local.
 - It links the compiler helpers of the sysroot
   (`lib/darwin/libclang_rt.ppc_osx.a`). clang links `-lcc_dynamic` for
   10.0 when its resource directory does not have these helpers. Thus
