@@ -9,15 +9,28 @@
 #
 #   BIN        the folder of clang for i386-pc-msdos
 #   DOSBOX     the DOSBox program (default: dosbox)
-#   DOS_TESTS  the tests to run (default: core memtest sstest gltest)
+#   DOS_TESTS  the tests to run (default: core memtest sstest gltest
+#              cardtest)
 #   TIMEOUT    seconds before DOSBox is stopped (default: 120)
+#
+# With DOSBox-X (DOSBOX=dosbox-x), the emulated Voodoo Graphics card is
+# on, and cardtest must draw on it (CARDTEST_CARD=1).
 set -u
 
 OUT=${OUT:-build/i386-pc-msdos}
 BIN=${BIN:-}
 DOSBOX=${DOSBOX:-dosbox}
 TIMEOUT=${TIMEOUT:-120}
-TESTS=${DOS_TESTS:-"core memtest sstest gltest"}
+TESTS=${DOS_TESTS:-"core memtest sstest gltest cardtest"}
+# DOSBox-X emulates a Voodoo Graphics card for cardtest.
+VOODOO=
+CARD=
+case $(basename "$DOSBOX") in
+  dosbox-x*)
+    VOODOO="[voodoo]
+voodoo_card=software"
+    CARD="set CARDTEST_CARD=1" ;;
+esac
 CXX="${BIN:+$BIN/}clang++ --target=i386-pc-msdos"
 T=$OUT/tests
 mkdir -p "$T"
@@ -51,7 +64,9 @@ pcspeaker=false
 sbtype=none
 [gus]
 gus=false
+$VOODOO
 [autoexec]
+$CARD
 mount c "$d"
 c:
 RUN.EXE > OUT.TXT

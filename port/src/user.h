@@ -475,6 +475,10 @@ Backend* NewWaylandBackend();  // NULL when there is no Wayland compositor
 Backend* NewCocoaBackend();  // NULL except on macOS
 Backend* NewMacBackend();  // the Toolbox, on the classic Mac OS only
 Backend* NewDosBackend();  // VESA or VGA, on 32-bit DOS only
+// On 32-bit DOS: gives the screen to a 3D card that shows an OpenGL
+// frame (on), or takes the screen back and shows the windows again (off).
+// Elsewhere it is not defined.
+void UseCardScreen(bool on);
 Backend* NewHaikuBackend();  // app_server, on Haiku only; NULL without it
 
 }  // namespace winport

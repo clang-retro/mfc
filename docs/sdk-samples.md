@@ -93,8 +93,12 @@ Apple OpenGL on PowerPC.
 ## 32-bit DOS
 
 On 32-bit DOS, the screen savers draw with the generic implementation of
-OpenGL. Each program is one `.exe` with the DOS/32A extender in it. See
-[dos.md](dos.md).
+OpenGL. 3D Flying Objects, Flower Box and 3D Text draw on a 3D card when
+the computer has one (a 3dfx Voodoo, an S3 ViRGE, a Matrox card and
+others). Pipes, and Maze in its default full-screen mode, are single
+buffered and draw in software. Each program is one `.exe` with the
+DOS/32A extender in it. See
+[dos.md](dos.md#opengl-on-a-3d-card).
 
 ```sh
 make static TARGET=i386-pc-msdos BIN=path/to/clang-retro/bin

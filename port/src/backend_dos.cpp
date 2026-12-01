@@ -295,6 +295,7 @@ struct DosBackend : Backend {
   bool cursorShown = true;
   RECT cursorRect = {0, 0, 0, 0};  // where the pointer is drawn now
   volatile bool woken = false;
+  bool card = false;             // a 3D card shows the screen (UseCardScreen)
 
   // Sets the screen mode and finds the mouse.
   bool Start() {
@@ -382,6 +383,7 @@ struct DosBackend : Backend {
   // Writes the rectangle r of the composed screen to the frame buffer,
   // and the pointer over it.
   void Flush(const RECT& r) {
+    if (card) return;
     for (int y = r.top; y < r.bottom; y++) video.Write(r.left, y, &screen[(size_t)y * video.width + r.left], r.right - r.left);
     if (cursorShown && Overlaps(r, cursorRect)) DrawPointer();
   }
@@ -393,6 +395,7 @@ struct DosBackend : Backend {
 
   // Draws the pointer's picture over the frame buffer at the pointer.
   void DrawPointer() {
+    if (card) return;
     if (!cursorShown || cursor.width <= 0) {
       cursorRect = RECT{0, 0, 0, 0};
       return;
@@ -415,6 +418,7 @@ struct DosBackend : Backend {
 
   // Removes the pointer's picture: the screen under it goes back.
   void ErasePointer() {
+    if (card) return;
     RECT r = cursorRect;
     cursorRect = RECT{0, 0, 0, 0};
     r.left = std::max(r.left, (LONG)0);
@@ -624,9 +628,35 @@ struct DosBackend : Backend {
 
   // Makes Wait return.
   void Wake() override { woken = true; }
+
+  // Gives the screen to the 3D card (on) or takes it back (off). While
+  // the card has the screen, the backend writes nothing to the frame
+  // buffer. When it takes the screen back, it sets its mode again (the
+  // card can change the mode) and writes all of the screen.
+  void UseCard(bool on) {
+    if (on == card) return;
+    card = on;
+    if (on) return;
+    if (video.mode == 0x13 || !SetVesaMode(&video)) SetVgaMode(&video);
+    if (screen.size() != (size_t)video.width * video.height) {
+      screen.assign((size_t)video.width * video.height, kDesktop);
+      Compose(RECT{0, 0, video.width, video.height});
+    } else {
+      Flush(RECT{0, 0, video.width, video.height});
+    }
+    DrawPointer();
+  }
 };
 
+// The backend of the program, for UseCardScreen.
+DosBackend* gDos = nullptr;
+
 }  // namespace
+
+// Gives the screen to a 3D card or takes it back (see user.h).
+void UseCardScreen(bool on) {
+  if (gDos) gDos->UseCard(on);
+}
 
 // Gives the DOS backend: the screen in a VESA or VGA mode.
 Backend* NewDosBackend() {
@@ -635,6 +665,7 @@ Backend* NewDosBackend() {
     delete b;
     return nullptr;
   }
+  gDos = b;
   return b;
 }
 
