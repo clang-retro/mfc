@@ -23,7 +23,7 @@
 //   SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT AND Apache-2.0 WITH LLVM-exception
 #ifndef WINPORT_GLAUX_SOLIDS_H
 #define WINPORT_GLAUX_SOLIDS_H
 

@@ -2,7 +2,7 @@
 // for 16-bit Windows, which has no comctl32.dll.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 // An image list keeps its images side by side in one bitmap that is
 // compatible with the screen, and with ILC_MASK their masks in one

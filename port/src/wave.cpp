@@ -6,7 +6,7 @@
 // over, so that positions and WOM_DONE agree with what is heard.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include <windows.h>
 #include <mmsystem.h>
 #include <mmreg.h>

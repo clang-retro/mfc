@@ -5,7 +5,7 @@
 // available; they simply do nothing on systems without them.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #ifndef __AFXCMN_H__
 #define __AFXCMN_H__
 

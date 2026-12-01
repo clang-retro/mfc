@@ -1,7 +1,7 @@
 // console.cpp - the management console's node manager (console.h).
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include "console.h"
 
 #include <algorithm>

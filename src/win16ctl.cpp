@@ -3,7 +3,7 @@
 // classes.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 // 16-bit Windows has no comctl32.dll. This file registers four window
 // classes and does the messages of the common controls of the same

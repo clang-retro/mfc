@@ -6,7 +6,7 @@
 // unless MFC_TEST_ODBC=1 says they are there (as on CI).
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include <afx.h>
 #include <afxwin.h>
 #include <afxdb.h>

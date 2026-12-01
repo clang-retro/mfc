@@ -4,7 +4,7 @@
 // arrow is an ordinary button (m_nMenuResult 0).
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #ifndef __AFXMENUBUTTON_H__
 #define __AFXMENUBUTTON_H__
 

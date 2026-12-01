@@ -13,7 +13,7 @@
 # res2cpp.py (Python 3 and llvm-rc) and adds it to the target.
 #
 # Part of clang-retro MFC, an independent implementation of the MFC API.
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 get_filename_component(_libmfc_prefix "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
 set(LIBMFC_INCLUDE_DIRS "${_libmfc_prefix}/include/libmfc/winport" "${_libmfc_prefix}/include/libmfc")

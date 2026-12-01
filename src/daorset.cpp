@@ -6,7 +6,7 @@
 // was bound without the field cache, when it is written if marked dirty.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include "daoimpl.h"
 
 // Internal DFX operations, after the documented ones.

@@ -2,7 +2,7 @@
 // for 16-bit Windows, which has no comctl32.dll.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 // The windows do the HDM_ and LVM_ messages in ANSI and send the HDN_,
 // LVN_ and NM_ notifications of comctl32.dll to their parents. The list

@@ -1,7 +1,7 @@
 # libmfcConfigVersion.cmake - the version of clang-retro MFC installed.
 #
 # Part of clang-retro MFC, an independent implementation of the MFC API.
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 set(PACKAGE_VERSION "@VERSION@")
 if(PACKAGE_FIND_VERSION VERSION_GREATER PACKAGE_VERSION)

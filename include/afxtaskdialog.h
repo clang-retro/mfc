@@ -9,7 +9,7 @@
 // message box with the same text and the common buttons instead.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #ifndef __AFXTASKDIALOG_H__
 #define __AFXTASKDIALOG_H__
 

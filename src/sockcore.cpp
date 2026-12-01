@@ -7,7 +7,7 @@
 // on that window, deferring the other socket events until it is done.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Winsock 2 and its IPv6 types come before <windows.h> brings in Winsock 1.
 #include <winsock2.h>
 #include <ws2tcpip.h>

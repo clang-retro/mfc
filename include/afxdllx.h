@@ -7,7 +7,7 @@
 // needs, so the header only checks that it is used as intended.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #ifndef __AFXDLLX_H__
 #define __AFXDLLX_H__
 

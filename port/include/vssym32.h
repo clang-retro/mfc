@@ -3,7 +3,7 @@
 // GetThemeInt, GetThemeMargins and GetThemeFont take.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #ifndef _WINPORT_VSSYM32_H
 #define _WINPORT_VSSYM32_H
 #include <vsstyle.h>

@@ -17,7 +17,7 @@
 // is one.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include "user.h"
 
 #if defined(__unix__) && !defined(__APPLE__) && __has_include(<X11/Xlib.h>)

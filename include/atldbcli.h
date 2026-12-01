@@ -5,7 +5,7 @@
 // CManualAccessor, CNoAccessor) and move through them with CRowset.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #ifndef __ATLDBCLI_H__
 #define __ATLDBCLI_H__
 

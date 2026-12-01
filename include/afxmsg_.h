@@ -5,7 +5,7 @@
 // documents, so no table of handler signatures is needed.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #ifndef __AFXMSG__H__
 #define __AFXMSG__H__
 

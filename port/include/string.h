@@ -5,7 +5,7 @@
 // versions declares them itself; see also strings.h.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #define index __winport_bsd_index
 #define rindex __winport_bsd_rindex
 #include_next <string.h>

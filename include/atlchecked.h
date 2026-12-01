@@ -7,7 +7,7 @@
 // which the msvcrt.dll of Windows 2000 and XP does not have.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #ifndef __ATLCHECKED_H__
 #define __ATLCHECKED_H__
 

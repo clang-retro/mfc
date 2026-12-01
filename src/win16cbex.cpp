@@ -2,7 +2,7 @@
 // Windows, which has no comctl32.dll.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 // The window holds a combo box with CBS_OWNERDRAWFIXED and
 // CBS_HASSTRINGS and draws each item with its indent, its image and its

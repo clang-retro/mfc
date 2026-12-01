@@ -7,7 +7,7 @@
 // by category for the program to ask about.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #ifndef __AFXTOOLBARSCUSTOMIZEDIALOG_H__
 #define __AFXTOOLBARSCUSTOMIZEDIALOG_H__
 

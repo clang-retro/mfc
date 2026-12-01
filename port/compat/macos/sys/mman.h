@@ -3,7 +3,7 @@
 // has mmap, shm_open and the rest, over the heap (its docs/posix.md).
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #ifndef WINPORT_MACOS_MMAN_H
 #define WINPORT_MACOS_MMAN_H
 #include_next <sys/mman.h>

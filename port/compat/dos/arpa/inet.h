@@ -1,7 +1,7 @@
 /* Byte order and address text for 32-bit DOS (port/src/compat_dos.cpp).
  *
  * Part of clang-retro MFC, an independent implementation of the MFC API.
- * SPDX-License-Identifier: AGPL-3.0-only */
+ * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception */
 #ifndef _ARPA_INET_H
 #define _ARPA_INET_H
 #define __ARPA_INET_H__

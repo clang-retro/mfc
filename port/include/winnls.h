@@ -1,7 +1,7 @@
 // winnls.h - code pages, character conversion and locales.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 // The ANSI code page of the layer is UTF-8 (CP_ACP and CP_UTF8 are the
 // same), as on these systems' file systems and terminals; code page 1252

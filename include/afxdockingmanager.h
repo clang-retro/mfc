@@ -5,7 +5,7 @@
 // pane its strip and leaves the rest to the view or the MDI client.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #ifndef __AFXDOCKINGMANAGER_H__
 #define __AFXDOCKINGMANAGER_H__
 

@@ -1,7 +1,7 @@
 // mmctest.h - the resource IDs of mmctest.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #define IDR_FOLDERMENU 100
 #define IDR_FOLDERTOOLBAR 101
 #define IDD_PAGE 102

@@ -1,7 +1,7 @@
 // windef.h - the basic Windows types, for the portable Win32 layer.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 // The layer runs on LP64 systems (64-bit Linux and macOS), where long is
 // 64 bits wide, so the 32-bit Windows types are made from int. WCHAR is
