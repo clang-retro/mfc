@@ -865,6 +865,9 @@ public:
   operator HMENU() const { return AFX_IS_NULL_THIS() ? NULL : m_hMenu; }
 
   static CMenu* PASCAL FromHandle(HMENU hMenu);
+  /// Gets the permanent CMenu object of a menu handle, or NULL when
+  /// the handle has none. It does not make a temporary object.
+  static CMenu* PASCAL FromHandlePermanent(HMENU hMenu);
   static void PASCAL DeleteTempMap();
   BOOL Attach(HMENU hMenu);
   HMENU Detach();

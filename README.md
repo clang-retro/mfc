@@ -29,6 +29,7 @@ clang++ --config=winxp.cfg -Ipath/to/mfc/include app.cpp app-res.o \
 - [Testing](docs/testing.md)
 - [What is there](docs/contents.md)
 - [Differences from Visual C++ MFC](docs/differences.md)
+- [Comparison with MFC 4.0 for the Macintosh](docs/mfc40-mac.md)
 - [Plans and layout](docs/plans.md)
 - [Documentation site](https://clang-retro.github.io/mfc/)
 

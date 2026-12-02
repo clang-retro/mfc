@@ -1617,6 +1617,77 @@ void SetStateBit(Bar* b, int i, BYTE bit, bool on) {
     RedrawButton(b, i);
 }
 
+// One button in the registry value of TB_SAVERESTORE.
+struct SavedButton {
+  LONG image;
+  LONG id;
+  BYTE state, style;
+  WORD reserved;
+};
+
+/// Saves the order and state of the buttons in a registry value
+/// (TB_SAVERESTORE with wParam TRUE), or puts the buttons back in the
+/// saved order (wParam FALSE). The restore keeps the buttons that the
+/// value names, in its order, and removes the other buttons.
+bool SaveRestore(Bar* b, bool save, const void* params, bool unicode) {
+  if (!params) return false;
+  HKEY root;
+  std::wstring subKey, value;
+  if (unicode) {
+    const TBSAVEPARAMSW* sp = (const TBSAVEPARAMSW*)params;
+    root = sp->hkr;
+    subKey = sp->pszSubKey ? sp->pszSubKey : L"";
+    value = sp->pszValueName ? sp->pszValueName : L"";
+  } else {
+    const TBSAVEPARAMSA* sp = (const TBSAVEPARAMSA*)params;
+    root = sp->hkr;
+    for (const char* q = sp->pszSubKey; q && *q; q++) subKey += (wchar_t)(unsigned char)*q;
+    for (const char* q = sp->pszValueName; q && *q; q++) value += (wchar_t)(unsigned char)*q;
+  }
+  HKEY key = NULL;
+  if (save) {
+    if (RegCreateKeyExW(root, subKey.c_str(), 0, NULL, 0, KEY_WRITE, NULL, &key, NULL) != ERROR_SUCCESS)
+      return false;
+    std::vector<SavedButton> out;
+    for (const Button& btn : b->buttons)
+      out.push_back({(LONG)btn.image, (LONG)btn.id, btn.state, btn.style, 0});
+    LONG rc = RegSetValueExW(key, value.c_str(), 0, REG_BINARY, (const BYTE*)out.data(),
+                             (DWORD)(out.size() * sizeof(SavedButton)));
+    RegCloseKey(key);
+    return rc == ERROR_SUCCESS;
+  }
+  if (RegOpenKeyExW(root, subKey.c_str(), 0, KEY_READ, &key) != ERROR_SUCCESS) return false;
+  DWORD type = 0, cb = 0;
+  LONG rc = RegQueryValueExW(key, value.c_str(), NULL, &type, NULL, &cb);
+  std::vector<SavedButton> in(cb / sizeof(SavedButton));
+  if (rc == ERROR_SUCCESS && type == REG_BINARY && !in.empty())
+    rc = RegQueryValueExW(key, value.c_str(), NULL, &type, (BYTE*)in.data(), &cb);
+  RegCloseKey(key);
+  if (rc != ERROR_SUCCESS || type != REG_BINARY || in.empty()) return false;
+  std::vector<Button> old = b->buttons, buttons;
+  for (const SavedButton& sv : in) {
+    if (sv.style & TBSTYLE_SEP) {
+      Button sep;
+      sep.image = sv.image;
+      sep.style = sv.style;
+      sep.state = sv.state;
+      buttons.push_back(sep);
+      continue;
+    }
+    auto it = std::find_if(old.begin(), old.end(),
+                           [&](const Button& x) { return !x.Separator() && x.id == sv.id; });
+    if (it == old.end()) continue;
+    Button btn = *it;
+    btn.state = (BYTE)((btn.state & ~TBSTATE_HIDDEN) | (sv.state & TBSTATE_HIDDEN));
+    buttons.push_back(btn);
+    old.erase(it);
+  }
+  b->buttons = buttons;
+  b->hotItem = b->pressed = -1;
+  Changed(b);
+  return true;
+}
+
 LRESULT BarMessage(Bar* b, UINT msg, WPARAM wp, LPARAM lp) {
   HWND h = b->hwnd;
   bool unicode = true;
@@ -2040,7 +2111,7 @@ LRESULT BarMessage(Bar* b, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     case TB_SAVERESTOREA:
     case TB_SAVERESTOREW:
-      return FALSE;
+      return SaveRestore(b, wp != 0, (const void*)lp, msg == TB_SAVERESTOREW);
     case TB_SETINSERTMARK:
     case TB_GETINSERTMARK:
       return 0;

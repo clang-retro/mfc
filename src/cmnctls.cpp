@@ -471,6 +471,28 @@ void CToolTipCtrl::FillInToolInfo(TOOLINFO& ti, CWnd* pWnd, UINT_PTR nIDTool) co
   }
 }
 
+/// Gets the text of a tool with TTM_GETTEXT.
+void CToolTipCtrl::GetText(CString& str, CWnd* pWnd, UINT_PTR nIDTool) const {
+  TOOLINFO ti;
+  FillInToolInfo(ti, pWnd, nIDTool);
+  TCHAR szText[256] = {0};
+  ti.lpszText = szText;
+  ::SendMessage(m_hWnd, TTM_GETTEXT, _countof(szText), (LPARAM)&ti);
+  str = szText;
+}
+
+/// Finds the tool at a point with TTM_HITTEST.
+BOOL CToolTipCtrl::HitTest(CWnd* pWnd, CPoint pt, LPTOOLINFO lpToolInfo) const {
+  TTHITTESTINFO hti;
+  memset(&hti, 0, sizeof(hti));
+  hti.hwnd = pWnd->GetSafeHwnd();
+  hti.pt = pt;
+  hti.ti.cbSize = sizeof(TOOLINFO);
+  if (!::SendMessage(m_hWnd, TTM_HITTEST, 0, (LPARAM)&hti)) return FALSE;
+  if (lpToolInfo != NULL) memcpy(lpToolInfo, &hti.ti, sizeof(TOOLINFO));
+  return TRUE;
+}
+
 BOOL CToolTipCtrl::AddTool(CWnd* pWnd, LPCTSTR lpszText, LPCRECT lpRectTool, UINT_PTR nIDTool) {
   TOOLINFO ti;
   FillInToolInfo(ti, pWnd, nIDTool);

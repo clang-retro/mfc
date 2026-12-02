@@ -178,6 +178,17 @@ public:
     return (BOOL)::SendMessage(m_hWnd, TB_SETBUTTONINFO, nID, (LPARAM)ptbbi);
   }
   void Customize() { ::SendMessage(m_hWnd, TB_CUSTOMIZE, 0, 0); }
+  /// Saves the order and state of the buttons in the registry value
+  /// lpszValueName of the key lpszSubKey under hKeyRoot.
+  void SaveState(HKEY hKeyRoot, LPCTSTR lpszSubKey, LPCTSTR lpszValueName) {
+    TBSAVEPARAMS tbs = {hKeyRoot, lpszSubKey, lpszValueName};
+    ::SendMessage(m_hWnd, TB_SAVERESTORE, TRUE, (LPARAM)&tbs);
+  }
+  /// Puts the buttons back in the order and state that SaveState saved.
+  void RestoreState(HKEY hKeyRoot, LPCTSTR lpszSubKey, LPCTSTR lpszValueName) {
+    TBSAVEPARAMS tbs = {hKeyRoot, lpszSubKey, lpszValueName};
+    ::SendMessage(m_hWnd, TB_SAVERESTORE, FALSE, (LPARAM)&tbs);
+  }
 };
 
 class CStatusBarCtrl : public CWnd {
@@ -264,6 +275,11 @@ public:
   BOOL SetTitle(UINT uIcon, LPCTSTR lpstrTitle) {
     return (BOOL)::SendMessage(m_hWnd, TTM_SETTITLE, uIcon, (LPARAM)lpstrTitle);
   }
+  /// Gets the text of the tool nIDTool of the window pWnd.
+  void GetText(CString& str, CWnd* pWnd, UINT_PTR nIDTool = 0) const;
+  /// Finds the tool at the point pt (client coordinates of pWnd). If
+  /// there is a tool, fills in lpToolInfo and returns TRUE.
+  BOOL HitTest(CWnd* pWnd, CPoint pt, LPTOOLINFO lpToolInfo) const;
 };
 
 // ---------------------------------------------------------------------
