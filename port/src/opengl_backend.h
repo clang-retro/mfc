@@ -97,6 +97,9 @@ namespace card {
 // buffers of the card. A single-buffered context (format 2) draws into the
 // front buffer; the card takes it only when its driver can do that.
 bool Present(Native ctx, void* hwnd, int format);
+// Gives true when the 3D card can draw a context of pixel format 1 or 2
+// of a window. The first call finds the card.
+bool Available(int format);
 }  // namespace card
 #endif
 

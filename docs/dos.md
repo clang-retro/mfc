@@ -111,13 +111,12 @@ buffer. The card clears the screen out of the window to black when the
 context opens and when the window moves. The Pipes screen saver is
 single buffered.
 
-The Maze screen saver in its "Full Screen" mode draws into a bitmap and
-stretches the bitmap to the screen. Thus it draws in software. To draw
-Maze on the card, clear "Full Screen" in its settings (`ssmaze /c`), or
-put `TurboMode=0` in the section `[Screen Saver.3DMaze]` of
-`control.ini`. The settings are in the folder `libmfc` of the folder
-that `XDG_CONFIG_HOME` gives. For example, `set XDG_CONFIG_HOME=C:\CFG`
-keeps them in `C:\CFG\LIBMFC\CONTROL.INI`.
+The Maze screen saver in its "Full Screen" mode draws a small picture
+into a bitmap and stretches it to the screen. With a 3D card, the
+double-buffered pixel format has `PFD_GENERIC_ACCELERATED`. Then Maze
+draws into a window of the size of the screen, and the card draws it.
+`tools/build-sdk-samples.py` adds this to Maze (refer to
+[sdk-samples.md](sdk-samples.md)).
 
 ## Limits
 

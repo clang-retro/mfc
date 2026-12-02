@@ -104,6 +104,13 @@ void CloseAtExit() {
 
 namespace card {
 
+// Tells if the card can draw a context of a format (see opengl_backend.h).
+bool Available(int format) {
+  Card& c = TheCard();
+  if (c.failed || !Probe(c)) return false;
+  return format == 1 || (format == 2 && c.api.RenderBuffer);
+}
+
 // Shows the frame of ctx on the card (see opengl_backend.h).
 bool Present(Native ctx, void* window, int format) {
   Card& c = TheCard();

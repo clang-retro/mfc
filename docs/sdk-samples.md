@@ -95,8 +95,8 @@ Apple OpenGL on PowerPC.
 On 32-bit DOS, the screen savers draw with the generic implementation of
 OpenGL. 3D Flying Objects, Flower Box and 3D Text draw on a 3D card when
 the computer has one (a 3dfx Voodoo, an S3 ViRGE, a Matrox card and
-others). Pipes draws on a 3dfx Voodoo card. Maze draws on the card only
-when its "Full Screen" setting is off. Each program is one `.exe` with
+others). Pipes draws on a 3dfx Voodoo card. Maze draws on all of these
+cards, also in its "Full Screen" mode. Each program is one `.exe` with
 the DOS/32A extender in it. See
 [dos.md](dos.md#opengl-on-a-3d-card).
 
@@ -174,7 +174,12 @@ changes the code only where clang has no flag for an old idiom:
   101), and the layer does not change such resources. The code of the
   savers reads the numbers of these files in the order of the processor.
 - It declares a structure before a prototype that names it first
-  (`maze.h`). The list is `PATCHES` in the script.
+  (`maze.h`).
+- In the "Full Screen" mode of Maze (`glmaze.c`), Maze stretches a
+  small picture from a bitmap to the screen. When the double-buffered
+  pixel format is accelerated (not `PFD_GENERIC_FORMAT`, or
+  `PFD_GENERIC_ACCELERATED`), Maze now draws into a window of the size
+  of the screen. The list of these changes is `PATCHES` in the script.
 
 The script compiles C with `-std=gnu89` and `-fcommon`, and with
 `NO_STRICT`, as the compilers of the time did. It makes the release build
