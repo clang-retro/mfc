@@ -588,6 +588,12 @@ CMenu::~CMenu() { DestroyMenu(); }
 
 CMenu* PASCAL CMenu::FromHandle(HMENU hMenu) { return (CMenu*)afxMapHMENU(TRUE)->FromHandle(hMenu); }
 
+/// Gets the permanent CMenu object of a handle from the menu map.
+CMenu* PASCAL CMenu::FromHandlePermanent(HMENU hMenu) {
+  CHandleMap* pMap = afxMapHMENU();
+  return pMap != NULL ? (CMenu*)pMap->LookupPermanent(hMenu) : NULL;
+}
+
 void PASCAL CMenu::DeleteTempMap() {
   CHandleMap* pMap = afxMapHMENU();
   if (pMap != NULL) pMap->DeleteTemp();

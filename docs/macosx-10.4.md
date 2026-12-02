@@ -70,6 +70,7 @@ Compile the resources with `port/tools/res2cpp.py`.
 | `port/src/backend_cocoa.mm` | Uses only the Cocoa API of 10.4 when the SDK is older than 10.5. |
 | `port/src/audio_coreaudio.cpp` | Has no sound device when the SDK has no audio queues (before 10.5). The loopback device is available. |
 | `port/src/font.cpp` | Reads the fonts of Mac OS X: `.ttf`, `.otf`, `.ttc`, `.dfont` and font suitcases (the `sfnt` resources of the resource fork). |
+| `include/afx.h` (`CArchive`) | On PowerPC, writes and reads the numbers of an archive in little-endian byte order, as on Windows. Thus documents go between PowerPC and Intel Macs and Windows. |
 
 ## OpenGL
 

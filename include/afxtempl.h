@@ -31,7 +31,26 @@ inline void AFXAPI CopyElements(TYPE* pDest, const TYPE* pSrc, INT_PTR nCount) {
 
 template <class TYPE, bool Raw> struct _AfxSerializer;
 template <class TYPE> struct _AfxSerializer<TYPE, true> {
+  /// Writes or reads the elements as their bytes. On a big-endian
+  /// system, numbers go one at a time through the archive's operators,
+  /// which keep the little-endian byte order of the file.
   static void Do(CArchive& ar, TYPE* p, INT_PTR n) {
+#ifdef _AFX_BYTESWAP
+    if constexpr (std::is_arithmetic<TYPE>::value && sizeof(TYPE) > 1) {
+      for (; n--; p++) {
+        TYPE v = *p;
+        if (ar.IsStoring()) {
+          _AfxArchiveByteOrder(v);
+          ar.Write(&v, sizeof v);
+        } else {
+          ar.EnsureRead(&v, sizeof v);
+          _AfxArchiveByteOrder(v);
+          *p = v;
+        }
+      }
+      return;
+    }
+#endif
     if (ar.IsStoring())
       ar.Write((void*)p, (UINT)(n * sizeof(TYPE)));
     else

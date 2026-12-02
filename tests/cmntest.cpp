@@ -51,6 +51,58 @@ static void TestVisualStyles(CWnd* pFrame) {
 }
 #endif
 
+// Calls of the MFC 4.0 control wrappers: the tool text and hit test of
+// CToolTipCtrl, the saved button order of CToolBarCtrl and the
+// permanent menu map of CMenu.
+static void TestMfc4Calls(CWnd* pFrame) {
+  CToolTipCtrl tips;
+  CHECK(tips.Create(pFrame));
+  CRect rcTool(10, 10, 60, 40);
+  CHECK(tips.AddTool(pFrame, _T("Tool text"), &rcTool, 7));
+  CString str;
+  tips.GetText(str, pFrame, 7);
+  CHECK(str == _T("Tool text"));
+  TOOLINFO ti;
+  memset(&ti, 0, sizeof(ti));
+  CHECK(tips.HitTest(pFrame, CPoint(20, 20), &ti) && ti.uId == 7);
+  CHECK(!tips.HitTest(pFrame, CPoint(200, 200), &ti));
+  tips.DestroyWindow();
+
+  CToolBarCtrl bar;
+  CHECK(bar.Create(WS_CHILD | CCS_NOPARENTALIGN | CCS_NORESIZE, CRect(0, 300, 200, 330), pFrame, 4001));
+  TBBUTTON buttons[3];
+  memset(buttons, 0, sizeof(buttons));
+  for (int i = 0; i < 3; i++) {
+    buttons[i].iBitmap = i;
+    buttons[i].idCommand = 5001 + i;
+    buttons[i].fsState = TBSTATE_ENABLED;
+    buttons[i].fsStyle = TBSTYLE_BUTTON;
+  }
+  CHECK(bar.AddButtons(3, buttons));
+  bar.SaveState(HKEY_CURRENT_USER, _T("Software\\clang-retro\\cmntest"), _T("Bar"));
+  // The saved order comes back after the buttons move.
+  TBBUTTON tb;
+  CHECK(bar.InsertButton(0, &buttons[2]) && bar.DeleteButton(3));
+  CHECK(bar.GetButton(0, &tb) && tb.idCommand == 5003);
+  bar.RestoreState(HKEY_CURRENT_USER, _T("Software\\clang-retro\\cmntest"), _T("Bar"));
+#ifdef _WINPORT
+  // The portable layer's TB_SAVERESTORE. The common controls of Windows
+  // also ask the parent window for the buttons (TBN_RESTORE), which
+  // this test does not answer.
+  CHECK(bar.GetButtonCount() == 3);
+  for (int i = 0; i < 3; i++) CHECK(bar.GetButton(i, &tb) && tb.idCommand == 5001 + i);
+#endif
+  ::RegDeleteKey(HKEY_CURRENT_USER, _T("Software\\clang-retro\\cmntest"));
+  bar.DestroyWindow();
+
+  CMenu menu;
+  CHECK(menu.CreatePopupMenu());
+  CHECK(CMenu::FromHandlePermanent(menu.m_hMenu) == &menu);
+  HMENU hOther = ::CreatePopupMenu();
+  CHECK(CMenu::FromHandlePermanent(hOther) == NULL);
+  ::DestroyMenu(hOther);
+}
+
 static CRect ClientRectOf(CWnd* pWnd, CWnd* pIn) {
   CRect rect;
   pWnd->GetWindowRect(&rect);
@@ -485,6 +537,7 @@ public:
     pFrame->SetWindowPos(NULL, 0, 0, 640, 480, SWP_NOZORDER);
     pFrame->ShowWindow(SW_SHOW);
     pFrame->UpdateWindow();
+    TestMfc4Calls(pFrame);
 #ifdef _WINPORT
     TestVisualStyles(pFrame);
 #endif
