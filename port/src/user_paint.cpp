@@ -455,6 +455,16 @@ static int ScrollCore(HDC hdc, Window* w, int dx, int dy, const RECT* scroll, co
   {
     DrawScope ds(dc);
     if (ds.ok) {
+      // A window's DC draws on its top-level window's surface. The
+      // backend can then move the pixels on the screen itself, until it
+      // declines once: after that, the screen can show pixels that are
+      // not presented yet.
+      Window* top = NULL;
+      if (dc->kind == kWindowDC)
+        if (Window* dw = ::winport::GetWindow(dc->hwnd))
+          if (dw->TopLevel()->surface && dw->TopLevel()->native &&
+              ds.px.row0 == dw->TopLevel()->surface->pixels.data())
+            top = dw->TopLevel();
       // Copy the rows in an order that never reads a moved pixel.
       Region target = to;
       target.Intersect(ds.clip);
@@ -466,6 +476,8 @@ static int ScrollCore(HDC hdc, Window* w, int dx, int dy, const RECT* scroll, co
           memcpy(&copy[(size_t)(y - r.top) * w2], &ds.At(r.left - ddx, y - ddy), w2 * sizeof(DWORD));
         for (int y = r.top; y < r.bottom; y++)
           memcpy(&ds.At(r.left, y), &copy[(size_t)(y - r.top) * w2], w2 * sizeof(DWORD));
+        if (top && GetBackend()->ScrollSurface(top, Offset(r, ds.origin.x, ds.origin.y), ddx, ddy)) continue;
+        top = NULL;
         ds.Dirty(r);
       }
     }

@@ -38,6 +38,9 @@ are special to DOS:
   most colors (15, 16, 24 or 32 bits) for the size in `WINPORT_SCREEN`.
   The default size is 640x480. Without VESA 2.0, it uses VGA mode 13h
   (320x200, 256 colors). At exit, it sets the text mode again.
+- **2D acceleration.** When the card has a 2D engine that the port
+  knows, the engine moves and fills pixels in video memory. Refer to
+  [2D acceleration](#2d-acceleration).
 - **The mouse and the keyboard.** The mouse uses the mouse driver
   (INT 33h). The keyboard uses the BIOS (INT 16h). DOS gives no key-up
   event, so a key-up comes immediately after each key-down.
@@ -64,9 +67,64 @@ dynamic loader and `posix_spawn` fail with the usual error.
 | --- | --- |
 | `WINPORT_SCREEN` | The screen size, `WxH` or `WxHxBPP`. Example: `800x600` or `1024x768x16`. |
 | `WINPORT_FONTS` | The font folders, divided by `;`. `builtin` uses only the built-in font. |
+| `WINPORT_2D` | The 2D engine: `s3`, `virge`, `matrox`, `mach64`, `rage128`, `radeon` or `banshee`. `off` uses no engine. The default finds the engine. |
 | `WINPORT_3D` | The driver of the 3D card: `voodoo`, `virge`, `matrox`, `ati`, `rage128`, `powervr`, `sis`, `permedia2`, `savage` or `tnt`. `off` uses no card. The default finds the card. |
 | `WINPORT_DEBUG` | When set, the port writes messages to the error output, for example the 3D card that it found. |
 | `TMP`, `TEMP` | The folder for temporary files. |
+
+## 2D acceleration
+
+On Windows and on 16-bit Windows, MFC uses the GDI of Windows, and the
+display driver of the card accelerates it. On the other platforms, the
+portable layer draws all windows with the processor, into memory. On
+Linux, macOS, Haiku and the classic Mac OS, the window system of the
+platform then shows and moves the windows. On DOS, the backend is also the window manager: it composes
+the screen from the windows in memory and writes the changes to the
+VESA frame buffer. These writes go across the bus, and they are slow.
+A 2D engine on the card can do some of this work in video memory:
+
+- **A window that moves.** The engine copies the window from its old
+  place on the screen to the new place. The processor writes only the
+  areas that the window does not cover now.
+- **A window that scrolls.** `ScrollWindow`, `ScrollWindowEx` and
+  `ScrollDC` move the pixels on the screen with the engine. The
+  processor writes only the new area.
+- **An area of one color.** When rows of the area that changed all
+  have one color, the engine fills them. Examples are the desktop and
+  the background of a window.
+
+The engine moves the pixels of a window only when the window is at the
+front, is opaque and has no region. In other conditions, and on a card
+that the port does not know, the processor writes all the pixels as
+before.
+
+These are the engines:
+
+| `WINPORT_2D` | Cards | Pixels |
+| --- | --- | --- |
+| `s3` | S3 Trio32, Trio64, Trio64V+, Trio64V2, Vision 864, 868, 964 and 968 | 15, 16 and 32 bits |
+| `virge` | S3 ViRGE, ViRGE/VX, DX, GX, GX2 and MX, and the Trio3D | 15 and 16 bits |
+| `matrox` | Matrox Millennium, Millennium II, Mystique, G100, G200, G400 and G550 | 15, 16 and 32 bits |
+| `mach64` | ATI mach64 CT, VT and GT, 3D Rage, Rage II, Rage Pro, Rage XL and Rage Mobility | 15, 16 and 32 bits |
+| `rage128` | ATI Rage 128 and Rage 128 Pro | 15, 16 and 32 bits |
+| `radeon` | ATI Radeon of the R100 and R200 families | 15, 16 and 32 bits |
+| `banshee` | 3dfx Voodoo Banshee, Voodoo3, Voodoo4 and Voodoo5 | 15, 16 and 32 bits |
+
+The port finds a PCI card from its IDs and from the address of its
+frame buffer, and an S3 Trio or Vision from the registers of the chip.
+The register facts come from the softgl drivers for the same cards and
+from the open X.Org drivers. The code is in `port/src/dos_accel.cpp`.
+
+When the port starts an engine, the engine does a test: it fills and
+copies a small area at the top left of the screen, in the four
+directions. Then the port reads the area back. If a pixel is not
+correct, or if the engine does not stop in one second, the port does
+not use the engine. If the engine stops later, the port stops using it
+and writes all the screen again. `WINPORT_DEBUG` writes the name of the
+engine to the error output.
+
+Only the S3 Trio64 engine is tested, in DOSBox. The other engines are
+not tested. If an engine causes a problem, set `WINPORT_2D=off`.
 
 ## OpenGL on a 3D card
 
@@ -133,10 +191,16 @@ draws into a window of the size of the screen, and the card draws it.
 ## Tests
 
 `make check TARGET=i386-pc-msdos` runs `tests/run-dos-tests.sh`. The
-script builds `core`, `memtest`, `sstest`, `gltest` and `cardtest` and
+script builds `core`, `memtest`, `sstest`, `gltest`, `cardtest` and `accel2dtest` and
 runs each in DOSBox. `cardtest` draws in a moving child window of a
 window that fills the screen, first with a double-buffered context and
 then with a single-buffered context. With `DOSBOX=dosbox-x`, the script turns on
 the emulated Voodoo Graphics card, and `cardtest` must draw on it. A test passes when its output has its `PASS` line. Without
 DOSBox, the script only builds the tests. `DOSBOX` names DOSBox, and
-`DOS_TESTS` selects the tests.
+`DOS_TESTS` selects the tests. `WINPORT_SCREEN` and `WINPORT_2D` go to
+the tests in DOSBox.
+
+`accel2dtest` moves, scrolls and fills a window. After each step, the
+frame buffer must show the screen that the backend composed in memory.
+DOSBox emulates an S3 Trio64, so the test must use its 2D engine when
+`WINPORT_SCREEN` is not set.
