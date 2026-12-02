@@ -85,8 +85,13 @@ static void TestMfc4Calls(CWnd* pFrame) {
   CHECK(bar.InsertButton(0, &buttons[2]) && bar.DeleteButton(3));
   CHECK(bar.GetButton(0, &tb) && tb.idCommand == 5003);
   bar.RestoreState(HKEY_CURRENT_USER, _T("Software\\clang-retro\\cmntest"), _T("Bar"));
+#ifdef _WINPORT
+  // The portable layer's TB_SAVERESTORE. The common controls of Windows
+  // also ask the parent window for the buttons (TBN_RESTORE), which
+  // this test does not answer.
   CHECK(bar.GetButtonCount() == 3);
   for (int i = 0; i < 3; i++) CHECK(bar.GetButton(i, &tb) && tb.idCommand == 5001 + i);
+#endif
   ::RegDeleteKey(HKEY_CURRENT_USER, _T("Software\\clang-retro\\cmntest"));
   bar.DestroyWindow();
 
