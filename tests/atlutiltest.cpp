@@ -1600,7 +1600,7 @@ static void TestEncodings() {
   char szUtf8[16];
   int nU = AtlUnicodeToUTF8(L"\x00e9", 1, szUtf8, 16);
   CHECK(nU == 2 && (BYTE)szUtf8[0] == 0xc3 && (BYTE)szUtf8[1] == 0xa9);
-  CHECK(AtlHexValue('c') == 12 && AtlHexValue('x') == -1);
+  CHECK(AtlHexValue('c') == 12 && (signed char)AtlHexValue('x') == -1);
 }
 
 static void TestCrypt() {
