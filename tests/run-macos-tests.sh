@@ -82,7 +82,7 @@ for t in $TESTS; do
       grep -q "^PASS" "$T/$t-$c.log" || { ok=0; echo "FAIL $t on a $c (see $T/$t-$c.log)"; }
     done
   else
-    python3 "$MACSDK/tools/simppc.py" --files "$app" >"$T/$t-ppc.log" 2>&1
+    python3 "$MACSDK/tools/simppc.py" --files --steps 400000000 "$app" >"$T/$t-ppc.log" 2>&1
     grep -q "^PASS" "$T/$t-ppc.log" || { ok=0; echo "FAIL $t on PowerPC (see $T/$t-ppc.log)"; }
   fi
   if [ $ok = 1 ]; then

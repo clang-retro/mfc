@@ -250,6 +250,62 @@ static void TestConversion() {
 #endif
 }
 
+// An archive keeps numbers in little-endian byte order on every system,
+// as Visual C++ MFC does (also on the Macintosh), so that a file goes
+// between Windows and a big-endian Mac.
+static void TestArchiveByteOrder() {
+  CMemFile file;
+  {
+    CArchive ar(&file, CArchive::store);
+    RECT rc = {1, 2, 3, 4};
+    POINT pt = {5, 6};
+    ar << (WORD)0x1234 << (DWORD)0x12345678 << rc << pt << 1.0;
+    CWordArray arr;
+    arr.Add(0x0102);
+    arr.Serialize(ar);
+#ifndef _AFX_WIN16
+    ar << CStringW(L"A");
+#endif
+  }
+  static const BYTE kExpected[] = {
+      0x34, 0x12, 0x78, 0x56, 0x34, 0x12,                    // WORD, DWORD
+      1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0,        // RECT
+      5, 0, 0, 0, 6, 0, 0, 0,                                // POINT
+      0, 0, 0, 0, 0, 0, 0xF0, 0x3F,                          // 1.0
+      1, 0, 0x02, 0x01,                                      // CWordArray
+#ifndef _AFX_WIN16
+      0xFF, 0xFE, 0xFF, 1, 'A', 0,                           // CStringW
+#endif
+  };
+  UINT nLength = (UINT)file.GetLength();
+  BYTE* p = file.Detach();
+  CHECK(nLength == sizeof(kExpected) && memcmp(p, kExpected, sizeof(kExpected)) == 0);
+
+  // The bytes read back give the same values.
+  CMemFile file2(p, nLength);
+  {
+    CArchive ar(&file2, CArchive::load);
+    WORD w = 0;
+    DWORD dw = 0;
+    RECT rc = {0, 0, 0, 0};
+    POINT pt = {0, 0};
+    double d = 0;
+    ar >> w >> dw >> rc >> pt >> d;
+    CHECK(w == 0x1234 && dw == 0x12345678 && d == 1.0);
+    CHECK(rc.left == 1 && rc.top == 2 && rc.right == 3 && rc.bottom == 4 && pt.x == 5 && pt.y == 6);
+    CWordArray arr;
+    arr.Serialize(ar);
+    CHECK(arr.GetSize() == 1 && arr[0] == 0x0102);
+#ifndef _AFX_WIN16
+    CStringW str;
+    ar >> str;
+    CHECK(str == L"A");
+#endif
+  }
+  file2.Detach();
+  free(p);
+}
+
 #ifndef _AFX_WIN16
 static void TestSharedFile() {
   CSharedFile file;
@@ -355,6 +411,7 @@ static void TestThreads() {
 
 int main() {
   TestConversion();
+  TestArchiveByteOrder();
 #ifndef _AFX_WIN16
   TestSharedFile();
   TestThreads();

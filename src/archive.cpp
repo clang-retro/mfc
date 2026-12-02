@@ -476,8 +476,16 @@ CArchive& AFXAPI operator<<(CArchive& ar, const CStringA& str) {
   return ar;
 }
 
-// A wide string is stored as UTF-16, whatever the size of WCHAR here (it
-// is 4 bytes on Linux and macOS).
+// A wide string is stored as UTF-16LE, whatever the size of WCHAR here (it
+// is 4 bytes on Linux and macOS). When WCHAR is UTF-16 in little-endian
+// byte order, the characters go to the file as they are.
+#ifdef _AFX_BYTESWAP
+static constexpr bool kRawUtf16 = false;
+#else
+static constexpr bool kRawUtf16 = sizeof(WCHAR) == 2;
+#endif
+
+/// Changes a wide string to UTF-16 code units.
 static void ToUtf16(const WCHAR* s, int n, CArray<WORD, WORD>& out) {
   out.RemoveAll();
   for (int i = 0; i < n; i++) {
@@ -493,7 +501,7 @@ static void ToUtf16(const WCHAR* s, int n, CArray<WORD, WORD>& out) {
 }
 
 CArchive& AFXAPI operator<<(CArchive& ar, const CStringW& str) {
-  if (sizeof(WCHAR) == 2) {
+  if (kRawUtf16) {
     WriteStringLength(ar, str.GetLength(), true);
     ar.Write(str.GetString(), str.GetLength() * sizeof(WCHAR));
     return ar;
@@ -517,7 +525,7 @@ static void ReadAnyString(CArchive& ar, S& str) {
     str = a;
   } else {
     CStringW w;
-    if (sizeof(WCHAR) == 2) {
+    if (kRawUtf16) {
       WCHAR* p = w.GetBuffer((int)n);
       ar.EnsureRead(p, n * sizeof(WCHAR));
       w.ReleaseBufferSetLength((int)n);

@@ -868,6 +868,30 @@ protected:
 // ---------------------------------------------------------------------
 // CArchive
 
+// An archive keeps its numbers in little-endian byte order on all
+// systems, as Visual C++ MFC does (also MFC for the Macintosh), so that
+// a file that one system writes opens on all systems. A big-endian
+// system (68k, PowerPC) swaps the bytes of each number.
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#define _AFX_BYTESWAP 1
+#endif
+
+/// Changes a number between the byte order of this system and the
+/// little-endian byte order of an archive. On a little-endian system,
+/// this function does nothing.
+template <class T> inline void _AfxArchiveByteOrder(T& v) {
+#ifdef _AFX_BYTESWAP
+  BYTE* p = (BYTE*)&v;
+  for (size_t i = 0; i < sizeof(T) / 2; i++) {
+    BYTE b = p[i];
+    p[i] = p[sizeof(T) - 1 - i];
+    p[sizeof(T) - 1 - i] = b;
+  }
+#else
+  (void)v;
+#endif
+}
+
 class CArchive {
 public:
   enum Mode { store = 0, load = 1, bNoFlushOnDelete = 2, bNoByteSwap = 4 };
@@ -935,9 +959,12 @@ public:
   CArchive& operator<<(wchar_t ch) { return WriteT((WORD)ch); }
 #endif
   CArchive& operator<<(const CObject* pOb) { WriteObject(pOb); return *this; }
-  CArchive& operator<<(const RECT& r) { Write(&r, sizeof r); return *this; }
-  CArchive& operator<<(POINT p) { Write(&p, sizeof p); return *this; }
-  CArchive& operator<<(SIZE s) { Write(&s, sizeof s); return *this; }
+  // A rectangle, a point or a size: its LONG members in sequence.
+  CArchive& operator<<(const RECT& r) {
+    return WriteT((LONG)r.left).WriteT((LONG)r.top).WriteT((LONG)r.right).WriteT((LONG)r.bottom);
+  }
+  CArchive& operator<<(POINT p) { return WriteT((LONG)p.x).WriteT((LONG)p.y); }
+  CArchive& operator<<(SIZE s) { return WriteT((LONG)s.cx).WriteT((LONG)s.cy); }
 
   CArchive& operator>>(BYTE& by) { return ReadT(by); }
   CArchive& operator>>(WORD& w) { return ReadT(w); }
@@ -963,9 +990,24 @@ public:
   CArchive& operator>>(wchar_t& ch) { WORD x; ReadT(x); ch = (wchar_t)x; return *this; }
   CArchive& operator>>(CObject*& pOb) { pOb = ReadObject(NULL); return *this; }
   CArchive& operator>>(const CObject*& pOb) { pOb = ReadObject(NULL); return *this; }
-  CArchive& operator>>(RECT& r) { EnsureRead(&r, sizeof r); return *this; }
-  CArchive& operator>>(POINT& p) { EnsureRead(&p, sizeof p); return *this; }
-  CArchive& operator>>(SIZE& s) { EnsureRead(&s, sizeof s); return *this; }
+  CArchive& operator>>(RECT& r) {
+    LONG v[4];
+    for (LONG& x : v) ReadT(x);
+    r.left = v[0]; r.top = v[1]; r.right = v[2]; r.bottom = v[3];
+    return *this;
+  }
+  CArchive& operator>>(POINT& p) {
+    LONG v[2];
+    ReadT(v[0]).ReadT(v[1]);
+    p.x = v[0]; p.y = v[1];
+    return *this;
+  }
+  CArchive& operator>>(SIZE& s) {
+    LONG v[2];
+    ReadT(v[0]).ReadT(v[1]);
+    s.cx = v[0]; s.cy = v[1];
+    return *this;
+  }
 
   // Counts written as a WORD, or 0xFFFF and a DWORD.
   DWORD_PTR ReadCount();
@@ -978,8 +1020,18 @@ public:
   UINT m_nObjectSchema;
 
 protected:
-  template <class T> CArchive& WriteT(const T& v) { Write(&v, sizeof v); return *this; }
-  template <class T> CArchive& ReadT(T& v) { EnsureRead(&v, sizeof v); return *this; }
+  /// Writes one number in the byte order of an archive.
+  template <class T> CArchive& WriteT(T v) {
+    _AfxArchiveByteOrder(v);
+    Write(&v, sizeof v);
+    return *this;
+  }
+  /// Reads one number in the byte order of an archive.
+  template <class T> CArchive& ReadT(T& v) {
+    EnsureRead(&v, sizeof v);
+    _AfxArchiveByteOrder(v);
+    return *this;
+  }
   void FillBuffer(UINT nBytesNeeded);
 
   UINT m_nMode;
