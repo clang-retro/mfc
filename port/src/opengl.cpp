@@ -348,6 +348,10 @@ void Present(GLContext* c, HDC dc) {
 void PresentToTarget(GLContext* c) {
   if (c->hwnd) {
     if (!IsWindow(c->hwnd)) return;
+#ifdef WINPORT_GL_CARD
+    // A 3D card shows the picture itself.
+    if (winport::gl::card::Present(c->native, c->hwnd, c->format)) return;
+#endif
     HDC dc = GetDC(c->hwnd);
     Present(c, dc);
     ReleaseDC(c->hwnd, dc);

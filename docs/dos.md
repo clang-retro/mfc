@@ -80,7 +80,10 @@ RIVA TNT. Refer to `port/softgl/docs/glide.md` for each driver.
 
 The card draws a context when all of these are true:
 
-- The pixel format is double buffered.
+- The context draws into a window, not into a bitmap.
+- The pixel format is double buffered, or the driver of the card can
+  draw into the front buffer. Only the 3dfx Voodoo driver can do this
+  now.
 - The top-level window of the context's window fills the screen. This
   is the window of a screen saver. The context's window can be smaller,
   and it can move (the "floater" of a screen saver).
@@ -101,9 +104,20 @@ rasterization, the textures, the Z buffer, blending and fog. Some GL
 states are not on the card. softgl then draws those primitives and
 copies the buffers between the card and memory, which is slow.
 
-A single-buffered context always draws in software. The Pipes screen
-saver, and the Maze screen saver in its full-screen mode, are single
-buffered.
+A single-buffered context draws into the front buffer of the card, so
+each primitive is on the screen when the card draws it. `glFlush` and
+`glFinish` send the primitives to the card. They do not copy the
+buffer. The card clears the screen out of the window to black when the
+context opens and when the window moves. The Pipes screen saver is
+single buffered.
+
+The Maze screen saver in its "Full Screen" mode draws into a bitmap and
+stretches the bitmap to the screen. Thus it draws in software. To draw
+Maze on the card, clear "Full Screen" in its settings (`ssmaze /c`), or
+put `TurboMode=0` in the section `[Screen Saver.3DMaze]` of
+`control.ini`. The settings are in the folder `libmfc` of the folder
+that `XDG_CONFIG_HOME` gives. For example, `set XDG_CONFIG_HOME=C:\CFG`
+keeps them in `C:\CFG\LIBMFC\CONTROL.INI`.
 
 ## Limits
 
@@ -122,7 +136,8 @@ buffered.
 `make check TARGET=i386-pc-msdos` runs `tests/run-dos-tests.sh`. The
 script builds `core`, `memtest`, `sstest`, `gltest` and `cardtest` and
 runs each in DOSBox. `cardtest` draws in a moving child window of a
-window that fills the screen. With `DOSBOX=dosbox-x`, the script turns on
+window that fills the screen, first with a double-buffered context and
+then with a single-buffered context. With `DOSBOX=dosbox-x`, the script turns on
 the emulated Voodoo Graphics card, and `cardtest` must draw on it. A test passes when its output has its `PASS` line. Without
 DOSBox, the script only builds the tests. `DOSBOX` names DOSBox, and
 `DOS_TESTS` selects the tests.

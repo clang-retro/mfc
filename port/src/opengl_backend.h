@@ -92,8 +92,10 @@ namespace card {
 // Shows the frame of ctx, the context of window hwnd, on the 3D card and
 // gives true. The first call opens the screen of the card. Gives false
 // when the window layer must copy the buffer to the window: there is no
-// card, the format is not double buffered (format is not 1), the top-level
-// window of hwnd does not fill the screen, or another context has the card.
+// card, the top-level window of hwnd does not fill the screen, or another
+// context has the card. A double-buffered context (format 1) swaps the
+// buffers of the card. A single-buffered context (format 2) draws into the
+// front buffer; the card takes it only when its driver can do that.
 bool Present(Native ctx, void* hwnd, int format);
 }  // namespace card
 #endif
