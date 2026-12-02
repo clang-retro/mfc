@@ -553,7 +553,11 @@ BOOL WINAPI SwapBuffers(HDC dc) {
     return FALSE;
   }
   if (c == tCurrent) winport::gl::RealFlush(true);
-  Present(c, dc);
+#ifdef WINPORT_GL_CARD
+  // A 3D card shows the frame itself.
+  if (!winport::gl::card::Present(c->native, c->hwnd, c->format))
+#endif
+    Present(c, dc);
   // Follow a change in the window's size from the next frame on.
   if (c == tCurrent) {
     int w, h;

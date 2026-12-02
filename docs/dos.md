@@ -50,8 +50,8 @@ are special to DOS:
   `WINPORT_FONTS` replaces the list. Use `;` between the folders.
 - **Threads.** The threads are cooperative (see the dos-sdk
   documentation). The message loop gives time to the other threads.
-- **OpenGL.** The generic implementation (`port/softgl`) draws. There is
-  no hardware acceleration yet.
+- **OpenGL.** The generic implementation (`port/softgl`) draws. A 3D
+  card can draw one context. Refer to [OpenGL on a 3D card](#opengl-on-a-3d-card).
 
 `port/src/compat_dos.cpp` has the POSIX functions that DOS does not have.
 `pread`, `pwrite`, `mmap` over the heap, shared memory over files in the
@@ -64,7 +64,46 @@ dynamic loader and `posix_spawn` fail with the usual error.
 | --- | --- |
 | `WINPORT_SCREEN` | The screen size, `WxH` or `WxHxBPP`. Example: `800x600` or `1024x768x16`. |
 | `WINPORT_FONTS` | The font folders, divided by `;`. `builtin` uses only the built-in font. |
+| `WINPORT_3D` | The driver of the 3D card: `voodoo`, `virge`, `matrox`, `ati`, `rage128`, `powervr`, `sis`, `permedia2`, `savage` or `tnt`. `off` uses no card. The default finds the card. |
+| `WINPORT_DEBUG` | When set, the port writes messages to the error output, for example the 3D card that it found. |
 | `TMP`, `TEMP` | The folder for temporary files. |
+
+## OpenGL on a 3D card
+
+The Glide back end of softgl and its drivers for DOS can draw OpenGL on a
+3D card. The drivers are in the library. They do not need a Glide
+library or a vendor driver. The cards are the 3dfx Voodoo Graphics,
+Voodoo2, Banshee and Voodoo3, the S3 ViRGE and Savage4, the Matrox
+Mystique, Millennium II and G100 to G550, the ATI Rage and Rage 128, the
+PowerVR PCX2, the SiS 530 and 620, the 3Dlabs Permedia 2 and the NVIDIA
+RIVA TNT. Refer to `port/softgl/docs/glide.md` for each driver.
+
+The card draws a context when all of these are true:
+
+- The pixel format is double buffered.
+- The top-level window of the context's window fills the screen. This
+  is the window of a screen saver. The context's window can be smaller,
+  and it can move (the "floater" of a screen saver).
+- No other context has the card.
+- The screen size is a Glide resolution (for example 640 x 480 or
+  800 x 600).
+
+The first `SwapBuffers` of such a context opens the screen of the card.
+Then the card shows the screen, and the backend writes nothing to the
+VESA frame buffer. The card clears the screen out of the window to
+black after each frame. `glGetString(GL_RENDERER)` then gives
+`clang-retro Glide`. When the context is destroyed, gets a new size, or
+its window stops filling the screen, the context draws in software
+again. The backend then sets its VESA mode again and shows the windows.
+
+softgl still does the transform and lighting. The card does the
+rasterization, the textures, the Z buffer, blending and fog. Some GL
+states are not on the card. softgl then draws those primitives and
+copies the buffers between the card and memory, which is slow.
+
+A single-buffered context always draws in software. The Pipes screen
+saver, and the Maze screen saver in its full-screen mode, are single
+buffered.
 
 ## Limits
 
@@ -74,12 +113,16 @@ dynamic loader and `posix_spawn` fail with the usual error.
 - There is no network, no clipboard of other programs, no printer and no
   sound.
 - A screen saver with no arguments starts as with `/s`.
-- The tests ran in DOSBox only. A test on a real machine is necessary.
+- The tests ran in DOSBox and DOSBox-X only. A test on a real machine is
+  necessary. DOSBox-X emulates the Voodoo Graphics card. The other
+  drivers were tested in 86Box with softgl's own tests.
 
 ## Tests
 
 `make check TARGET=i386-pc-msdos` runs `tests/run-dos-tests.sh`. The
-script builds `core`, `memtest`, `sstest` and `gltest` and runs each in
-DOSBox. A test passes when its output has its `PASS` line. Without
+script builds `core`, `memtest`, `sstest`, `gltest` and `cardtest` and
+runs each in DOSBox. `cardtest` draws in a moving child window of a
+window that fills the screen. With `DOSBOX=dosbox-x`, the script turns on
+the emulated Voodoo Graphics card, and `cardtest` must draw on it. A test passes when its output has its `PASS` line. Without
 DOSBox, the script only builds the tests. `DOSBOX` names DOSBox, and
 `DOS_TESTS` selects the tests.

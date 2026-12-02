@@ -35,6 +35,7 @@ this command.
 | --- | --- |
 | Linux | The system's driver through EGL when its renderer is hardware (`port/src/opengl_egl.cpp`), else the generic implementation (`port/softgl`). |
 | Classic Mac OS, 68k | The generic implementation (`port/softgl`). |
+| 32-bit DOS | The generic implementation (`port/softgl`). A double-buffered context of a window that fills the screen draws on a 3D card through softgl's Glide back end (`port/src/opengl_soft.cpp`). See [dos.md](dos.md#opengl-on-a-3d-card). |
 | Classic Mac OS, PowerPC | Apple OpenGL through AGL (`port/src/opengl_agl.cpp`). |
 | Mac OS X and macOS | The OpenGL framework through CGL (`port/src/opengl.cpp`). |
 

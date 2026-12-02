@@ -32,6 +32,13 @@
 #if defined(WINPORT_SOFTGL) && defined(__linux__) && !defined(WINPORT_NO_EGL)
 #define WINPORT_EGL 1
 #endif
+// On 32-bit DOS, a 3D card (softgl's Glide back end and its drivers)
+// draws a double-buffered context whose window fills the screen or is a
+// child of such a window, as for a screen saver (opengl_soft.cpp). Define
+// WINPORT_NO_GL_CARD to leave it out. See docs/dos.md.
+#if defined(WINPORT_SOFTGL) && defined(__MSDOS__) && defined(__i386__) && !defined(WINPORT_NO_GL_CARD)
+#define WINPORT_GL_CARD 1
+#endif
 
 namespace winport {
 namespace gl {
@@ -78,6 +85,18 @@ bool Accelerated();
 // The bits of the depth and stencil buffers of a context.
 int DepthBits();
 int StencilBits();
+
+#ifdef WINPORT_GL_CARD
+// The 3D card of 32-bit DOS (opengl_soft.cpp).
+namespace card {
+// Shows the frame of ctx, the context of window hwnd, on the 3D card and
+// gives true. The first call opens the screen of the card. Gives false
+// when the window layer must copy the buffer to the window: there is no
+// card, the format is not double buffered (format is not 1), the top-level
+// window of hwnd does not fill the screen, or another context has the card.
+bool Present(Native ctx, void* hwnd, int format);
+}  // namespace card
+#endif
 
 #ifdef WINPORT_EGL
 // The system's OpenGL through EGL (opengl_egl.cpp), with the functions

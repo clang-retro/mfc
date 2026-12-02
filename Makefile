@@ -178,6 +178,13 @@ endif
 SCRNSAVE_LIBS += $(OUT)/libglaux.a
 CC = $(if $(BIN),$(BIN)/,)clang
 SOFTGL_SRCS = $(wildcard port/softgl/src/*.c)
+# On 32-bit DOS, the Glide back end of softgl and its drivers for the 3D
+# cards (3dfx Voodoo, S3 ViRGE, Matrox and others) draw a full-screen
+# context on the card. See docs/dos.md.
+ifeq ($(DOS32),1)
+SOFTGL_SRCS += $(filter-out %/glide_win32.c,$(wildcard port/softgl/backends/glide/*.c)) \
+  port/softgl/backends/dos/dos_hw.c
+endif
 SOFTGL_GLU_SRCS = $(filter-out %/priorityq-heap.c,$(wildcard port/softgl/glu/libtess/*.c port/softgl/glu/libutil/*.c))
 SOFTGL_NURBS_SRCS = $(wildcard port/softgl/glu/libnurbs/*/*.cc)
 SOFTGL_OBJS = $(patsubst port/softgl/%.c,$(OUT)/softgl/%.o,$(SOFTGL_SRCS) $(SOFTGL_GLU_SRCS)) \
@@ -310,6 +317,9 @@ $(OUT)/port/scrnsave-u.o: port/src/scrnsave.cpp $(HDRS)
 $(OUT)/softgl/src/%.o: port/softgl/src/%.c port/softgl/src/sgl.h port/softgl/src/dispatch.h
 	@mkdir -p $(dir $@)
 	$(CC) $(SOFTGL_CFLAGS) -std=c99 -Wall -Iport/softgl/src -c $< -o $@
+$(OUT)/softgl/backends/%.o: port/softgl/backends/%.c port/softgl/src/sgl.h port/softgl/include/softgl_glide.h
+	@mkdir -p $(dir $@)
+	$(CC) $(SOFTGL_CFLAGS) -std=gnu99 -Wall -Wno-macro-redefined -Iport/softgl/src -c $< -o $@
 $(OUT)/softgl/glu/%.o: port/softgl/glu/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(SOFTGL_CFLAGS) -std=gnu99 -w -Iport/softgl/glu/include -c $< -o $@
