@@ -16,6 +16,19 @@ the portable layer, and `exttest`, `core`, `sditest`,
 (`SHARED_TESTS`), and runs them directly; `NATIVE_TESTS` names others to
 try.
 
+For a macOS target on a host that is not macOS, `make check` builds
+and links the tests but does not run them. The host cannot run macOS
+programs. Set `MFC_TEST_BUILD_ONLY=1` to get this on every host, or
+`MFC_TEST_BUILD_ONLY=0` to run the programs. The CI builds the tests
+in this mode on Linux, for x86_64 and arm64, against the clean-room
+`macos11` sysroot of the nightly toolchain:
+
+    make TARGET=arm64-apple-macos11 SYSROOT=$CLANG_RETRO/macos11/MacOSX11.sdk \
+      BIN=/usr/lib/llvm-18/bin STDLIB= AR=llvm-ar-18 DLL_LDFLAGS=-fuse-ld=lld
+    make check TARGET=arm64-apple-macos11 SYSROOT=$CLANG_RETRO/macos11/MacOSX11.sdk \
+      BIN=/usr/lib/llvm-18/bin STDLIB= AR=llvm-ar-18 DLL_LDFLAGS=-fuse-ld=lld \
+      LDFLAGS=-fuse-ld=lld
+
 * `core`: CString, collections, CFile, CArchive and serialization,
   CTime, exceptions and run-time classes, on the console; and threads
   made suspended, held while they run (by themselves too), and

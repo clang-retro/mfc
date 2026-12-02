@@ -32,6 +32,16 @@ case "$TARGET" in
   *linux*|*darwin*|*apple*) NATIVE=1 ;;
   *) NATIVE=0 ;;
 esac
+# MFC_TEST_BUILD_ONLY=1 builds the tests and does not run them. It is the
+# default for a macOS target on a host that is not macOS (a cross build
+# on Linux against the macos11 sysroot), because that host cannot run
+# the programs.
+if [ -z "${MFC_TEST_BUILD_ONLY:-}" ]; then
+  MFC_TEST_BUILD_ONLY=0
+  case "$TARGET" in
+    *darwin*|*apple*) [ "$(uname -s)" = Darwin ] || MFC_TEST_BUILD_ONLY=1 ;;
+  esac
+fi
 # WTL's headers, for wtltest (tools/fetch-wtl.sh puts them here).
 WTL_INCLUDE=${WTL_INCLUDE:-build/wtl/include}
 if [ $NATIVE = 1 ]; then
@@ -200,6 +210,10 @@ if [ $NATIVE = 1 ]; then
     "$CXX" $CXXFLAGS $flags $extra $exeflags $srcs $LDFLAGS $libs $SYSLIBS $rpath -o "$exe" \
       2>"$T/$label-$v-build.log" || {
       echo "FAIL   $label-$v (build)"; cat "$T/$label-$v-build.log"; nfail=$((nfail + 1)); return; }
+    if [ "$MFC_TEST_BUILD_ONLY" = 1 ]; then
+      echo "BUILT  $label-$v"; npass=$((npass + 1))
+      return
+    fi
     # The tests that close their own message boxes want them as windows.
     box=
     case $name in rvtest|dvtest) box=window ;; esac
@@ -227,7 +241,11 @@ if [ $NATIVE = 1 ]; then
       done
     done
   fi
-  echo "$npass passed, $nfail failed"
+  if [ "$MFC_TEST_BUILD_ONLY" = 1 ]; then
+    echo "$npass built (not run), $nfail failed"
+  else
+    echo "$npass passed, $nfail failed"
+  fi
   [ $nfail = 0 ]
   exit
 fi

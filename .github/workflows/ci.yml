@@ -196,35 +196,73 @@ jobs:
             build/x86_64-linux-gnu/tests/a
             build/x86_64-linux-gnu/tests/u
 
-  native-macos:
-    runs-on: macos-latest
+  # The native Linux build and tests on 64-bit ARM (the processor of
+  # Apple silicon Macs).
+  native-linux-arm64:
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
-      # odbctest's driver manager and SQLite driver; without them it skips.
-      - name: Install unixODBC and the SQLite driver
+      # clang and llvm-rc build the tests; unixODBC and the SQLite driver
+      # are for odbctest.
+      - name: Install clang, unixODBC and the SQLite driver
         run: |
-          if brew install unixodbc sqliteodbc; then
-            echo "MFC_TEST_ODBC=1" >> "$GITHUB_ENV"
-            echo "MFC_TEST_ODBC_DRIVER=$(brew --prefix)/lib/libsqlite3odbc.dylib" >> "$GITHUB_ENV"
-          else
-            echo "::warning::no unixODBC or SQLite driver; odbctest skips"
-          fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang llvm lld xvfb xauth unixodbc libsqliteodbc
       - name: Build
-        run: make -j"$(sysctl -n hw.ncpu)" TARGET=arm64-apple-macos11 STDLIB= AR=ar
+        run: make -j"$(nproc)" TARGET=aarch64-linux-gnu STDLIB= AR=ar
       - name: Fetch WTL (for wtltest)
         run: sh tools/fetch-wtl.sh
       - name: Test
-        run: make check TARGET=arm64-apple-macos11 STDLIB= AR=ar
+        env:
+          MFC_TEST_ODBC: 1
+        run: make check TARGET=aarch64-linux-gnu STDLIB= AR=ar
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: test-output-native-macos
+          name: test-output-native-linux-arm64
           path: |
-            build/arm64-apple-macos11/tests/a
-            build/arm64-apple-macos11/tests/u
+            build/aarch64-linux-gnu/tests/a
+            build/aarch64-linux-gnu/tests/u
+
+  # macOS 11 and later (x86_64 and arm64), on a Linux runner: clang 18
+  # and ld64.lld build the libraries, the shared libraries and the tests
+  # over the Cocoa backend against the macos11 sysroot of the nightly
+  # (the clean-room SDK of clang-retro/macosx-sdk). Linux cannot run the
+  # programs, so run-tests.sh only builds them (MFC_TEST_BUILD_ONLY).
+  native-macos:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+    env:
+      TARGET: ${{ matrix.arch }}-apple-macos11
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      # Puts the macos11 sysroot in $CLANG_RETRO/macos11.
+      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+        with:
+          sysroots: macos11
+      - name: Install clang 18 and lld 18
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-18 lld-18 llvm-18
+      - name: Build
+        run: |
+          make -j"$(nproc)" TARGET=$TARGET SYSROOT="$CLANG_RETRO/macos11/MacOSX11.sdk" \
+            BIN=/usr/lib/llvm-18/bin STDLIB= AR=llvm-ar-18 DLL_LDFLAGS=-fuse-ld=lld
+      - name: Fetch WTL (for wtltest)
+        run: sh tools/fetch-wtl.sh
+      - name: Build the tests
+        run: |
+          make check TARGET=$TARGET SYSROOT="$CLANG_RETRO/macos11/MacOSX11.sdk" \
+            BIN=/usr/lib/llvm-18/bin STDLIB= AR=llvm-ar-18 DLL_LDFLAGS=-fuse-ld=lld LDFLAGS=-fuse-ld=lld
 
   # Haiku: the libraries over the portable layer with the Haiku backend,
   # built with the runner's clang 18 against a sysroot made from Haiku's
