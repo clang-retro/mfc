@@ -97,11 +97,48 @@ INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 </plist>
 """
 
+# The functions that the patches of glmaze.c add: MazeAccelerated tells
+# if the double-buffered pixel format is accelerated, and
+# FullFloaterInfo makes the floating window as large as its parent.
+MAZE_FULL = (
+    "// Tells if the double-buffered pixel format is accelerated.\n"
+    "static BOOL MazeAccelerated( void )\n"
+    "{\n"
+    "    PIXELFORMATDESCRIPTOR pfd;\n"
+    "    HDC hdc = GetDC( NULL );\n"
+    "    BOOL bAccel = FALSE;\n"
+    "    if( hdc && DescribePixelFormat( hdc, 1, sizeof(pfd), &pfd ) &&\n"
+    "        (pfd.dwFlags & PFD_DOUBLEBUFFER) )\n"
+    "        bAccel = !(pfd.dwFlags & PFD_GENERIC_FORMAT) ||\n"
+    "                 (pfd.dwFlags & PFD_GENERIC_ACCELERATED);\n"
+    "    if( hdc )\n"
+    "        ReleaseDC( NULL, hdc );\n"
+    "    return bAccel;\n"
+    "}\n"
+    "\n"
+    "// Makes the floating window as large as the main window.\n"
+    "static void FullFloaterInfo( ISIZE *pParentSize, CHILD_INFO *pChild )\n"
+    "{\n"
+    "    pChild->size = *pParentSize;\n"
+    "    pChild->pos.x = 0;\n"
+    "    pChild->pos.y = 0;\n"
+    "}\n"
+).replace("\\", "\\\\")
+
 # Small fixes to single files, as (file, pattern, replacement): code
 # that only the compilers of the time accepted.
 PATCHES = [
     # A structure named first in a prototype, which C scopes to it.
     ("maze.h", r"(BOOL InitMaze\()", r"struct _MazeGoal;\n\1"),
+    # Maze in its "Full Screen" mode draws a small picture into a bitmap
+    # and stretches it to the screen. When the pixel format is
+    # accelerated (a 3D card on DOS, or a driver), it draws into a
+    # window of the size of the screen in place of the bitmap.
+    ("glmaze.c", r"(\r?\n)SSContext \*(\r?\n)ss_Init\( void \)",
+     r"\1" + MAZE_FULL + r"\1SSContext *\2ss_Init( void )"),
+    ("glmaze.c", r"if\( gbTurboMode \) \{(\r?\n\s*// We stretch out)", r"if( gbTurboMode && !MazeAccelerated() ) {\1"),
+    ("glmaze.c", r"pFloater->ChildSizeFunc = SetFloaterInfo;",
+     r"pFloater->ChildSizeFunc = gbTurboMode ? FullFloaterInfo : SetFloaterInfo;"),
 ]
 
 # Structured exception handling: the guarded block runs and the handler

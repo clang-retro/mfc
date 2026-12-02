@@ -198,6 +198,11 @@ void Describe(int i, PIXELFORMATDESCRIPTOR* p) {
   // The system's driver (an ICD) has formats of its own; the generic
   // implementation's are PFD_GENERIC_FORMAT.
   if (!winport::gl::Accelerated()) p->dwFlags |= PFD_GENERIC_FORMAT;
+#ifdef WINPORT_GL_CARD
+  // A 3D card draws the windows of this format: the generic format is
+  // accelerated, as with a mini-client driver.
+  if (winport::gl::card::Available(i)) p->dwFlags |= PFD_GENERIC_ACCELERATED;
+#endif
   if (i == 1)
     p->dwFlags = (p->dwFlags & ~(DWORD)PFD_SUPPORT_GDI) | PFD_DOUBLEBUFFER;
   else
@@ -348,6 +353,10 @@ void Present(GLContext* c, HDC dc) {
 void PresentToTarget(GLContext* c) {
   if (c->hwnd) {
     if (!IsWindow(c->hwnd)) return;
+#ifdef WINPORT_GL_CARD
+    // A 3D card shows the picture itself.
+    if (winport::gl::card::Present(c->native, c->hwnd, c->format)) return;
+#endif
     HDC dc = GetDC(c->hwnd);
     Present(c, dc);
     ReleaseDC(c->hwnd, dc);

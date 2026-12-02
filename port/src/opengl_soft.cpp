@@ -11,7 +11,9 @@
 // On 32-bit DOS (WINPORT_GL_CARD), a 3D card can draw one context: the
 // Glide back end of softgl, with its drivers for the 3dfx Voodoo, the S3
 // ViRGE, the Matrox cards and others. It takes a double-buffered context
-// whose top-level window fills the screen, as a screen saver has. The
+// whose top-level window fills the screen, as a screen saver has. A
+// single-buffered context goes to the card too, when its driver can draw
+// into the front buffer (RenderBuffer). The
 // card shows the screen while it draws; the windows come back when the
 // context is destroyed. WINPORT_3D selects the driver ("off" for none).
 //
@@ -102,12 +104,19 @@ void CloseAtExit() {
 
 namespace card {
 
+// Tells if the card can draw a context of a format (see opengl_backend.h).
+bool Available(int format) {
+  Card& c = TheCard();
+  if (c.failed || !Probe(c)) return false;
+  return format == 1 || (format == 2 && c.api.RenderBuffer);
+}
+
 // Shows the frame of ctx on the card (see opengl_backend.h).
 bool Present(Native ctx, void* window, int format) {
   Card& c = TheCard();
   sgl_context* sc = (sgl_context*)ctx;
   HWND hwnd = (HWND)window;
-  if (c.failed || format != 1 || !hwnd || (c.ctx && c.ctx != sc)) return false;
+  if (c.failed || (format != 1 && format != 2) || !hwnd || (c.ctx && c.ctx != sc)) return false;
   // The top-level window must fill the screen: the card shows nothing of
   // the other windows.
   int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
@@ -122,6 +131,9 @@ bool Present(Native ctx, void* window, int format) {
   ClientToScreen(hwnd, &at);
   if (!c.ctx) {
     if (!Probe(c)) return false;
+    // A single-buffered context needs a driver that draws into the front
+    // buffer.
+    if (format == 2 && !c.api.RenderBuffer) return false;
     memset(&c.g, 0, sizeof c.g);
     c.g.api = &c.api;
     c.g.width = sw;
@@ -129,6 +141,7 @@ bool Present(Native ctx, void* window, int format) {
     c.g.x = at.x;
     c.g.y = at.y;
     c.g.border = 0;
+    c.g.flags = format == 2 ? SGL_GLIDE_SINGLE : 0;
     UseCardScreen(true);
     if (!sgl_glide_attach(&c.g, sc)) {
       // The size is not a mode of the card, or the card did not open:
