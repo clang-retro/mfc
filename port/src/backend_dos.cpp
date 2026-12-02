@@ -9,6 +9,12 @@
 // format. The pointer is the cursor's picture, drawn over the frame
 // buffer.
 //
+// When the card has a 2D engine that dos_accel.cpp knows, the engine
+// does some of the writes to the frame buffer: it moves the pixels of a
+// window that moves or scrolls, and it fills rows of one color.
+// WINPORT_2D=off stops this, and WINPORT_2D=NAME selects an engine (see
+// dos_accel.h).
+//
 // The screen mode: WINPORT_SCREEN=WIDTHxHEIGHT selects a VESA mode of
 // that size (the default is 640x480), with the most colors that the card
 // has (32, 24, 16 or 15 bits). Without a VESA mode with a linear frame
@@ -20,6 +26,8 @@
 #include "user.h"
 
 #if defined(__MSDOS__) && defined(__i386__)
+
+#include "dos_accel.h"
 
 #include <dos.h>
 #include <dpmi.h>
@@ -102,6 +110,7 @@ struct Video {
   int rpos = 16, gpos = 8, bpos = 0;  // the position of each color's field
   int rbits = 8, gbits = 8, bbits = 8;
   unsigned char* fb = nullptr;  // the frame buffer, at its linear address
+  uint32_t fbPhys = 0;          // the physical address of the frame buffer
   int mode = 0;      // the VESA mode, or 0x13
 
   // Gives the pixel of the screen's format for a color 0x00RRGGBB.
@@ -232,6 +241,7 @@ bool SetVesaMode(Video* v) {
   r.x.bx = (unsigned short)(best | 0x4000);  // with the linear frame buffer
   VideoBios(&r);
   if (r.x.ax != 0x004F) return false;
+  found.fbPhys = (uint32_t)(uintptr_t)found.fb;
   found.fb = (unsigned char*)(uintptr_t)mi.address;
   found.mode = best;
   *v = found;
@@ -296,11 +306,18 @@ struct DosBackend : Backend {
   RECT cursorRect = {0, 0, 0, 0};  // where the pointer is drawn now
   volatile bool woken = false;
   bool card = false;             // a 3D card shows the screen (UseCardScreen)
+  dos2d::Engine* accel = nullptr;  // the 2D engine of the card, or NULL
+  bool busy = false;             // the 2D engine can still be drawing
+
+  // The smallest fill, in pixels, that the 2D engine does. A smaller one
+  // costs more in register writes than it saves.
+  static const int kFillMin = 1024;
 
   // Sets the screen mode and finds the mouse.
   bool Start() {
     if (!SetVesaMode(&video)) SetVgaMode(&video);
     atexit(RestoreTextMode);
+    InitAccel();
     screen.assign((size_t)video.width * video.height, kDesktop);
     Flush(RECT{0, 0, video.width, video.height});
     union REGS r;
@@ -334,14 +351,54 @@ struct DosBackend : Backend {
     return (w->style & WS_POPUP) != 0;
   }
 
+  // Finds the 2D engine of the card for the screen mode, after a mode
+  // is set. WINPORT_2D selects or stops the engine.
+  void InitAccel() {
+    delete accel;
+    accel = nullptr;
+    busy = false;
+    if (video.mode != 0x13 && (video.bpp == 15 || video.bpp == 16 || video.bpp == 32)) {
+      dos2d::Screen s;
+      s.width = video.width;
+      s.height = video.height;
+      s.bpp = video.bpp;
+      s.bytes = video.bpp == 32 ? 4 : 2;
+      s.pitch = video.pitch;
+      s.lfbPhys = video.fbPhys;
+      s.fb = video.fb;
+      accel = dos2d::Find(s, getenv("WINPORT_2D"));
+    }
+    if (getenv("WINPORT_DEBUG")) fprintf(stderr, "winport: 2D engine: %s\n", accel ? accel->Name() : "none");
+  }
+
+  // Waits until the 2D engine is done, before the processor uses the
+  // frame buffer. An engine that does not become idle is not used
+  // again, and the processor writes all of the screen.
+  void Idle() {
+    if (!busy) return;
+    busy = false;
+    if (!accel || accel->Sync()) return;
+    delete accel;
+    accel = nullptr;
+    if (getenv("WINPORT_DEBUG")) fprintf(stderr, "winport: the 2D engine stopped; it is not used\n");
+    Flush(RECT{0, 0, video.width, video.height});
+  }
+
+  // Gives the rectangle of the screen.
+  RECT ScreenRect() const { return RECT{0, 0, video.width, video.height}; }
+
   // Composes the rectangle r of the screen from the desktop and the
   // shown windows, and writes it to the frame buffer.
   void Compose(RECT r) {
-    if (r.left < 0) r.left = 0;
-    if (r.top < 0) r.top = 0;
-    if (r.right > video.width) r.right = video.width;
-    if (r.bottom > video.height) r.bottom = video.height;
+    r = Intersect(r, ScreenRect());
     if (r.right <= r.left || r.bottom <= r.top) return;
+    ComposeMemory(r);
+    Flush(r);
+  }
+
+  // Composes the rectangle r (on the screen) of the copy of the screen
+  // in memory, and does not write the frame buffer.
+  void ComposeMemory(const RECT& r) {
     for (int y = r.top; y < r.bottom; y++) std::fill_n(&screen[(size_t)y * video.width + r.left], r.right - r.left, kDesktop);
     std::vector<DWORD> composed;
     for (Native* n : order) {
@@ -377,14 +434,42 @@ struct DosBackend : Backend {
           memcpy(&screen[(size_t)y * video.width + c.left], &s->Row(y - n->rect.top)[c.left - n->rect.left], (size_t)cw * 4);
       }
     }
-    Flush(r);
+  }
+
+  // Tells whether the n pixels of the composed screen at (x, y) all
+  // have the color c.
+  bool RowIs(int x, int y, int n, DWORD c) const {
+    const DWORD* p = &screen[(size_t)y * video.width + x];
+    for (int i = 0; i < n; i++)
+      if (p[i] != c) return false;
+    return true;
   }
 
   // Writes the rectangle r of the composed screen to the frame buffer,
-  // and the pointer over it.
+  // and the pointer over it. With a 2D engine, the engine fills each
+  // band of rows that have one color, and the processor writes the
+  // other rows.
   void Flush(const RECT& r) {
     if (card) return;
-    for (int y = r.top; y < r.bottom; y++) video.Write(r.left, y, &screen[(size_t)y * video.width + r.left], r.right - r.left);
+    Idle();
+    int w = r.right - r.left;
+    for (int y = r.top; y < r.bottom;) {
+      const DWORD* row = &screen[(size_t)y * video.width + r.left];
+      if (accel && w > 0 && RowIs(r.left, y, w, row[0])) {
+        int end = y + 1;
+        while (end < r.bottom && RowIs(r.left, end, w, row[0])) end++;
+        if ((end - y) * w >= kFillMin) {
+          accel->Fill(r.left, y, w, end - y, video.Pixel(row[0]));
+          busy = true;
+          y = end;
+          continue;
+        }
+        for (; y < end; y++) video.Write(r.left, y, &screen[(size_t)y * video.width + r.left], w);
+        continue;
+      }
+      video.Write(r.left, y, row, w);
+      y++;
+    }
     if (cursorShown && Overlaps(r, cursorRect)) DrawPointer();
   }
 
@@ -396,6 +481,7 @@ struct DosBackend : Backend {
   // Draws the pointer's picture over the frame buffer at the pointer.
   void DrawPointer() {
     if (card) return;
+    Idle();
     if (!cursorShown || cursor.width <= 0) {
       cursorRect = RECT{0, 0, 0, 0};
       return;
@@ -419,6 +505,7 @@ struct DosBackend : Backend {
   // Removes the pointer's picture: the screen under it goes back.
   void ErasePointer() {
     if (card) return;
+    Idle();
     RECT r = cursorRect;
     cursorRect = RECT{0, 0, 0, 0};
     r.left = std::max(r.left, (LONG)0);
@@ -482,8 +569,65 @@ struct DosBackend : Backend {
     RECT old = n->rect;
     n->rect = w->rect;
     if (!n->shown) return;
+    if (MoveOnCard(n, old)) return;
     Compose(old);
     Compose(n->rect);
+  }
+
+  // Tells whether the screen shows all of the window n as its surface
+  // is, so that the 2D engine can move its pixels: n is the front
+  // window, it is opaque, and its surface has the size of the window.
+  bool OnCard(Native* n) {
+    if (!accel || card || order.empty() || order.back() != n || Translucent(n->w)) return false;
+    Surface* s = n->w->surface;
+    return s && s->width == n->rect.right - n->rect.left && s->height == n->rect.bottom - n->rect.top;
+  }
+
+  // Shows the window n at its new place with the 2D engine: the engine
+  // copies the part of the window that was on the screen at old, and
+  // the processor writes only the rest. Gives false when the window
+  // changed its size, or when the engine cannot do it.
+  bool MoveOnCard(Native* n, const RECT& old) {
+    if (!OnCard(n)) return false;
+    if (old.right - old.left != n->rect.right - n->rect.left || old.bottom - old.top != n->rect.bottom - n->rect.top)
+      return false;
+    int dx = n->rect.left - old.left, dy = n->rect.top - old.top;
+    if (!dx && !dy) return false;
+    RECT dst = Intersect(Offset(Intersect(old, ScreenRect()), dx, dy), ScreenRect());
+    if (dst.right <= dst.left || dst.bottom <= dst.top) return false;
+    ErasePointer();
+    accel->Copy(dst.left - dx, dst.top - dy, dst.left, dst.top, dst.right - dst.left, dst.bottom - dst.top);
+    busy = true;
+    RECT a = Intersect(old, ScreenRect()), b = Intersect(n->rect, ScreenRect());
+    if (a.right > a.left && a.bottom > a.top) ComposeMemory(a);
+    if (b.right > b.left && b.bottom > b.top) ComposeMemory(b);
+    Region rest(a);
+    rest.Union(b);
+    rest.Subtract(dst);
+    for (const RECT& r : rest.Rects()) Flush(r);
+    DrawPointer();
+    return true;
+  }
+
+  // Shows a scroll of the front window with the 2D engine: the pixels
+  // of the surface in to came from to moved by (-dx, -dy), and the
+  // screen still shows them there.
+  bool ScrollSurface(Window* w, const RECT& to, int dx, int dy) override {
+    Native* n = NativeOf(w);
+    if (!n || !n->shown || !OnCard(n)) return false;
+    RECT dst = Offset(to, n->rect.left, n->rect.top);
+    RECT part = Intersect(Intersect(dst, ScreenRect()), Offset(ScreenRect(), dx, dy));
+    if (part.left != dst.left || part.top != dst.top || part.right != dst.right || part.bottom != dst.bottom) return false;
+    if (dst.right <= dst.left || dst.bottom <= dst.top) return true;
+    ErasePointer();
+    accel->Copy(dst.left - dx, dst.top - dy, dst.left, dst.top, dst.right - dst.left, dst.bottom - dst.top);
+    busy = true;
+    Surface* s = n->w->surface;
+    for (int y = dst.top; y < dst.bottom; y++)
+      memcpy(&screen[(size_t)y * video.width + dst.left], &s->Row(y - n->rect.top)[dst.left - n->rect.left],
+             (size_t)(dst.right - dst.left) * 4);
+    DrawPointer();
+    return true;
   }
 
   // Shows the whole window again in its new look.
@@ -629,15 +773,41 @@ struct DosBackend : Backend {
   // Makes Wait return.
   void Wake() override { woken = true; }
 
+  // Counts the pixels of the frame buffer that differ from the
+  // composed screen, out of the pointer. For tests.
+  long Errors() {
+    if (card || video.bpp == 8 || video.bpp == 24) return 0;
+    Idle();
+    long n = 0;
+    int bytes = video.bpp == 32 ? 4 : 2;
+    for (int y = 0; y < video.height; y++) {
+      const unsigned char* row = video.fb + (size_t)y * video.pitch;
+      for (int x = 0; x < video.width; x++) {
+        if (x >= cursorRect.left && x < cursorRect.right && y >= cursorRect.top && y < cursorRect.bottom) continue;
+        uint32_t want = video.Pixel(screen[(size_t)y * video.width + x]);
+        uint32_t got = bytes == 2 ? ((const uint16_t*)row)[x] : ((const uint32_t*)row)[x];
+        if (bytes == 4) {
+          want &= 0xFFFFFF;
+          got &= 0xFFFFFF;
+        }
+        if (got != want) n++;
+      }
+    }
+    return n;
+  }
+
   // Gives the screen to the 3D card (on) or takes it back (off). While
   // the card has the screen, the backend writes nothing to the frame
   // buffer. When it takes the screen back, it sets its mode again (the
   // card can change the mode) and writes all of the screen.
   void UseCard(bool on) {
     if (on == card) return;
+    if (on) Idle();
     card = on;
     if (on) return;
     if (video.mode == 0x13 || !SetVesaMode(&video)) SetVgaMode(&video);
+    // The 3D driver can change the registers of the 2D engine.
+    InitAccel();
     if (screen.size() != (size_t)video.width * video.height) {
       screen.assign((size_t)video.width * video.height, kDesktop);
       Compose(RECT{0, 0, video.width, video.height});
@@ -656,6 +826,16 @@ DosBackend* gDos = nullptr;
 // Gives the screen to a 3D card or takes it back (see user.h).
 void UseCardScreen(bool on) {
   if (gDos) gDos->UseCard(on);
+}
+
+// Gives the name of the 2D engine, or NULL (see user.h).
+const char* DosAccelName() { return gDos && gDos->accel ? gDos->accel->Name() : nullptr; }
+
+// Counts the pixels of the frame buffer that differ from the composed
+// screen, out of the pointer (see user.h).
+long DosScreenErrors() {
+  if (!gDos) return -1;
+  return gDos->Errors();
 }
 
 // Gives the DOS backend: the screen in a VESA or VGA mode.

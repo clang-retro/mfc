@@ -10,21 +10,27 @@
 #   BIN        the folder of clang for i386-pc-msdos
 #   DOSBOX     the DOSBox program (default: dosbox)
 #   DOS_TESTS  the tests to run (default: core memtest sstest gltest
-#              cardtest)
+#              cardtest accel2dtest)
 #   TIMEOUT    seconds before DOSBox is stopped (default: 120)
+#   WINPORT_SCREEN, WINPORT_2D  given to the tests in DOSBox
 #
 # With DOSBox-X (DOSBOX=dosbox-x), the emulated Voodoo Graphics card is
-# on, and cardtest must draw on it (CARDTEST_CARD=1).
+# on, and cardtest must draw on it (CARDTEST_CARD=1). DOSBox and
+# DOSBox-X emulate an S3 Trio64, so accel2dtest must use its 2D engine
+# (ACCEL2D_ENGINE=1) when WINPORT_SCREEN is not set.
 set -u
 
 OUT=${OUT:-build/i386-pc-msdos}
 BIN=${BIN:-}
 DOSBOX=${DOSBOX:-dosbox}
 TIMEOUT=${TIMEOUT:-120}
-TESTS=${DOS_TESTS:-"core memtest sstest gltest cardtest"}
+TESTS=${DOS_TESTS:-"core memtest sstest gltest cardtest accel2dtest"}
 # DOSBox-X emulates a Voodoo Graphics card for cardtest.
 VOODOO=
 CARD=
+# The S3 Trio64 of DOSBox has a 2D engine for the default screen.
+ENGINE=
+[ -z "${WINPORT_SCREEN:-}" ] && ENGINE="set ACCEL2D_ENGINE=1"
 case $(basename "$DOSBOX") in
   dosbox-x*)
     VOODOO="[voodoo]
@@ -67,6 +73,9 @@ gus=false
 $VOODOO
 [autoexec]
 $CARD
+$ENGINE
+${WINPORT_SCREEN:+set WINPORT_SCREEN=$WINPORT_SCREEN}
+${WINPORT_2D:+set WINPORT_2D=$WINPORT_2D}
 mount c "$d"
 c:
 RUN.EXE > OUT.TXT

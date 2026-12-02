@@ -401,6 +401,11 @@ struct Backend {
   virtual void TitleChanged(Window* /*w*/) {}
   virtual void IconChanged(Window* /*w*/) {}  // see DesktopIcons
   virtual void Present(Window* /*w*/, const RECT& /*r*/) {}
+  // A scroll moved the pixels of the surface in the rectangle to (in
+  // surface coordinates) by (dx, dy). A backend that can move them on
+  // the screen itself (with the 2D engine of a card) does so and gives
+  // true; then no Present of to follows. The default gives false.
+  virtual bool ScrollSurface(Window* /*w*/, const RECT& /*to*/, int /*dx*/, int /*dy*/) { return false; }
   // The window has become translucent or opaque, or changed how; a
   // Present of the whole window follows. Present shows a translucent
   // window with Composite.
@@ -479,6 +484,11 @@ Backend* NewDosBackend();  // VESA or VGA, on 32-bit DOS only
 // frame (on), or takes the screen back and shows the windows again (off).
 // Elsewhere it is not defined.
 void UseCardScreen(bool on);
+// 32-bit DOS, for tests: the name of the 2D engine that the backend
+// uses (NULL for none), and the number of pixels of the frame buffer
+// that do not show the composed screen (-1 without the DOS backend).
+const char* DosAccelName();
+long DosScreenErrors();
 Backend* NewHaikuBackend();  // app_server, on Haiku only; NULL without it
 
 }  // namespace winport
