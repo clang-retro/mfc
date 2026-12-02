@@ -42,7 +42,8 @@ little-endian byte order, as on Windows, so a document goes between a
 Mac and a PC. Now our `CArchive` does the same. Refer to
 [macos-classic.md](macos-classic.md#files).
 
-These tests pass on PowerPC and on 68k (a 68000 and a 68020):
+These tests pass on PowerPC. `core` and `oletest` also pass on 68k (a
+68000 and a 68020):
 
 | Test | What it tests |
 | --- | --- |
