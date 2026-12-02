@@ -30,6 +30,8 @@ namespace ATL {
 // ---------------------------------------------------------------------
 // Hex digits
 
+// The result is char, as in ATL. Where char is unsigned (64-bit ARM
+// Linux), -1 is 255: cast the result to signed char to compare it.
 inline char AtlHexValue(char ch) {
   if (ch >= '0' && ch <= '9') return (char)(ch - '0');
   if (ch >= 'A' && ch <= 'F') return (char)(ch - 'A' + 10);
@@ -320,8 +322,8 @@ inline BOOL QPDecode(BYTE* pbSrcData, int nSrcLen, LPSTR szDest, int* pnDestLen,
         if (pbSrcData[i] == '\r' && i + 1 < nSrcLen && pbSrcData[i + 1] == '\n') i++;
         continue;
       }
-      if (i + 2 < nSrcLen && AtlHexValue((char)pbSrcData[i + 1]) >= 0 &&
-          AtlHexValue((char)pbSrcData[i + 2]) >= 0) {
+      if (i + 2 < nSrcLen && (signed char)AtlHexValue((char)pbSrcData[i + 1]) >= 0 &&
+          (signed char)AtlHexValue((char)pbSrcData[i + 2]) >= 0) {
         ch = (char)((AtlHexValue((char)pbSrcData[i + 1]) << 4) |
                     AtlHexValue((char)pbSrcData[i + 2]));
         i += 2;
@@ -362,7 +364,8 @@ inline BOOL AtlHexDecode(LPCSTR pSrcData, int nSrcLen, LPBYTE pbDest, int* pnDes
     return FALSE;
   }
   for (int i = 0; i < nSrcLen / 2; i++) {
-    char hi = AtlHexValue(pSrcData[i * 2]), lo = AtlHexValue(pSrcData[i * 2 + 1]);
+    signed char hi = (signed char)AtlHexValue(pSrcData[i * 2]);
+    signed char lo = (signed char)AtlHexValue(pSrcData[i * 2 + 1]);
     if (hi < 0 || lo < 0) return FALSE;
     pbDest[i] = (BYTE)((hi << 4) | lo);
   }
