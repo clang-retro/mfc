@@ -29,6 +29,15 @@ class CMFCToolBar;
 class CMFCToolBarButton;
 class CMFCCaptionButton;
 class CMFCStatusBar;
+class CMFCRibbonBar;
+class CMFCRibbonCategory;
+class CMFCRibbonPanel;
+class CMFCRibbonTab;
+class CMFCRibbonButton;
+class CMFCRibbonStatusBar;
+class CMFCRibbonStatusBarPane;
+class CMFCRibbonSlider;
+class CMFCRibbonProgressBar;
 struct CMFCStatusBarPaneInfo;
 
 // The spin button parts' states for OnDrawSpinButtons.
@@ -117,6 +126,29 @@ public:
                                        int nProgressCurr, COLORREF clrBar, COLORREF clrProgressBarDest,
                                        COLORREF clrProgressText, BOOL bProgressText);
   virtual void OnDrawStatusBarSizeBox(CDC* pDC, CMFCStatusBar* pStatBar, CRect rectSizeBox);
+
+  // ----- The ribbon.
+  virtual COLORREF OnDrawRibbonTabsFrame(CDC* pDC, CMFCRibbonBar* pWndRibbonBar, CRect rectTab);
+  virtual void OnDrawRibbonCategory(CDC* pDC, CMFCRibbonCategory* pCategory, CRect rectCategory);
+  virtual COLORREF OnDrawRibbonCategoryTab(CDC* pDC, CMFCRibbonTab* pTab, BOOL bIsActive);
+  virtual COLORREF OnDrawRibbonPanel(CDC* pDC, CMFCRibbonPanel* pPanel, CRect rectPanel, CRect rectCaption);
+  virtual void OnDrawRibbonPanelCaption(CDC* pDC, CMFCRibbonPanel* pPanel, CRect rectCaption);
+  virtual COLORREF OnFillRibbonButton(CDC* pDC, CMFCRibbonButton* pButton);
+  virtual void OnDrawRibbonButtonBorder(CDC* pDC, CMFCRibbonButton* pButton);
+  virtual void OnDrawRibbonApplicationButton(CDC* pDC, CMFCRibbonButton* pButton);
+  virtual void OnDrawRibbonDefaultPaneButton(CDC* pDC, CMFCRibbonButton* pButton);
+  virtual void OnDrawRibbonLaunchButton(CDC* pDC, CMFCRibbonButton* pButton, CMFCRibbonPanel* pPanel);
+  virtual void OnDrawRibbonMenuArrow(CDC* pDC, CMFCRibbonButton* pButton, CRect rectArrow);
+  virtual COLORREF OnDrawRibbonStatusBarPane(CDC* pDC, CMFCRibbonStatusBar* pBar, CMFCRibbonStatusBarPane* pPane);
+  virtual void OnDrawRibbonSliderChannel(CDC* pDC, CMFCRibbonSlider* pSlider, CRect rect);
+  virtual void OnDrawRibbonSliderThumb(CDC* pDC, CMFCRibbonSlider* pSlider, CRect rect, BOOL bIsHighlighted,
+                                       BOOL bIsPressed, BOOL bIsDisabled);
+  virtual void OnDrawRibbonSliderZoomButton(CDC* pDC, CMFCRibbonSlider* pSlider, CRect rect, BOOL bIsZoomOut,
+                                            BOOL bIsHighlighted, BOOL bIsPressed, BOOL bIsDisabled);
+  virtual void OnDrawRibbonProgressBar(CDC* pDC, CMFCRibbonProgressBar* pProgress, CRect rectProgress,
+                                       CRect rectChunk, BOOL bInfiniteMode);
+  virtual COLORREF GetRibbonBackgroundColor() const;
+  virtual COLORREF GetRibbonCategoryColor() const;
 
   // ----- Colors of the look.
   virtual COLORREF GetHighlightColor() const { return m_clrHighlight; }

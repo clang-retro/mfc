@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Writes a 4-bit toolbar bitmap: N 16x15 images on the classic gray.
 
-Usage: gen-toolbar-bmp.py out.bmp [count]
+Usage: gen-toolbar-bmp.py out.bmp [count] [scale]
 The images are simple shapes so screenshots show which button is which.
+A scale of 2 makes them 32x30, for the ribbon's large images.
 """
 import struct
 import sys
 
 out = sys.argv[1]
 count = int(sys.argv[2]) if len(sys.argv) > 2 else 6
+scale = int(sys.argv[3]) if len(sys.argv) > 3 else 1
 W, H = 16 * count, 15
 # The 16 VGA colors; index 7 is the light gray LR_LOADMAP3DCOLORS maps.
 palette = [
@@ -51,6 +53,10 @@ for i in range(count):
     else:  # paste: a clipboard
         rect(ox + 2, 2, ox + 11, 13, 0, 3)
         rect(ox + 7, 6, ox + 14, 14, 0, 15)
+
+if scale > 1:
+    pix = [[c for c in line for _ in range(scale)] for line in pix for _ in range(scale)]
+    W, H = W * scale, H * scale
 
 row = (W * 4 + 31) // 32 * 4
 data = bytearray()

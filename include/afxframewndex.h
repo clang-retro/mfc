@@ -17,9 +17,12 @@ class CMFCMenuBar;
 class CMFCToolBar;
 class CMFCPopupMenu;
 class CDockablePane;
+class CMFCRibbonBar;
 
 class CFrameWndEx : public CFrameWnd {
   DECLARE_DYNCREATE(CFrameWndEx)
+  friend class CMFCRibbonBar;
+
 public:
   CFrameWndEx();
   virtual ~CFrameWndEx();
@@ -43,6 +46,8 @@ public:
                       BOOL bViewMenuShowsToolbarsOnly = FALSE);
   void UpdateCaption() {}
   BOOL IsMenuBarAvailable() const { return m_dockManager.GetMenuBar() != NULL; }
+  // The ribbon in place of the menu, when the frame has one.
+  CMFCRibbonBar* GetRibbonBar() { return m_pRibbonBar; }
 
   // ----- User toolbars and the rest.
   BOOL InitUserToolbars(LPCTSTR lpszRegEntry, UINT uiUserToolbarFirst, UINT uiUserToolbarLast);
@@ -94,6 +99,7 @@ protected:
   CRect m_rectFullScreenOld;
   CObList m_lstUserToolbars;
   BOOL m_bViewMenuShowsToolbarsOnly;
+  CMFCRibbonBar* m_pRibbonBar;
 };
 
 #endif  // __AFXFRAMEWNDEX_H__

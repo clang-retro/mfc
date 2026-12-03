@@ -20,7 +20,7 @@ CXX=${BIN:+$BIN/}clang++
 RC=${RC:-${BIN:+$BIN/}llvm-windres}
 LDFLAGS=${LDFLAGS:-}
 SHARED_TESTS=${SHARED_TESTS-"exttest core sditest dlgtest dlltest"}
-TESTS=${TESTS:-"core memtest wintest disptest isapitest daotest socktest inettest dlgtest sditest mditest docktest splittest richtest dbtest rvtest dvtest autotest conntest dragtest oletest srvtest linktest richsrvtest iptest docobtest occtest htmltest ctltest cmntest wltest bindtest dlltest atltest atlwintest atlctltest atlutiltest wtltest cdlgtest vistatest oledbtest atldbtest atlnettest atlsnaptest atlperftest comdeftest fptest fpctrltest fpframetest iotest audiotest"}
+TESTS=${TESTS:-"core memtest wintest disptest isapitest daotest socktest inettest dlgtest sditest mditest docktest splittest richtest dbtest rvtest dvtest autotest conntest dragtest oletest srvtest linktest richsrvtest iptest docobtest occtest htmltest ctltest cmntest wltest bindtest dlltest atltest atlwintest atlctltest atlutiltest wtltest cdlgtest vistatest oledbtest atldbtest atlnettest atlsnaptest atlperftest comdeftest fptest fpctrltest fpframetest fpribbontest iotest audiotest"}
 
 if [ -z "${DISPLAY:-}" ] && [ -z "${MFC_TEST_NO_XVFB:-}" ] && command -v xvfb-run >/dev/null 2>&1; then
   MFC_TEST_NO_XVFB=1 exec xvfb-run -a -s "-screen 0 1024x768x24" "$0" "$@"
@@ -45,10 +45,11 @@ fi
 # WTL's headers, for wtltest (tools/fetch-wtl.sh puts them here).
 WTL_INCLUDE=${WTL_INCLUDE:-build/wtl/include}
 if [ $NATIVE = 1 ]; then
-  TESTS=${NATIVE_TESTS:-"core memtest wintest disptest isapitest dlgtest sditest mditest cmntest splittest docktest dbtest odbctest oledbtest atldbtest atlperftest atlsnaptest mmctest rvtest socktest occtest dlltest inettest oletest iptest docobtest linktest bindtest richtest richsrvtest autotest srvtest atlwintest atltest conntest ctltest wltest dragtest daotest dvtest htmltest atlctltest atlutiltest atlnettest comdeftest fptest fpctrltest fpframetest cdlgtest vistatest iotest dpitest imetest audiotest wtltest sstest hlptest"}
+  TESTS=${NATIVE_TESTS:-"core memtest wintest disptest isapitest dlgtest sditest mditest cmntest splittest docktest dbtest odbctest oledbtest atldbtest atlperftest atlsnaptest mmctest rvtest socktest occtest dlltest inettest oletest iptest docobtest linktest bindtest richtest richsrvtest autotest srvtest atlwintest atltest conntest ctltest wltest dragtest daotest dvtest htmltest atlctltest atlutiltest atlnettest comdeftest fptest fpctrltest fpframetest fpribbontest cdlgtest vistatest iotest dpitest imetest audiotest wtltest sstest hlptest"}
   T=$OUT/tests
   mkdir -p "$T/a" "$T/u"
   python3 tests/gen-toolbar-bmp.py "$T/toolbar.bmp" 6 || exit 1
+python3 tests/gen-toolbar-bmp.py "$T/toolbar32.bmp" 6 2 || exit 1
   # llvm-rc compiles the tests' resources. Without BIN, the one on the
   # PATH, or else one that came with an LLVM installed beside the system
   # compiler (Debian's /usr/lib/llvm-N, Homebrew's llvm).
@@ -257,6 +258,7 @@ export WINEDEBUG=${WINEDEBUG:--all}
 T=$OUT/tests
 mkdir -p "$T/a" "$T/u"
 python3 tests/gen-toolbar-bmp.py "$T/toolbar.bmp" 6 || exit 1
+python3 tests/gen-toolbar-bmp.py "$T/toolbar32.bmp" 6 2 || exit 1
 
 if [ -n "$CFG" ]; then
   CXXFLAGS="--config=$CFG"

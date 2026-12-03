@@ -173,7 +173,25 @@
   menu bar, smart docking markers (a dragged pane docks where it is
   dropped on an edge), and dragging commands in the Customize window,
   which only shows and hides, makes, renames, deletes and resets
-  toolbars. `afxcontrolbars.h` includes them all.
+  toolbars. Then the ribbon: CMFCRibbonBar in place of the frame's
+  menu, with the application button and its menu (commands, recent
+  files, buttons at the bottom), categories of panels laid out to the
+  width (large elements, then small ones three to a column, shown
+  smaller and then collapsed to a button that drops the panel down when
+  the frame narrows), context categories, the quick access toolbar,
+  elements by the tabs, minimizing to the tabs, and tooltips; its
+  elements CMFCRibbonButton (with a menu or sub items, split or not),
+  CMFCRibbonCheckBox, CMFCRibbonLabel, CMFCRibbonButtonsGroup,
+  CMFCRibbonEdit and CMFCRibbonComboBox (real controls), CMFCRibbonFontComboBox,
+  CMFCRibbonGallery (in place or dropped down, in groups, owner drawn),
+  CMFCRibbonColorButton, CMFCRibbonSlider, CMFCRibbonProgressBar,
+  CMFCRibbonLinkCtrl and CMFCRibbonUndoButton, all taking their state
+  from the frame's update handlers; and CMFCRibbonStatusBar with
+  CMFCRibbonStatusBarPane (text, icons, animations, an extended area at
+  the right, the frame's prompts across it). Not there yet: key tips,
+  the ribbon drawn in the frame's caption, customizing the ribbon, and
+  loading it from a ribbon resource. `afxcontrolbars.h` includes them
+  all.
 * `afxinet.h`: the internet classes over WinINet: CInternetSession
   (OpenURL, options, cookies, the status callback), CHttpConnection and
   CHttpFile, CFtpConnection, CFtpFileFind, CGopherConnection,
