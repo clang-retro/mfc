@@ -17,6 +17,7 @@ class CMFCMenuBar;
 class CMFCToolBar;
 class CMFCPopupMenu;
 class CDockablePane;
+class CMFCRibbonBar;
 class CMDIChildWndEx;
 
 // MDI tabs' look (EnableMDITabbedGroups).
@@ -38,6 +39,7 @@ public:
 class CMDIFrameWndEx : public CMDIFrameWnd {
   DECLARE_DYNCREATE(CMDIFrameWndEx)
   friend class CMDIChildWndEx;
+  friend class CMFCRibbonBar;
 
 public:
   CMDIFrameWndEx();
@@ -61,6 +63,8 @@ public:
                       UINT uiViewToolbarsMenuEntryID, BOOL bContextMenuShowsToolbarsOnly = FALSE,
                       BOOL bViewMenuShowsToolbarsOnly = FALSE);
   BOOL IsMenuBarAvailable() const { return m_dockManager.GetMenuBar() != NULL; }
+  // The ribbon in place of the menu, when the frame has one.
+  CMFCRibbonBar* GetRibbonBar() { return m_pRibbonBar; }
 
   // ----- MDI tabs.
   void EnableMDITabs(BOOL bEnable = TRUE, BOOL bIcons = TRUE,
@@ -139,6 +143,7 @@ protected:
   CRect m_rectFullScreenOld;
   CObList m_lstUserToolbars;
   BOOL m_bViewMenuShowsToolbarsOnly;
+  CMFCRibbonBar* m_pRibbonBar;
 };
 
 #endif  // __AFXMDIFRAMEWNDEX_H__

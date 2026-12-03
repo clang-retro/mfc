@@ -51,5 +51,19 @@
 #include <afxmdiframewndex.h>
 #include <afxmdichildwndex.h>
 #include <afxtoolbarscustomizedialog.h>
+#include <afxribbonbar.h>
+#include <afxribbonquickaccesstoolbar.h>
+#include <afxribbonbuttonsgroup.h>
+#include <afxribboncheckbox.h>
+#include <afxribbonlabel.h>
+#include <afxribbonedit.h>
+#include <afxribboncombobox.h>
+#include <afxribbongallery.h>
+#include <afxribboncolorbutton.h>
+#include <afxribbonslider.h>
+#include <afxribbonprogressbar.h>
+#include <afxribbonlinkctrl.h>
+#include <afxribbonundobutton.h>
+#include <afxribbonstatusbar.h>
 
 #endif  // __AFXCONTROLBARS_H__

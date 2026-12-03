@@ -1,0 +1,25 @@
+// fpribbontest.rc - resources for fpribbontest.
+#include <windows.h>
+#include <afxres.h>
+#include "fpribbontest.h"
+
+IDR_MAINFRAME MENU
+BEGIN
+  POPUP "&File"
+  BEGIN
+    MENUITEM "E&xit", ID_APP_EXIT
+  END
+END
+
+// The small images, then the same pictures twice as large.
+IDB_SMALL BITMAP "toolbar.bmp"
+IDB_LARGE BITMAP "toolbar32.bmp"
+
+STRINGTABLE
+BEGIN
+  IDR_MAINFRAME "fpribbontest"
+  ID_CUT "Cut the selection\nCut"
+  ID_COPY "Copy the selection\nCopy"
+  ID_PASTE "Paste the clipboard\nPaste"
+  AFX_IDS_IDLEMESSAGE "Ready"
+END

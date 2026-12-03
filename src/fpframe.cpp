@@ -10,6 +10,7 @@
 #include <afxole.h>
 #include <afxcommandmanager.h>
 #include <afxglobals.h>
+#include <afxribbonbar.h>
 #include <afxframewndex.h>
 #include <afxmdiframewndex.h>
 #include <afxmdichildwndex.h>
@@ -139,7 +140,13 @@ static BOOL _AfxMenuBarKeys(CMFCMenuBar* pMenuBar, MSG* pMsg) {
 }
 
 // The frame's window menu moves to its menu bar.
-static void _AfxMoveMenuToBar(CFrameWnd* pFrame, CMFCMenuBar* pMenuBar, HMENU hMenuDefault) {
+// With a ribbon, the frame shows no menu at all.
+static void _AfxMoveMenuToBar(CFrameWnd* pFrame, CMFCMenuBar* pMenuBar, HMENU hMenuDefault,
+                              CMFCRibbonBar* pRibbon = NULL) {
+  if (pRibbon != NULL && pRibbon->GetSafeHwnd() != NULL && pFrame->GetSafeHwnd() != NULL) {
+    if (::GetMenu(pFrame->m_hWnd) != NULL) ::SetMenu(pFrame->m_hWnd, NULL);
+    return;
+  }
   if (pMenuBar == NULL || pMenuBar->GetSafeHwnd() == NULL || pFrame->GetSafeHwnd() == NULL) return;
   HMENU hMenu = ::GetMenu(pFrame->m_hWnd);
   if (hMenu == NULL) return;
@@ -192,7 +199,7 @@ END_MESSAGE_MAP()
 CFrameWndEx::CFrameWndEx()
     : m_uiFullScreenCmd(0), m_uiViewToolbarsMenuEntryID(0), m_uiUserToolbarFirst(0), m_uiUserToolbarLast(0),
       m_bFullScreen(FALSE), m_bFullScreenMainMenu(TRUE), m_bLoadDockState(TRUE), m_rectFullScreenOld(0, 0, 0, 0),
-      m_bViewMenuShowsToolbarsOnly(FALSE) {}
+      m_bViewMenuShowsToolbarsOnly(FALSE), m_pRibbonBar(NULL) {}
 
 CFrameWndEx::~CFrameWndEx() { _AfxDeleteUserToolbars(m_lstUserToolbars); }
 
@@ -210,7 +217,9 @@ BOOL CFrameWndEx::LoadFrame(UINT nIDResource, DWORD dwDefaultStyle, CWnd* pParen
   if (!CFrameWnd::LoadFrame(nIDResource, dwDefaultStyle, pParentWnd, pContext)) return FALSE;
   CMFCMenuBar* pMenuBar = GetMenuBar();
   if (pMenuBar != NULL && m_hMenuDefault == NULL) m_hMenuDefault = pMenuBar->GetDefaultMenu();
-  _AfxMoveMenuToBar(this, pMenuBar, m_hMenuDefault);
+  // The ribbon took the frame's menu when it was made.
+  if (m_pRibbonBar != NULL && m_hMenuDefault == NULL) m_hMenuDefault = m_pRibbonBar->_GetSavedMenu();
+  _AfxMoveMenuToBar(this, pMenuBar, m_hMenuDefault, m_pRibbonBar);
   return TRUE;
 }
 
@@ -282,7 +291,7 @@ void CFrameWndEx::OnSize(UINT nType, int cx, int cy) { CFrameWnd::OnSize(nType, 
 
 void CFrameWndEx::OnUpdateFrameMenu(HMENU hMenuAlt) {
   CFrameWnd::OnUpdateFrameMenu(hMenuAlt);
-  _AfxMoveMenuToBar(this, GetMenuBar(), m_hMenuDefault);
+  _AfxMoveMenuToBar(this, GetMenuBar(), m_hMenuDefault, m_pRibbonBar);
 }
 
 BOOL CFrameWndEx::PreTranslateMessage(MSG* pMsg) {
@@ -383,7 +392,7 @@ CMDIFrameWndEx::CMDIFrameWndEx()
     : m_bMDITabs(FALSE), m_bMDITabbedGroups(FALSE), m_bInTabUpdate(FALSE), m_bMDITabIcons(FALSE), m_uiFullScreenCmd(0),
       m_uiViewToolbarsMenuEntryID(0), m_uiUserToolbarFirst(0), m_uiUserToolbarLast(0), m_bFullScreen(FALSE),
       m_bFullScreenMainMenu(TRUE), m_bLoadDockState(TRUE), m_rectFullScreenOld(0, 0, 0, 0),
-      m_bViewMenuShowsToolbarsOnly(FALSE) {}
+      m_bViewMenuShowsToolbarsOnly(FALSE), m_pRibbonBar(NULL) {}
 
 CMDIFrameWndEx::~CMDIFrameWndEx() { _AfxDeleteUserToolbars(m_lstUserToolbars); }
 
@@ -404,7 +413,9 @@ BOOL CMDIFrameWndEx::LoadFrame(UINT nIDResource, DWORD dwDefaultStyle, CWnd* pPa
   if (!CMDIFrameWnd::LoadFrame(nIDResource, dwDefaultStyle, pParentWnd, pContext)) return FALSE;
   CMFCMenuBar* pMenuBar = GetMenuBar();
   if (pMenuBar != NULL && m_hMenuDefault == NULL) m_hMenuDefault = pMenuBar->GetDefaultMenu();
-  _AfxMoveMenuToBar(this, pMenuBar, m_hMenuDefault);
+  // The ribbon took the frame's menu when it was made.
+  if (m_pRibbonBar != NULL && m_hMenuDefault == NULL) m_hMenuDefault = m_pRibbonBar->_GetSavedMenu();
+  _AfxMoveMenuToBar(this, pMenuBar, m_hMenuDefault, m_pRibbonBar);
   return TRUE;
 }
 
@@ -606,7 +617,7 @@ void CMDIFrameWndEx::OnUpdateFrameMenu(HMENU hMenuAlt) {
   _OnChildMenuChanged();
 }
 
-void CMDIFrameWndEx::_OnChildMenuChanged() { _AfxMoveMenuToBar(this, GetMenuBar(), m_hMenuDefault); }
+void CMDIFrameWndEx::_OnChildMenuChanged() { _AfxMoveMenuToBar(this, GetMenuBar(), m_hMenuDefault, m_pRibbonBar); }
 
 BOOL CMDIFrameWndEx::PreTranslateMessage(MSG* pMsg) {
   if (_AfxMenuBarKeys(GetMenuBar(), pMsg)) return TRUE;

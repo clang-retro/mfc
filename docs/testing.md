@@ -9,7 +9,8 @@ when there is no display. For a Linux or macOS target it builds `core`,
 `docobtest`, `linktest`, `bindtest`, `richtest`, `richsrvtest`,
 `autotest`, `srvtest`, `atlwintest`, `atltest`, `conntest`, `ctltest`,
 `wltest`, `dragtest`, `daotest`, `dvtest`, `htmltest`, `atlctltest`,
-`atlutiltest`, `cdlgtest`, `vistatest`, `fptest`, `fpctrltest`, `iotest`, `dpitest`, `imetest`, `audiotest`,
+`atlutiltest`, `cdlgtest`, `vistatest`, `fptest`, `fpctrltest`, `fpframetest`,
+`fpribbontest`, `iotest`, `dpitest`, `imetest`, `audiotest`,
 `wtltest`, `sstest` and `hlptest` against
 the portable layer, and `exttest`, `core`, `sditest`,
 `dlgtest` and `dlltest` again with the shared libraries
@@ -422,6 +423,18 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
   auto-hidden, slid out and back. Then a CMDIFrameWndEx with MDI tabs:
   a tab for each child, picking a tab activates its child, a new title
   shows on its tab, a closed child takes its tab with it.
+* `fpribbontest` (Windows, Linux and macOS): the Feature Pack's ribbon.
+  A CFrameWndEx with a CMFCRibbonBar in place of its menu and a
+  CMFCRibbonStatusBar: the layout, clicks on large and small buttons, a
+  buttons group and a panel's launch button running their commands on
+  the frame, the frame's update handlers disabling and checking them,
+  the quick access toolbar, the combo and edit boxes (real controls in
+  the ribbon: a pick, typing, Enter, the spin buttons), the gallery
+  picked in place and from its popup, the color button, the slider and
+  the undo button, a context category shown and hidden, panels
+  collapsing in a narrow frame and one dropping down to run a command
+  from there, the ribbon minimized with a category dropping down from
+  its tab, and the status bar's panes, slider and the frame's prompts.
 * `atlutiltest`: ATL's utility headers in a program without MFC: CString
   from `atlstr.h` (formatting, string resources, conversions, errors as
   CAtlException); CSimpleArray and CSimpleMap; CAtlArray, CAtlList,

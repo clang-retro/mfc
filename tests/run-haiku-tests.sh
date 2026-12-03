@@ -40,6 +40,7 @@ mkdir -p "$T/a" "$T/u" "$T/winhelp"
 # hlptest reads the help files of tests/winhelp.
 cp tests/winhelp/*.hlp tests/winhelp/*.cnt "$T/winhelp/"
 python3 tests/gen-toolbar-bmp.py "$T/toolbar.bmp" 6 || exit 1
+python3 tests/gen-toolbar-bmp.py "$T/toolbar32.bmp" 6 2 || exit 1
 # llvm-rc compiles the resources: the one in BIN, on the PATH, or one
 # that came with an LLVM installed beside the system compiler.
 RC_NATIVE=${BIN:+$BIN/}llvm-rc
