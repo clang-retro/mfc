@@ -151,6 +151,21 @@
   (ENDSESSION_CLOSEAPP) and in the recovery callback, the list of the
   run in the profile, and, in the next run, the autosaved documents
   restored as "[Recovered]" and the others reopened.
+* `afxanimationcontroller.h`: the animation classes (MFC 10).
+  CAnimationController keeps groups of animation objects
+  (CAnimationValue, CAnimationPoint, CAnimationSize, CAnimationColor,
+  CAnimationRect) whose variables take transitions (accelerate and
+  decelerate, constant, cubic, discrete, instantaneous, linear, linear
+  from a speed, parabolic, reversal, the two sinusoidal ones, smooth
+  stop, and CCustomTransition over a CCustomInterpolator) and keyframes
+  (CKeyFrame, after a transition or at an offset); AnimateGroup makes the
+  group's storyboard and schedules it, and the timer plays it, painting
+  the related window. The manager, storyboard, variable, timer and
+  priority comparison events reach the controller's virtual functions.
+  Where Windows has no Windows Animation (before Windows 7), or what it
+  has does not animate (Wine's), the library's own manager, timer,
+  transition library and factory take its place behind the same COM
+  interfaces. Not on the portable layer yet.
 * `afxcmn.h`, `afxcview.h`: the common controls (CReBarCtrl,
   CLinkCtrl, CPagerCtrl and CDragListBox among them), CImageList,
   CListView, CTreeView. CButton has the comctl32 6 and Vista messages

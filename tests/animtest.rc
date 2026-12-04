@@ -1,0 +1,8 @@
+// animtest.rc - resources for animtest (a windowed test).
+#include <windows.h>
+#include <afxres.h>
+
+STRINGTABLE
+BEGIN
+  AFX_IDS_IDLEMESSAGE "Ready"
+END
