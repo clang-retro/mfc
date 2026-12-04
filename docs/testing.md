@@ -464,6 +464,16 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
   and keeping the list and the autosave file, then a restarted run
   restoring that document as "[Recovered]" and reopening the saved one,
   and a run that ends normally leaving nothing behind.
+* `animtest`: the animation classes. A value animated by a linear
+  transition, checked at times given to the manager; each transition of
+  the library; a point whose second transition starts at a keyframe
+  after the first, a fixed-size rectangle moved between two keyframes,
+  and a color; a custom transition; the manager, storyboard and value
+  events on a controller; under it, a storyboard repeating between
+  keyframes until concluded, a newer storyboard taking a variable over,
+  and a variable's bound and rounding; and an animation played by the
+  timer, painting its window each frame until it ends and the timer
+  stops.
 * `atlutiltest`: ATL's utility headers in a program without MFC: CString
   from `atlstr.h` (formatting, string resources, conversions, errors as
   CAtlException); CSimpleArray and CSimpleMap; CAtlArray, CAtlList,
