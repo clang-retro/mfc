@@ -474,6 +474,14 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
   and a variable's bound and rounding; and an animation played by the
   timer, painting its window each frame until it ends and the timer
   stops.
+* `layouttest`: dynamic layout. A resizable dialog with an
+  AFX_DIALOG_LAYOUT resource, its controls moved and sized by their
+  percentages as it grows, back in place at and below its first size,
+  and still once the layout is turned off; dialogs with no layout and
+  with one in which nothing moves; and a window whose layout the
+  program builds with AddItem (by ID and by handle, not twice, not for
+  a window that is not its child), an item added after the window grew,
+  and a least size below the first one.
 * `d2dtest`: the Direct2D classes. The helper structures; the factories,
   made once, with a fallback that cannot be made leaving the system's
   Direct2D; a path geometry made through a sink, with its bounds, hit

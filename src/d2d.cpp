@@ -110,16 +110,23 @@ BOOL _AFX_D2D_STATE::InitD2D(D2D1_FACTORY_TYPE d2dFactoryType, DWRITE_FACTORY_TY
     }
   }
   if (m_pDirect2dFactory == NULL) return FALSE;
-  // DirectWrite: the system's, else the program's. Without either, only
-  // the text does not draw.
-  if (m_hinstDWriteDLL == NULL) m_hinstDWriteDLL = ::LoadLibraryA("dwrite.dll");
-  if (m_hinstDWriteDLL != NULL) {
-    _AFX_PFN_DWRITECREATEFACTORY pfnDWrite =
-        (_AFX_PFN_DWRITECREATEFACTORY)(void*)::GetProcAddress(m_hinstDWriteDLL, "DWriteCreateFactory");
-    if (pfnDWrite == NULL || FAILED(pfnDWrite(writeFactoryType, _afxIidDWriteFactory, (IUnknown**)&m_pWriteFactory)))
-      m_pWriteFactory = NULL;
+  // DirectWrite: with the program's Direct2D, the program's first (its
+  // render targets know its text objects); else the system's. Without
+  // either, only the text does not draw.
+  if (m_bFallback && _afxPfnDWriteFallback != NULL &&
+      FAILED(_afxPfnDWriteFallback(writeFactoryType, _afxIidDWriteFactory, (IUnknown**)&m_pWriteFactory)))
+    m_pWriteFactory = NULL;
+  if (m_pWriteFactory == NULL) {
+    if (m_hinstDWriteDLL == NULL) m_hinstDWriteDLL = ::LoadLibraryA("dwrite.dll");
+    if (m_hinstDWriteDLL != NULL) {
+      _AFX_PFN_DWRITECREATEFACTORY pfnDWrite =
+          (_AFX_PFN_DWRITECREATEFACTORY)(void*)::GetProcAddress(m_hinstDWriteDLL, "DWriteCreateFactory");
+      if (pfnDWrite == NULL ||
+          FAILED(pfnDWrite(writeFactoryType, _afxIidDWriteFactory, (IUnknown**)&m_pWriteFactory)))
+        m_pWriteFactory = NULL;
+    }
   }
-  if (m_pWriteFactory == NULL && _afxPfnDWriteFallback != NULL &&
+  if (m_pWriteFactory == NULL && !m_bFallback && _afxPfnDWriteFallback != NULL &&
       FAILED(_afxPfnDWriteFallback(writeFactoryType, _afxIidDWriteFactory, (IUnknown**)&m_pWriteFactory)))
     m_pWriteFactory = NULL;
   HRESULT hr = ::CoCreateInstance(_afxClsidWICImagingFactory, NULL, CLSCTX_INPROC_SERVER, _afxIidWICImagingFactory,

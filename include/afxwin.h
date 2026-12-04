@@ -102,6 +102,7 @@ class COleDataObject;
 typedef DWORD DROPEFFECT;
 class CWnd;
 class CRenderTarget;
+class CMFCDynamicLayout;
 class CHwndRenderTarget;
 class CDCRenderTarget;
 class CDialog;
@@ -1450,6 +1451,19 @@ public:
   CDCRenderTarget* GetDCRenderTarget();
 #endif
   CRenderTarget* m_pRenderTarget;  // the window's Direct2D target, or NULL
+
+#ifndef _AFX_WIN16
+  // Dynamic layout (MFC 14): the child windows follow the window's size
+  // (afxlayout.h). A dialog or form view loads its AFX_DIALOG_LAYOUT
+  // resource; others call EnableDynamicLayout and add the items.
+  void EnableDynamicLayout(BOOL bEnable = TRUE);
+  BOOL IsDynamicLayoutEnabled() const { return m_pDynamicLayout != NULL; }
+  CMFCDynamicLayout* GetDynamicLayout() { return m_pDynamicLayout; }
+  void InitDynamicLayout();
+  BOOL LoadDynamicLayoutResource(LPCTSTR lpszResourceName);
+  void ResizeDynamicLayout();
+#endif
+  CMFCDynamicLayout* m_pDynamicLayout;  // the window's layout, or NULL
 
   virtual BOOL Create(LPCTSTR lpszClassName, LPCTSTR lpszWindowName, DWORD dwStyle,
                       const RECT& rect, CWnd* pParentWnd, UINT nID,
@@ -3566,6 +3580,10 @@ inline UINT _AfxCtlType(UINT msg) {
 // So does CDataRecoveryHandler, the restart manager's side of the
 // documents.
 #include <afxdatarecovery.h>
+// And dynamic layout, for CWnd::EnableDynamicLayout.
+#ifndef _AFX_WIN16
+#include <afxlayout.h>
+#endif
 // And the Direct2D classes, for CWnd::EnableD2DSupport.
 #if !defined(_AFX_WIN16) && !defined(_WINPORT)
 #include <afxrendertarget.h>

@@ -208,6 +208,10 @@ void CDialog::EndDialog(int nResult) {
 
 LRESULT CDialog::HandleInitDialog(WPARAM, LPARAM) {
   PreInitDialog();
+#ifndef _AFX_WIN16
+  // The template's layout, if it has one (MFC 14).
+  if (m_lpszTemplateName != NULL) LoadDynamicLayoutResource(m_lpszTemplateName);
+#endif
   // The default processing calls AfxDlgProc, which calls OnInitDialog.
   return Default();
 }

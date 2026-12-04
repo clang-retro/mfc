@@ -22,15 +22,19 @@ const TCHAR _afxWndMDIFrame[] = AFX_WNDMDIFRAME;
 const TCHAR _afxWndFrameOrView[] = AFX_WNDFRAMEORVIEW;
 
 CWnd::CWnd()
-    : m_hWnd(NULL), m_pDropTarget(NULL), m_pCtrlCont(NULL), m_pCtrlSite(NULL), m_pOccDialogInfo(NULL), m_pRenderTarget(NULL), m_pfnSuper(NULL), m_hWndOwner(NULL), m_nFlags(0), m_nModalResult(0) {}
+    : m_hWnd(NULL), m_pDropTarget(NULL), m_pCtrlCont(NULL), m_pCtrlSite(NULL), m_pOccDialogInfo(NULL), m_pRenderTarget(NULL), m_pDynamicLayout(NULL), m_pfnSuper(NULL), m_hWndOwner(NULL), m_nFlags(0), m_nModalResult(0) {}
 
 CWnd::CWnd(HWND hWnd)
-    : m_hWnd(hWnd), m_pDropTarget(NULL), m_pCtrlCont(NULL), m_pCtrlSite(NULL), m_pOccDialogInfo(NULL), m_pRenderTarget(NULL), m_pfnSuper(NULL), m_hWndOwner(NULL), m_nFlags(0), m_nModalResult(0) {}
+    : m_hWnd(hWnd), m_pDropTarget(NULL), m_pCtrlCont(NULL), m_pCtrlSite(NULL), m_pOccDialogInfo(NULL), m_pRenderTarget(NULL), m_pDynamicLayout(NULL), m_pfnSuper(NULL), m_hWndOwner(NULL), m_nFlags(0), m_nModalResult(0) {}
 
 CWnd::~CWnd() {
   // A hosted control's window object takes the control with it.
   if (m_pCtrlSite != NULL && _afxOccHooks != NULL) _afxOccHooks->pfnDestroyControl(this);
   if (m_pRenderTarget != NULL && _afxD2DHooks != NULL) _afxD2DHooks->pfnWndDelete(this);
+#ifndef _AFX_WIN16
+  delete m_pDynamicLayout;
+  m_pDynamicLayout = NULL;
+#endif
   if (m_hWnd != NULL && this != &wndTop && this != &wndBottom && this != &wndTopMost &&
       this != &wndNoTopMost) {
     // Destroying the C++ object first destroys the window it owns.
@@ -350,6 +354,16 @@ LRESULT CWnd::WindowProc(UINT message, WPARAM wParam, LPARAM lParam) {
   }
   if (!OnWndMsg(message, wParam, lParam, &lResult))
     lResult = DefWindowProc(message, wParam, lParam);
+#ifndef _AFX_WIN16
+  // The child windows follow the new size; the layout goes with the
+  // window.
+  if (m_pDynamicLayout != NULL) {
+    if (message == WM_SIZE)
+      ResizeDynamicLayout();
+    else if (message == WM_DESTROY)
+      EnableDynamicLayout(FALSE);
+  }
+#endif
   // The hosted controls close after the window's own OnDestroy.
   if (message == WM_DESTROY && m_pCtrlCont != NULL && _afxOccHooks != NULL)
     _afxOccHooks->pfnDestroy(this);

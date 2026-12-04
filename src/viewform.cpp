@@ -63,6 +63,9 @@ BOOL CFormView::Create(LPCTSTR lpszClassName, LPCTSTR lpszWindowName, DWORD dwRe
 
   ExecuteDlgInit(m_lpszTemplateName);
   SetDlgCtrlID(nID);
+#ifndef _AFX_WIN16
+  LoadDynamicLayoutResource(m_lpszTemplateName);
+#endif
 
   // The form scrolls when the view is smaller than the template.
   CRect rectTemplate;
