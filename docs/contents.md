@@ -166,6 +166,13 @@
   has does not animate (Wine's), the library's own manager, timer,
   transition library and factory take its place behind the same COM
   interfaces. Not on the portable layer yet.
+* `afxlayout.h`: dynamic layout (MFC 14). CMFCDynamicLayout moves and
+  sizes a window's child windows as it is resized, each by a percentage
+  of the change in its size (MoveSettings, SizeSettings), not below a
+  least size (by default the first one). A dialog, property page or form
+  view loads the AFX_DIALOG_LAYOUT resource of its template; any window
+  can call CWnd::EnableDynamicLayout and add items, by handle or ID, at
+  any size. Not on 16-bit Windows.
 * `afxrendertarget.h`: the Direct2D classes (MFC 10). CHwndRenderTarget,
   CDCRenderTarget and CBitmapRenderTarget over CRenderTarget (shapes,
   geometries, meshes, bitmaps, text, layers, clips, transforms); the
