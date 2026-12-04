@@ -254,6 +254,7 @@ CDocument* CSingleDocTemplate::OpenDocumentFile(LPCTSTR lpszPathName, BOOL bAddT
       if (bCreated) pFrame->DestroyWindow();  // takes the document with it
       return NULL;
     }
+    pDocument->OnDocumentEvent(CDocument::onAfterNewDocument);
   } else {
     CWaitCursor wait;
     BOOL bWasModified = pDocument->IsModified();
@@ -276,6 +277,7 @@ CDocument* CSingleDocTemplate::OpenDocumentFile(LPCTSTR lpszPathName, BOOL bAddT
       return NULL;
     }
     pDocument->SetPathName(lpszPathName, bAddToMRU);
+    pDocument->OnDocumentEvent(CDocument::onAfterOpenDocument);
   }
 
   CWinThread* pThread = AfxGetThread();
@@ -366,6 +368,7 @@ CDocument* CMultiDocTemplate::OpenDocumentFile(LPCTSTR lpszPathName, BOOL bAddTo
       return NULL;
     }
     m_nUntitledCount++;
+    pDocument->OnDocumentEvent(CDocument::onAfterNewDocument);
   } else {
     CWaitCursor wait;
     if (!pDocument->OnOpenDocument(lpszPathName)) {
@@ -373,6 +376,7 @@ CDocument* CMultiDocTemplate::OpenDocumentFile(LPCTSTR lpszPathName, BOOL bAddTo
       return NULL;
     }
     pDocument->SetPathName(lpszPathName, bAddToMRU);
+    pDocument->OnDocumentEvent(CDocument::onAfterOpenDocument);
   }
 
   InitialUpdateFrame(pFrame, pDocument, bMakeVisible);

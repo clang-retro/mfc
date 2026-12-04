@@ -728,8 +728,21 @@ void CFrameWnd::OnDestroy() {
 
 BOOL CFrameWnd::OnQueryEndSession() {
   CWinApp* pApp = AfxGetApp();
-  if (pApp != NULL && pApp->m_pMainWnd == this) return pApp->SaveAllModified();
-  return TRUE;
+  if (pApp == NULL || pApp->m_pMainWnd != this) return TRUE;
+#ifndef _AFX_WIN16
+  // The restart manager closes the program (ENDSESSION_CLOSEAPP) to start
+  // it again: no questions; the documents are autosaved and listed for
+  // the next run instead.
+  const MSG* pMsg = GetCurrentMessage();
+  CDataRecoveryHandler* pHandler = pApp->GetDataRecoveryHandler();
+  if (pHandler != NULL && pMsg != NULL && (pMsg->lParam & 0x00000001 /*ENDSESSION_CLOSEAPP*/)) {
+    pHandler->SetShutdownByRestartManager(TRUE);
+    if (pApp->SupportsAutosaveAtRestart()) pHandler->AutosaveAllDocumentInfo();
+    pHandler->SaveOpenDocumentList();
+    return TRUE;
+  }
+#endif
+  return pApp->SaveAllModified();
 }
 
 void CFrameWnd::OnEndSession(BOOL bEnding) {
