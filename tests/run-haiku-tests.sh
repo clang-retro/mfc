@@ -31,7 +31,7 @@ CXX=${BIN:+$BIN/}clang++
 HAIKU_IMAGE=${HAIKU_IMAGE:-}
 HAIKU_VM=${HAIKU_VM:-../unix-sdk/haiku/tools/haiku-vm.py}
 PORT=${HAIKU_VM_PORT:-8765}
-TESTS=${HAIKU_TESTS:-"core memtest wintest disptest isapitest dlgtest sditest mditest cmntest splittest docktest rvtest socktest occtest dlltest oletest iptest docobtest linktest bindtest richtest richsrvtest autotest srvtest atlwintest atltest conntest ctltest wltest dragtest daotest dvtest htmltest atlctltest atlutiltest comdeftest fptest fpctrltest win7test cdlgtest vistatest iotest dpitest imetest sstest hlptest gltest odbctest inettest atlnettest wtltest audiotest devsoundtest hkdesktoptest"}
+TESTS=${HAIKU_TESTS:-"core memtest wintest disptest isapitest dlgtest sditest mditest cmntest splittest docktest rvtest socktest occtest dlltest oletest iptest docobtest linktest bindtest richtest richsrvtest autotest srvtest atlwintest atltest conntest ctltest wltest dragtest daotest dvtest htmltest atlctltest atlutiltest comdeftest fptest fpctrltest win7test rmtest cdlgtest vistatest iotest dpitest imetest sstest hlptest gltest odbctest inettest atlnettest wtltest audiotest devsoundtest hkdesktoptest"}
 # WTL's headers, for wtltest (tools/fetch-wtl.sh puts them here).
 WTL_INCLUDE=${WTL_INCLUDE:-build/wtl/include}
 

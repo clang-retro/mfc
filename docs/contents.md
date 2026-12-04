@@ -140,6 +140,17 @@
   to the shell's recent documents under the application ID. Before
   Windows 7 the calls do nothing; so do they without a taskbar, on the
   portable layer.
+* The restart manager and application recovery (MFC 10):
+  `CWinApp::m_dwRestartManagerSupportFlags` (AFX_RESTART_MANAGER_*),
+  RegisterWithRestartManager (RegisterApplicationRestart and the
+  recovery callback, found when the program runs, Vista and later),
+  the `/RestartByRestartManager:<id>` command line, and
+  CDataRecoveryHandler (`afxdatarecovery.h`, from `afxwin.h`): the
+  record of the open documents kept through CDocument::OnDocumentEvent,
+  autosaving at an interval, at the restart manager's WM_QUERYENDSESSION
+  (ENDSESSION_CLOSEAPP) and in the recovery callback, the list of the
+  run in the profile, and, in the next run, the autosaved documents
+  restored as "[Recovered]" and the others reopened.
 * `afxcmn.h`, `afxcview.h`: the common controls (CReBarCtrl,
   CLinkCtrl, CPagerCtrl and CDragListBox among them), CImageList,
   CListView, CTreeView. CButton has the comctl32 6 and Vista messages

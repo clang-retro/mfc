@@ -10,7 +10,7 @@ when there is no display. For a Linux or macOS target it builds `core`,
 `autotest`, `srvtest`, `atlwintest`, `atltest`, `conntest`, `ctltest`,
 `wltest`, `dragtest`, `daotest`, `dvtest`, `htmltest`, `atlctltest`,
 `atlutiltest`, `cdlgtest`, `vistatest`, `fptest`, `fpctrltest`, `fpframetest`,
-`fpribbontest`, `win7test`, `iotest`, `dpitest`, `imetest`, `audiotest`,
+`fpribbontest`, `win7test`, `rmtest`, `iotest`, `dpitest`, `imetest`, `audiotest`,
 `wtltest`, `sstest` and `hlptest` against
 the portable layer, and `exttest`, `core`, `sditest`,
 `dlgtest` and `dlltest` again with the shared libraries
@@ -444,6 +444,15 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
   own, less the item the user removed, committed by CommitList or by the
   destructor, or aborted. On the portable layer it checks that the calls
   do nothing.
+* `rmtest` (Windows, Linux and macOS): the restart manager. An MDI
+  program with every AFX_RESTART_MANAGER_* flag: the
+  `/RestartByRestartManager:<id>` command line, the data recovery
+  handler told of each new, saved and closed document, a changed
+  untitled document autosaved (and left changed), the restart manager's
+  WM_QUERYENDSESSION (ENDSESSION_CLOSEAPP) answered without questions
+  and keeping the list and the autosave file, then a restarted run
+  restoring that document as "[Recovered]" and reopening the saved one,
+  and a run that ends normally leaving nothing behind.
 * `atlutiltest`: ATL's utility headers in a program without MFC: CString
   from `atlstr.h` (formatting, string resources, conversions, errors as
   CAtlException); CSimpleArray and CSimpleMap; CAtlArray, CAtlList,

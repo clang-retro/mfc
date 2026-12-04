@@ -46,6 +46,9 @@ CWinApp::CWinApp(LPCTSTR lpszAppName) {
   m_lpfnDaoTerm = NULL;
   m_pszAppID = NULL;
   m_bTaskbarInteractionEnabled = TRUE;
+  m_dwRestartManagerSupportFlags = 0;
+  m_nAutosaveInterval = 5 * 60 * 1000;
+  m_pDataRecoveryHandler = NULL;
 
   // The application object is the main thread's CWinThread.
   m_bAutoDelete = FALSE;
@@ -58,6 +61,10 @@ CWinApp::CWinApp(LPCTSTR lpszAppName) {
 }
 
 CWinApp::~CWinApp() {
+  // The handler cleans up the record of this run (when the run ends
+  // normally), which needs the profile settings below.
+  delete m_pDataRecoveryHandler;
+  m_pDataRecoveryHandler = NULL;
   delete m_pDocManager;
   m_pDocManager = NULL;
   delete m_pRecentFileList;
@@ -200,6 +207,14 @@ int CWinApp::ExitInstance() {
 BOOL CWinApp::OnIdle(LONG lCount) {
   if (lCount <= 0) {
     CWinThread::OnIdle(lCount);
+#ifndef _AFX_WIN16
+    // Keep the record of the open documents current, for a run that
+    // fails without the recovery callback getting to run.
+    if (m_pDataRecoveryHandler != NULL && m_pDataRecoveryHandler->GetSaveDocumentInfoOnIdle()) {
+      m_pDataRecoveryHandler->SaveOpenDocumentList();
+      m_pDataRecoveryHandler->SetSaveDocumentInfoOnIdle(FALSE);
+    }
+#endif
     if (m_pDocManager != NULL) {
       POSITION pos = m_pDocManager->GetFirstDocTemplatePosition();
       while (pos != NULL) m_pDocManager->GetNextDocTemplate(pos)->OnIdle();
@@ -560,7 +575,18 @@ void CWinApp::ParseCommandLine(CCommandLineInfo& rCmdInfo) {
 
 BOOL CWinApp::ProcessShellCommand(CCommandLineInfo& rCmdInfo) {
   BOOL bResult = TRUE;
+  // The restart manager: register the program, under the identifier of
+  // the run it restarts when there is one.
+  if (SupportsRestartManager() || SupportsApplicationRecovery())
+    RegisterWithRestartManager(SupportsApplicationRecovery(), rCmdInfo.m_strRestartIdentifier);
   switch (rCmdInfo.m_nShellCommand) {
+    case CCommandLineInfo::RestartByRestartManager:
+      // The documents of the last run, or a new one when there are none.
+      if (!RestartInstance()) {
+        if (!AfxGetApp()->OnCmdMsg(ID_FILE_NEW, 0, NULL, NULL)) OnFileNew();
+      }
+      if (m_pMainWnd == NULL) bResult = FALSE;
+      break;
     case CCommandLineInfo::FileNew:
       if (!AfxGetApp()->OnCmdMsg(ID_FILE_NEW, 0, NULL, NULL)) OnFileNew();
       if (m_pMainWnd == NULL) bResult = FALSE;
@@ -625,6 +651,10 @@ void CCommandLineInfo::ParseParamFlag(const char* pszParam) {
     m_nShellCommand = AppUnregister;
   else if (lstrcmpiA(pszParam, "dde") == 0)
     m_nShellCommand = FileDDE;
+  else if (CStringA(pszParam).Left(24).CompareNoCase("RestartByRestartManager:") == 0) {
+    m_nShellCommand = RestartByRestartManager;
+    m_strRestartIdentifier = CString(pszParam + 24);
+  }
   else if (lstrcmpiA(pszParam, "Embedding") == 0) {
     m_bRunEmbedded = TRUE;
     AfxOleSetUserCtrl(FALSE);
@@ -727,6 +757,164 @@ void CWinApp::SetAppID(LPCTSTR lpcszAppID) {
   typedef HRESULT(WINAPI * PFN)(PCWSTR);
   PFN pfn = (PFN)(void*)_AfxShellProc("SetCurrentProcessExplicitAppUserModelID");
   if (pfn != NULL && m_pszAppID != NULL) pfn(CStringW(m_pszAppID));
+#endif
+}
+
+// ---------------------------------------------------------------------
+// The restart manager and application recovery (Vista and later)
+
+#if !defined(_AFX_WIN16) && !defined(_WINPORT)
+static FARPROC _AfxKernelProc(LPCSTR lpszName) {
+  HMODULE hKernel = ::GetModuleHandle(_T("kernel32.dll"));
+  return hKernel != NULL ? ::GetProcAddress(hKernel, lpszName) : NULL;
+}
+#endif
+
+#ifndef _AFX_WIN16
+// The recovery callback Windows calls (on a thread of its own) when the
+// program fails or hangs.
+static DWORD WINAPI _AfxApplicationRecoveryCallback(PVOID pvParam) {
+  CWinApp* pApp = AfxGetApp();
+  return pApp != NULL ? pApp->ApplicationRecoveryCallback(pvParam) : 0;
+}
+
+// A new restart identifier: a GUID, as text.
+static CString _AfxNewRestartIdentifier() {
+  GUID guid;
+  CString str;
+  if (SUCCEEDED(::CoCreateGuid(&guid))) {
+    str.Format(_T("%08lX-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X"), (unsigned long)guid.Data1,
+               guid.Data2, guid.Data3, guid.Data4[0], guid.Data4[1], guid.Data4[2], guid.Data4[3],
+               guid.Data4[4], guid.Data4[5], guid.Data4[6], guid.Data4[7]);
+  } else {
+    str.Format(_T("%08lX-%08lX"), (unsigned long)::GetTickCount(), (unsigned long)::GetCurrentProcessId());
+  }
+  return str;
+}
+#endif
+
+/// Registers the program with the restart manager, to be started again
+/// with /RestartByRestartManager:<identifier> (a new identifier when
+/// strRestartIdentifier is empty), and its recovery callback.
+HRESULT CWinApp::RegisterWithRestartManager(BOOL bRegisterRecoveryCallback,
+                                            const CString& strRestartIdentifier) {
+#ifndef _AFX_WIN16
+  CString strID = strRestartIdentifier;
+  if (strID.IsEmpty()) strID = _AfxNewRestartIdentifier();
+  CDataRecoveryHandler* pHandler = GetDataRecoveryHandler();
+  if (pHandler != NULL) pHandler->SetRestartIdentifier(strID);
+  CStringW strArgs = L"/RestartByRestartManager:";
+  strArgs += CStringW(strID);
+  return RegisterWithRestartManager(strArgs, 0,
+                                    bRegisterRecoveryCallback ? _AfxApplicationRecoveryCallback : NULL,
+                                    NULL, 5000 /*RECOVERY_DEFAULT_PING_INTERVAL*/, 0);
+#else
+  (void)bRegisterRecoveryCallback;
+  (void)strRestartIdentifier;
+  return E_NOTIMPL;
+#endif
+}
+
+/// Registers the command line Windows starts the program again with
+/// (RegisterApplicationRestart) and the recovery callback
+/// (RegisterApplicationRecoveryCallback). E_NOTIMPL before Vista.
+HRESULT CWinApp::RegisterWithRestartManager(LPCWSTR pwzCommandLineArgs, DWORD dwRestartFlags,
+                                            APPLICATION_RECOVERY_CALLBACK pRecoveryCallback,
+                                            LPVOID lpvParam, DWORD dwPingInterval,
+                                            DWORD dwCallbackFlags) {
+#if !defined(_AFX_WIN16) && !defined(_WINPORT)
+  typedef HRESULT(WINAPI * PFNRESTART)(PCWSTR, DWORD);
+  typedef HRESULT(WINAPI * PFNRECOVERY)(APPLICATION_RECOVERY_CALLBACK, PVOID, DWORD, DWORD);
+  PFNRESTART pfnRestart = (PFNRESTART)(void*)_AfxKernelProc("RegisterApplicationRestart");
+  PFNRECOVERY pfnRecovery =
+      (PFNRECOVERY)(void*)_AfxKernelProc("RegisterApplicationRecoveryCallback");
+  if (pfnRestart == NULL) return E_NOTIMPL;
+  HRESULT hr = S_OK;
+  if (SupportsRestartManager()) hr = pfnRestart(pwzCommandLineArgs, dwRestartFlags);
+  if (SUCCEEDED(hr) && pRecoveryCallback != NULL && pfnRecovery != NULL)
+    hr = pfnRecovery(pRecoveryCallback, lpvParam, dwPingInterval, dwCallbackFlags);
+  return hr;
+#else
+  (void)pwzCommandLineArgs;
+  (void)dwRestartFlags;
+  (void)pRecoveryCallback;
+  (void)lpvParam;
+  (void)dwPingInterval;
+  (void)dwCallbackFlags;
+  return E_NOTIMPL;
+#endif
+}
+
+/// The program failed: autosave the documents and keep the list of them
+/// for the next run, then tell Windows the recovery is done.
+DWORD CWinApp::ApplicationRecoveryCallback(LPVOID lpvParam) {
+  (void)lpvParam;
+#ifndef _AFX_WIN16
+  CDataRecoveryHandler* pHandler = GetDataRecoveryHandler();
+  if (pHandler != NULL) {
+    pHandler->SetShutdownByRestartManager(TRUE);
+    if (SupportsAutosaveAtInterval() || SupportsAutosaveAtRestart())
+      pHandler->AutosaveAllDocumentInfo();
+    pHandler->SaveOpenDocumentList();
+  }
+#ifndef _WINPORT
+  typedef void(WINAPI * PFNFINISHED)(BOOL);
+  PFNFINISHED pfn = (PFNFINISHED)(void*)_AfxKernelProc("ApplicationRecoveryFinished");
+  if (pfn != NULL) pfn(TRUE);
+#endif
+#endif
+  return 0;
+}
+
+/// The application's data recovery handler, made on first use when the
+/// program takes part in the restart manager or recovery; NULL otherwise.
+CDataRecoveryHandler* CWinApp::GetDataRecoveryHandler() {
+#ifndef _AFX_WIN16
+  if (m_pDataRecoveryHandler == NULL && (SupportsRestartManager() || SupportsApplicationRecovery())) {
+    m_pDataRecoveryHandler =
+        new CDataRecoveryHandler(m_dwRestartManagerSupportFlags, m_nAutosaveInterval);
+    m_pDataRecoveryHandler->Initialize();
+  }
+#endif
+  return m_pDataRecoveryHandler;
+}
+
+BOOL CWinApp::SupportsRestartManager() const {
+  return (m_dwRestartManagerSupportFlags & AFX_RESTART_MANAGER_SUPPORT_RESTART) != 0;
+}
+BOOL CWinApp::SupportsApplicationRecovery() const {
+  return (m_dwRestartManagerSupportFlags & AFX_RESTART_MANAGER_SUPPORT_RECOVERY) != 0;
+}
+BOOL CWinApp::SupportsAutosaveAtInterval() const {
+  return (m_dwRestartManagerSupportFlags & AFX_RESTART_MANAGER_AUTOSAVE_AT_INTERVAL) != 0;
+}
+BOOL CWinApp::SupportsAutosaveAtRestart() const {
+  return (m_dwRestartManagerSupportFlags & AFX_RESTART_MANAGER_AUTOSAVE_AT_RESTART) != 0;
+}
+BOOL CWinApp::ReopenPreviousFilesAtRestart() const {
+  return (m_dwRestartManagerSupportFlags & AFX_RESTART_MANAGER_REOPEN_PREVIOUS_FILES) != 0;
+}
+BOOL CWinApp::RestoreAutosavedFilesAtRestart() const {
+  return (m_dwRestartManagerSupportFlags & AFX_RESTART_MANAGER_RESTORE_AUTOSAVED_FILES) != 0;
+}
+
+/// A run the restart manager started: opens the documents of the last
+/// run, their autosaved versions when the user wants them. FALSE when no
+/// document was opened.
+BOOL CWinApp::RestartInstance() {
+#ifndef _AFX_WIN16
+  CDataRecoveryHandler* pHandler = GetDataRecoveryHandler();
+  if (pHandler == NULL || !pHandler->ReadOpenDocumentList()) return FALSE;
+  BOOL bOpened = FALSE;
+  if (RestoreAutosavedFilesAtRestart()) {
+    pHandler->QueryRestoreAutosavedDocuments();
+    if (pHandler->RestoreAutosavedDocuments()) bOpened = TRUE;
+  }
+  if (ReopenPreviousFilesAtRestart() && pHandler->ReopenPreviousDocuments()) bOpened = TRUE;
+  pHandler->DeleteAllAutosavedFiles();  // those not restored
+  return bOpened;
+#else
+  return FALSE;
 #endif
 }
 

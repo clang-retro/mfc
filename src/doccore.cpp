@@ -288,6 +288,7 @@ void CDocument::OnCloseDocument() {
   m_bAutoDelete = bAutoDelete;
 
   DeleteContents();
+  OnDocumentEvent(onAfterCloseDocument);
   if (m_bAutoDelete) delete this;
 }
 
@@ -372,6 +373,7 @@ BOOL CDocument::DoSave(LPCTSTR lpszPathName, BOOL bReplace) {
   CWaitCursor wait;
   if (!OnSaveDocument(newName)) return FALSE;
   if (bReplace) SetPathName(newName);
+  OnDocumentEvent(onAfterSaveDocument);
   return TRUE;
 }
 
@@ -380,6 +382,30 @@ HMENU CDocument::GetDefaultMenu() { return NULL; }
 HACCEL CDocument::GetDefaultAccelerator() { return NULL; }
 
 void CDocument::OnIdle() {}
+
+/// Tells the application's data recovery handler (when there is one)
+/// that the document was made, opened, saved or closed.
+void CDocument::OnDocumentEvent(DocumentEvent deEvent) {
+#ifndef _AFX_WIN16
+  CWinApp* pApp = AfxGetApp();
+  CDataRecoveryHandler* pHandler = pApp != NULL ? pApp->GetDataRecoveryHandler() : NULL;
+  if (pHandler == NULL) return;
+  switch (deEvent) {
+    case onAfterNewDocument:
+    case onAfterOpenDocument:
+      pHandler->CreateDocumentInfo(this);
+      break;
+    case onAfterSaveDocument:
+      pHandler->UpdateDocumentInfo(this);
+      break;
+    case onAfterCloseDocument:
+      pHandler->RemoveDocumentInfo(this);
+      break;
+  }
+#else
+  (void)deEvent;
+#endif
+}
 
 BOOL CDocument::OnCmdMsg(UINT nID, int nCode, void* pExtra, AFX_CMDHANDLERINFO* pHandlerInfo) {
   if (CCmdTarget::OnCmdMsg(nID, nCode, pExtra, pHandlerInfo)) return TRUE;

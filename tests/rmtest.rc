@@ -1,0 +1,30 @@
+// rmtest.rc - resources for rmtest.
+#include <windows.h>
+#include <afxres.h>
+#include "rmtest.h"
+
+IDR_MAINFRAME MENU
+BEGIN
+  POPUP "&File"
+  BEGIN
+    MENUITEM "&New", ID_FILE_NEW
+    MENUITEM "E&xit", ID_APP_EXIT
+  END
+END
+
+IDR_NOTETYPE MENU
+BEGIN
+  POPUP "&File"
+  BEGIN
+    MENUITEM "&New", ID_FILE_NEW
+    MENUITEM "&Close", ID_FILE_CLOSE
+    MENUITEM "&Save", ID_FILE_SAVE
+    MENUITEM "E&xit", ID_APP_EXIT
+  END
+END
+
+STRINGTABLE
+BEGIN
+  IDR_MAINFRAME "RmTest"
+  IDR_NOTETYPE "\nNote\nNote\nNote Files (*.rmn)\n.rmn\nRmTest.Note\nNote Document"
+END

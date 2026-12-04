@@ -28,6 +28,29 @@
 // The Windows 7 taskbar button (MFC 10). The SDK declares ITaskbarList3
 // and its progress flags only for NTDDI_VERSION >= Windows 7 in some
 // versions; the frame needs just the interface's name and the flags.
+// The restart manager (MFC 10): what CWinApp::m_dwRestartManagerSupportFlags
+// can hold, and the recovery callback's type (the SDK's, from Vista).
+#define AFX_RESTART_MANAGER_SUPPORT_RESTART 0x01
+#define AFX_RESTART_MANAGER_SUPPORT_RECOVERY 0x02
+#define AFX_RESTART_MANAGER_AUTOSAVE_AT_RESTART 0x04
+#define AFX_RESTART_MANAGER_AUTOSAVE_AT_INTERVAL 0x08
+#define AFX_RESTART_MANAGER_REOPEN_PREVIOUS_FILES 0x10
+#define AFX_RESTART_MANAGER_RESTORE_AUTOSAVED_FILES 0x20
+#define AFX_RESTART_MANAGER_SUPPORT_NO_AUTOSAVE \
+  (AFX_RESTART_MANAGER_SUPPORT_RESTART | AFX_RESTART_MANAGER_REOPEN_PREVIOUS_FILES)
+#define AFX_RESTART_MANAGER_SUPPORT_ALL_ASPECTS                                               \
+  (AFX_RESTART_MANAGER_SUPPORT_RESTART | AFX_RESTART_MANAGER_SUPPORT_RECOVERY |              \
+   AFX_RESTART_MANAGER_AUTOSAVE_AT_RESTART | AFX_RESTART_MANAGER_AUTOSAVE_AT_INTERVAL |      \
+   AFX_RESTART_MANAGER_REOPEN_PREVIOUS_FILES | AFX_RESTART_MANAGER_RESTORE_AUTOSAVED_FILES)
+#define AFX_RESTART_MANAGER_SUPPORT_RESTART_ASPECTS                                       \
+  (AFX_RESTART_MANAGER_SUPPORT_RESTART | AFX_RESTART_MANAGER_AUTOSAVE_AT_RESTART |       \
+   AFX_RESTART_MANAGER_REOPEN_PREVIOUS_FILES | AFX_RESTART_MANAGER_RESTORE_AUTOSAVED_FILES)
+#define AFX_RESTART_MANAGER_SUPPORT_RECOVERY_ASPECTS                                       \
+  (AFX_RESTART_MANAGER_SUPPORT_RECOVERY | AFX_RESTART_MANAGER_AUTOSAVE_AT_INTERVAL |      \
+   AFX_RESTART_MANAGER_REOPEN_PREVIOUS_FILES | AFX_RESTART_MANAGER_RESTORE_AUTOSAVED_FILES)
+typedef DWORD(WINAPI* APPLICATION_RECOVERY_CALLBACK)(PVOID pvParameter);
+class CDataRecoveryHandler;
+
 struct ITaskbarList3;
 #if !defined(__ITaskbarList3_INTERFACE_DEFINED__)
 typedef enum TBPFLAG {
@@ -2949,6 +2972,12 @@ public:
   virtual void OnFinalRelease();
   virtual BOOL OnCmdMsg(UINT nID, int nCode, void* pExtra, AFX_CMDHANDLERINFO* pHandlerInfo);
 
+  // What happened to the document (MFC 10): new, opened, saved or closed.
+  // By default it tells the application's data recovery handler.
+  enum DocumentEvent { onAfterNewDocument, onAfterOpenDocument, onAfterSaveDocument,
+                       onAfterCloseDocument };
+  virtual void OnDocumentEvent(DocumentEvent deEvent);
+
   CString m_strTitle;
   CString m_strPathName;
   CDocTemplate* m_pDocTemplate;
@@ -3134,7 +3163,7 @@ public:
   BOOL m_bRunAutomated;
   BOOL m_bRegisterPerUser;
   enum { FileNew, FileOpen, FilePrint, FilePrintTo, FileDDE, AppRegister, AppUnregister,
-         FileNothing = -1 } m_nShellCommand;
+         RestartByRestartManager, FileNothing = -1 } m_nShellCommand;
   CString m_strFileName;
   CString m_strPrinterName;
   CString m_strDriverName;
@@ -3269,6 +3298,31 @@ public:
   BOOL IsTaskbarInteractionEnabled();
   LPCTSTR m_pszAppID;
   BOOL m_bTaskbarInteractionEnabled;
+
+  // The restart manager and application recovery (MFC 10, Vista and
+  // later). m_dwRestartManagerSupportFlags, set in the constructor, says
+  // what the program takes part in (AFX_RESTART_MANAGER_*); with any of
+  // them ProcessShellCommand registers the program, and a run started by
+  // the restart manager (RestartByRestartManager) opens the documents of
+  // the last one again.
+  DWORD m_dwRestartManagerSupportFlags;
+  int m_nAutosaveInterval;  // milliseconds
+  CDataRecoveryHandler* m_pDataRecoveryHandler;
+  virtual HRESULT RegisterWithRestartManager(BOOL bRegisterRecoveryCallback,
+                                             const CString& strRestartIdentifier);
+  virtual HRESULT RegisterWithRestartManager(LPCWSTR pwzCommandLineArgs, DWORD dwRestartFlags,
+                                             APPLICATION_RECOVERY_CALLBACK pRecoveryCallback,
+                                             LPVOID lpvParam, DWORD dwPingInterval,
+                                             DWORD dwCallbackFlags);
+  virtual DWORD ApplicationRecoveryCallback(LPVOID lpvParam);
+  virtual CDataRecoveryHandler* GetDataRecoveryHandler();
+  virtual BOOL SupportsRestartManager() const;
+  virtual BOOL SupportsApplicationRecovery() const;
+  virtual BOOL SupportsAutosaveAtInterval() const;
+  virtual BOOL SupportsAutosaveAtRestart() const;
+  virtual BOOL ReopenPreviousFilesAtRestart() const;
+  virtual BOOL RestoreAutosavedFilesAtRestart() const;
+  virtual BOOL RestartInstance();
 
   HGLOBAL m_hDevMode;
   HGLOBAL m_hDevNames;
@@ -3495,5 +3549,8 @@ inline UINT _AfxCtlType(UINT msg) {
 #ifndef _AFX_WIN16
 #include <afxtaskdialog.h>
 #endif
+// So does CDataRecoveryHandler, the restart manager's side of the
+// documents.
+#include <afxdatarecovery.h>
 
 #endif // __AFXWIN_H__
