@@ -44,6 +44,8 @@ CWinApp::CWinApp(LPCTSTR lpszAppName) {
   m_atomSystemTopic = 0;
   m_nNumPreviewPages = 0;
   m_lpfnDaoTerm = NULL;
+  m_pszAppID = NULL;
+  m_bTaskbarInteractionEnabled = TRUE;
 
   // The application object is the main thread's CWinThread.
   m_bAutoDelete = FALSE;
@@ -71,6 +73,7 @@ CWinApp::~CWinApp() {
   free((void*)m_pszHelpFilePath);
   free((void*)m_pszProfileName);
   free((void*)m_pszRegistryKey);
+  free((void*)m_pszAppID);
 
   AFX_MODULE_STATE* pModuleState = m_pModuleState;
   if (pModuleState->m_pCurrentWinApp == this) {
@@ -698,7 +701,54 @@ CDocument* CWinApp::OpenDocumentFile(LPCTSTR lpszFileName, BOOL bAddToMRU) {
 }
 
 void CWinApp::AddToRecentFileList(LPCTSTR lpszPathName) {
-  if (m_pRecentFileList != NULL) m_pRecentFileList->Add(lpszPathName);
+  if (m_pRecentFileList != NULL) m_pRecentFileList->Add(lpszPathName, m_pszAppID);
+}
+
+// ---------------------------------------------------------------------
+// The Windows 7 taskbar: the application ID and taskbar interaction.
+
+#if !defined(_AFX_WIN16) && !defined(_WINPORT)
+// shell32's function of the given name, or NULL before the Windows
+// version that has it.
+static FARPROC _AfxShellProc(LPCSTR lpszName) {
+  HMODULE hShell = ::GetModuleHandle(_T("shell32.dll"));
+  if (hShell == NULL) hShell = ::LoadLibrary(_T("shell32.dll"));
+  return hShell != NULL ? ::GetProcAddress(hShell, lpszName) : NULL;
+}
+#endif
+
+/// Names the process's taskbar group: the shell's explicit application
+/// ID (Windows 7 and later), which the jump list and the recent
+/// documents take too.
+void CWinApp::SetAppID(LPCTSTR lpcszAppID) {
+  free((void*)m_pszAppID);
+  m_pszAppID = _AfxStrDup(lpcszAppID);
+#if !defined(_AFX_WIN16) && !defined(_WINPORT)
+  typedef HRESULT(WINAPI * PFN)(PCWSTR);
+  PFN pfn = (PFN)(void*)_AfxShellProc("SetCurrentProcessExplicitAppUserModelID");
+  if (pfn != NULL && m_pszAppID != NULL) pfn(CStringW(m_pszAppID));
+#endif
+}
+
+/// Turns the taskbar interaction (the MDI children as taskbar tabs) on
+/// or off. Gives FALSE once the main window is made, as the taskbar has
+/// taken the windows by then.
+BOOL CWinApp::EnableTaskbarInteraction(BOOL bEnable) {
+  if (m_pMainWnd != NULL) return FALSE;
+  m_bTaskbarInteractionEnabled = bEnable;
+  return TRUE;
+}
+
+/// Whether the taskbar interaction is on: asked for, and Windows 7 or
+/// later (whose shell has explicit application IDs).
+BOOL CWinApp::IsTaskbarInteractionEnabled() {
+#if !defined(_AFX_WIN16) && !defined(_WINPORT)
+  static int nWin7 = -1;
+  if (nWin7 < 0) nWin7 = _AfxShellProc("SetCurrentProcessExplicitAppUserModelID") != NULL;
+  return m_bTaskbarInteractionEnabled && nWin7;
+#else
+  return FALSE;
+#endif
 }
 
 BOOL CWinApp::SaveAllModified() {
@@ -866,6 +916,42 @@ void CRecentFileList::Add(LPCTSTR lpszPathName) {
   }
   for (; iMRU > 0; iMRU--) m_arrNames[iMRU] = m_arrNames[iMRU - 1];
   m_arrNames[0] = szTemp;
+}
+
+/// Adds the file to the list and to the shell's recent documents, under
+/// the application ID when there is one (Windows 7), so that it shows in
+/// the jump list's Recent category.
+void CRecentFileList::Add(LPCTSTR lpszPathName, LPCTSTR lpszAppID) {
+  Add(lpszPathName);
+#if !defined(_AFX_WIN16) && !defined(_WINPORT)
+  typedef void(WINAPI * PFNADD)(UINT, LPCVOID);
+  PFNADD pfnAdd = (PFNADD)(void*)_AfxShellProc("SHAddToRecentDocs");
+  if (pfnAdd == NULL) return;
+  CStringW strPath(m_arrNames[0]);
+  if (lpszAppID != NULL && *lpszAppID != 0) {
+    typedef HRESULT(WINAPI * PFN)(PCWSTR, IBindCtx*, REFIID, void**);
+    PFN pfn = (PFN)(void*)_AfxShellProc("SHCreateItemFromParsingName");
+    static const IID iidShellItem = {
+        0x43826d1e, 0xe718, 0x42ee, {0xbc, 0x55, 0xa1, 0xe2, 0x61, 0xc3, 0x7b, 0xfe}};
+    IUnknown* psi = NULL;
+    if (pfn != NULL && SUCCEEDED(pfn(strPath, NULL, iidShellItem, (void**)&psi))) {
+      // SHARDAPPIDINFO: the item and the application ID.
+      struct {
+        IUnknown* psi;
+        PCWSTR pszAppID;
+      } info;
+      CStringW strAppID(lpszAppID);
+      info.psi = psi;
+      info.pszAppID = strAppID;
+      pfnAdd(4 /*SHARD_APPIDINFO*/, &info);
+      psi->Release();
+      return;
+    }
+  }
+  pfnAdd(3 /*SHARD_PATHW*/, (LPCWSTR)strPath);
+#else
+  (void)lpszAppID;
+#endif
 }
 
 void CRecentFileList::Remove(int nIndex) {

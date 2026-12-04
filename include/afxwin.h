@@ -23,6 +23,20 @@
 #include <commdlg.h>
 #include <shellapi.h>
 #include <ocidl.h>
+#include <shobjidl.h>
+#endif
+// The Windows 7 taskbar button (MFC 10). The SDK declares ITaskbarList3
+// and its progress flags only for NTDDI_VERSION >= Windows 7 in some
+// versions; the frame needs just the interface's name and the flags.
+struct ITaskbarList3;
+#if !defined(__ITaskbarList3_INTERFACE_DEFINED__)
+typedef enum TBPFLAG {
+  TBPF_NOPROGRESS = 0x0,
+  TBPF_INDETERMINATE = 0x1,
+  TBPF_NORMAL = 0x2,
+  TBPF_ERROR = 0x4,
+  TBPF_PAUSED = 0x8
+} TBPFLAG;
 #endif
 
 // Resource types MFC adds
@@ -2410,6 +2424,22 @@ public:
   void SetDockState(const CDockState& state);
   void GetDockState(CDockState& state) const;
 
+  // The Windows 7 taskbar button (MFC 10): a progress bar over it and a
+  // small icon in its corner. On older Windows, and without a taskbar,
+  // these do nothing. The frame keeps the state and gives it again when
+  // the taskbar (re)creates the button.
+  void SetProgressBarRange(int nRangeMin, int nRangeMax);
+  void SetProgressBarPosition(int nProgressPos);
+  void SetProgressBarState(TBPFLAG tbpFlags);
+  void SetTaskbarOverlayIcon(UINT nIDResource, LPCTSTR lpcszDescr);
+  BOOL SetTaskbarOverlayIcon(HICON hIcon, LPCTSTR lpcszDescr);
+  // The taskbar's ITaskbarList3, made on first use (NULL before Windows 7
+  // or without COM). The frame keeps the reference.
+  ITaskbarList3* _AfxGetTaskbarList3();
+  struct _AFX_FRAME_TASKBAR* m_pTaskbar;  // the button's state, made on first use
+  void _AfxTaskbarButtonCreated();
+  void _AfxReleaseTaskbar();
+
   virtual BOOL PreTranslateMessage(MSG* pMsg);
   virtual BOOL PreCreateWindow(CREATESTRUCT& cs);
   virtual BOOL OnCmdMsg(UINT nID, int nCode, void* pExtra, AFX_CMDHANDLERINFO* pHandlerInfo);
@@ -3126,6 +3156,9 @@ public:
   CString& operator[](int nIndex) { return m_arrNames[nIndex]; }
   virtual void Remove(int nIndex);
   virtual void Add(LPCTSTR lpszPathName);
+  // Adds to the list and to the shell's recent documents too (the jump
+  // list's Recent category), under the application ID when there is one.
+  virtual void Add(LPCTSTR lpszPathName, LPCTSTR lpszAppID);
   virtual BOOL GetDisplayName(CString& strName, int nIndex, LPCTSTR lpszCurDir, int nCurDir,
                               BOOL bAtLeastName = TRUE) const;
   virtual void UpdateMenu(CCmdUI* pCmdUI);
@@ -3225,8 +3258,17 @@ public:
   void EnableHtmlHelp() {}
   BOOL Unregister() { return TRUE; }
   BOOL Register() { return TRUE; }
-  void SetAppID(LPCTSTR) {}
-  void EnableTaskbarInteraction(BOOL = TRUE) {}
+
+  // The Windows 7 taskbar (MFC 10). SetAppID names the process's taskbar
+  // group (its AppUserModelID), which the jump list and the recent files
+  // use too; call it before the main window is made, as in the
+  // application's constructor. EnableTaskbarInteraction too must come
+  // before the main window: it gives FALSE after it.
+  void SetAppID(LPCTSTR lpcszAppID);
+  BOOL EnableTaskbarInteraction(BOOL bEnable = TRUE);
+  BOOL IsTaskbarInteractionEnabled();
+  LPCTSTR m_pszAppID;
+  BOOL m_bTaskbarInteractionEnabled;
 
   HGLOBAL m_hDevMode;
   HGLOBAL m_hDevNames;

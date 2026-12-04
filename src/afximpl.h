@@ -311,3 +311,9 @@ BOOL AFXAPI _AfxCreateDialogBarIndirect(CDialogBar* pBar, CWnd* pParentWnd,
 // strftime with the codes MFC programs use (time.cpp).
 struct tm;
 CString AFXAPI _AfxFormatTm(LPCTSTR pszFormat, const struct tm& t);
+
+// The Windows 7 taskbar (taskbar.cpp): the message the taskbar sends a
+// top-level window when it makes the window's button, and letting it
+// reach an elevated process's frame.
+UINT AFXAPI _AfxTaskbarButtonCreatedMessage();
+void AFXAPI _AfxAllowTaskbarMessages(HWND hWnd);

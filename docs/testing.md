@@ -10,7 +10,7 @@ when there is no display. For a Linux or macOS target it builds `core`,
 `autotest`, `srvtest`, `atlwintest`, `atltest`, `conntest`, `ctltest`,
 `wltest`, `dragtest`, `daotest`, `dvtest`, `htmltest`, `atlctltest`,
 `atlutiltest`, `cdlgtest`, `vistatest`, `fptest`, `fpctrltest`, `fpframetest`,
-`fpribbontest`, `iotest`, `dpitest`, `imetest`, `audiotest`,
+`fpribbontest`, `win7test`, `iotest`, `dpitest`, `imetest`, `audiotest`,
 `wtltest`, `sstest` and `hlptest` against
 the portable layer, and `exttest`, `core`, `sditest`,
 `dlgtest` and `dlltest` again with the shared libraries
@@ -435,6 +435,15 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
   collapsing in a narrow frame and one dropping down to run a command
   from there, the ribbon minimized with a category dropping down from
   its tab, and the status bar's panes, slider and the frame's prompts.
+* `win7test` (Windows, Linux and macOS): the Windows 7 taskbar. The
+  test puts its own taskbar list and destination list in place of the
+  shell's (CoRegisterClassObject) and checks what they are given: the
+  application ID, the frame's progress range, position and state and its
+  overlay icon, all given again on TaskbarButtonCreated, and a CJumpList
+  with tasks, a separator, the known categories and a category of its
+  own, less the item the user removed, committed by CommitList or by the
+  destructor, or aborted. On the portable layer it checks that the calls
+  do nothing.
 * `atlutiltest`: ATL's utility headers in a program without MFC: CString
   from `atlstr.h` (formatting, string resources, conversions, errors as
   CAtlException); CSimpleArray and CSimpleMap; CAtlArray, CAtlList,
