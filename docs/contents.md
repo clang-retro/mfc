@@ -190,7 +190,10 @@
   make a render target (no Direct2D device, as in Wine without a GPU),
   a Direct2D the program gives with AfxSetD2DFallback takes its place
   (softgfx's SgfxD2D1CreateFactory and SgfxDWriteCreateFactory), and
-  without one the window paints with GDI as before. Not on the portable
+  without one the window paints with GDI as before. Where the system has
+  no WIC, the program's (AfxSetWICFallback, softgfx's
+  SgfxWICCreateImagingFactory) decodes images; a GDI bitmap loads
+  without WIC. Not on the portable
   layer yet.
 * `afxcmn.h`, `afxcview.h`: the common controls (CReBarCtrl,
   CLinkCtrl, CPagerCtrl and CDragListBox among them), CImageList,

@@ -39,9 +39,19 @@ static HRESULT WINAPI FallbackD2D(D2D1_FACTORY_TYPE, REFIID, const D2D1_FACTORY_
   return E_NOTIMPL;
 }
 
+static int g_nWICFallback = 0;
+
+// A WIC of the program's: not asked where the system has one.
+static HRESULT WINAPI FallbackWIC(REFIID, void** ppv) {
+  g_nWICFallback++;
+  *ppv = NULL;
+  return E_NOTIMPL;
+}
+
 static void TestFactories() {
   TestLog("factories...");
   AfxSetD2DFallback(FallbackD2D, NULL);
+  AfxSetWICFallback(FallbackWIC);
   _AFX_D2D_STATE* pState = AfxGetD2DState();
   CHECK(pState != NULL && pState == AfxGetD2DState());
   BOOL bD2D = pState->InitD2D();
@@ -52,7 +62,13 @@ static void TestFactories() {
   CHECK((pState->GetDirect2dFactory() != NULL) == bD2D);
   CHECK(pState->InitD2D() == bD2D);
   CHECK(g_nFallback <= 1);  // once
+  if (bD2D) {
+    TestLog("  WIC %s, fallback asked %d time(s)", pState->GetWICFactory() != NULL ? "there" : "not there",
+            g_nWICFallback);
+    CHECK(pState->GetWICFactory() != NULL ? g_nWICFallback == 0 : g_nWICFallback == 1);
+  }
   AfxSetD2DFallback(NULL, NULL);
+  AfxSetWICFallback(NULL);
 }
 
 static void TestGeometry() {
