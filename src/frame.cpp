@@ -71,11 +71,13 @@ CFrameWnd::CFrameWnd() {
   m_nIdleFlags = 0;
   m_bAutoMenuEnable = TRUE;
   m_nWindow = -1;
+  m_pTaskbar = NULL;
 }
 
 CFrameWnd::~CFrameWnd() {
 #ifndef _AFX_WIN16
   if (m_pNotifyHook != NULL) m_pNotifyHook->OnFrameDestroy();
+  _AfxReleaseTaskbar();
 #endif
   delete[] m_phWndDisable;
 }
@@ -169,6 +171,9 @@ int CFrameWnd::OnCreate(LPCREATESTRUCT lpcs) {
 
 int CFrameWnd::OnCreateHelper(LPCREATESTRUCT lpcs, CCreateContext* pContext) {
   if (CWnd::OnCreate(lpcs) == -1) return -1;
+#ifndef _AFX_WIN16
+  if (!(GetStyle() & WS_CHILD)) _AfxAllowTaskbarMessages(m_hWnd);
+#endif
   if (!OnCreateClient(lpcs, pContext)) return -1;
   PostMessage(WM_SETMESSAGESTRING, AFX_IDS_IDLEMESSAGE);
   RecalcLayout();
@@ -407,6 +412,12 @@ BOOL CFrameWnd::OnCommand(WPARAM wParam, LPARAM lParam) {
 }
 
 LRESULT CFrameWnd::WindowProc(UINT message, WPARAM wParam, LPARAM lParam) {
+#ifndef _AFX_WIN16
+  // The taskbar made (or, after Explorer restarted, made again) the
+  // frame's button: give it the progress and the overlay icon again.
+  if (m_pTaskbar != NULL && message == _AfxTaskbarButtonCreatedMessage())
+    _AfxTaskbarButtonCreated();
+#endif
   return CWnd::WindowProc(message, wParam, lParam);
 }
 
@@ -709,6 +720,7 @@ void CFrameWnd::OnDestroy() {
 
 #ifndef _AFX_WIN16
   if (m_pNotifyHook != NULL) m_pNotifyHook->OnFrameDestroy();
+  _AfxReleaseTaskbar();
 #endif
   DestroyDockBars();
   CWnd::OnDestroy();

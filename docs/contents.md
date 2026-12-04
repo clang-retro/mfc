@@ -129,6 +129,17 @@
   TaskDialogIndirect, found when it runs, so the program still starts
   on Windows 2000 and XP; there (CTaskDialog::IsSupported is FALSE)
   DoModal shows the text in a message box with the common buttons.
+* The Windows 7 taskbar (MFC 10): CWinApp::SetAppID (the process's
+  explicit application ID), EnableTaskbarInteraction and
+  IsTaskbarInteractionEnabled; the frame's button through ITaskbarList3
+  (CFrameWnd::SetProgressBarRange, SetProgressBarPosition,
+  SetProgressBarState and SetTaskbarOverlayIcon, given again when the
+  taskbar makes the button again); CJumpList in `afxadv.h` (tasks,
+  separators, the Recent and Frequent categories and the program's own,
+  leaving out what the user removed); and the recent file list adding
+  to the shell's recent documents under the application ID. Before
+  Windows 7 the calls do nothing; so do they without a taskbar, on the
+  portable layer.
 * `afxcmn.h`, `afxcview.h`: the common controls (CReBarCtrl,
   CLinkCtrl, CPagerCtrl and CDragListBox among them), CImageList,
   CListView, CTreeView. CButton has the comctl32 6 and Vista messages
