@@ -110,6 +110,7 @@ public:
   void _SetParent(CMFCRibbonCategory* pParent);
   CRect _CaptionRect() const;
 
+  friend class _AfxRibbonXml;  // the ribbon XML (LoadFromResource, SaveToXMLBuffer)
 protected:
   // One column of the layout: its elements and its width.
   struct _Column {

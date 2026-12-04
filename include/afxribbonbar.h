@@ -16,6 +16,11 @@
 #include <afxribboncategory.h>
 #include <afxribbonmainpanel.h>
 
+// The resource type of the ribbon's XML (MFC 10): in the .rc file,
+// IDR_RIBBON RT_RIBBON_XML "ribbon.mfcribbon-ms".
+#ifndef RT_RIBBON
+#define RT_RIBBON _T("RT_RIBBON_XML")
+#endif
 #ifndef AFX_IDW_RIBBON_BAR
 #define AFX_IDW_RIBBON_BAR 0xE806
 #endif
@@ -86,6 +91,21 @@ public:
                         UINT nID = AFX_IDW_RIBBON_BAR);
 
   // ----- The application button and its menu.
+  // The ribbon from its XML (MFC 10's ribbon designer format, AFX_RIBBON):
+  // the application button, the main category, the categories with their
+  // panels and elements, the context categories, the elements by the tabs
+  // and the quick access toolbar. Loading replaces what the ribbon had.
+  virtual BOOL LoadFromResource(UINT uiXMLResID, LPCTSTR lpszResType = RT_RIBBON,
+                                HINSTANCE hInstance = NULL);
+  virtual BOOL LoadFromResource(LPCTSTR lpszXMLResID, LPCTSTR lpszResType = RT_RIBBON,
+                                HINSTANCE hInstance = NULL);
+  virtual BOOL LoadFromBuffer(LPCTSTR lpszXMLBuffer);
+  virtual BOOL LoadFromBuffer(LPBYTE lpBuffer, UINT nSize);
+  // The ribbon as XML (UTF-8), in a buffer the caller frees with delete[];
+  // gives its size.
+  virtual UINT SaveToXMLBuffer(LPBYTE* ppBuffer) const;
+  virtual BOOL SaveToXMLFile(LPCTSTR lpszFilePath) const;
+
   void SetApplicationButton(CMFCRibbonApplicationButton* pButton, CSize sizeButton);
   CMFCRibbonApplicationButton* GetApplicationButton() const { return m_pMainButton; }
   CMFCRibbonMainPanel* AddMainCategory(LPCTSTR lpszName, UINT uiSmallImagesResID, UINT uiLargeImagesResID,
@@ -184,7 +204,9 @@ public:
   static CFont* AFXAPI _GetFont();
   void _DrawRibbon(CDC* pDC, BOOL bCategory);
 
+  friend class _AfxRibbonXml;  // the ribbon XML (LoadFromResource, SaveToXMLBuffer)
 protected:
+  CMFCRibbonApplicationButton* m_pXmlMainButton = NULL;  // made by LoadFromBuffer, owned
   CMFCRibbonCategory* _NewCategory(CRuntimeClass* pRTI);
   void _UpdateQAT();
   void _LayoutTabsRow(CDC* pDC);

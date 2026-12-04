@@ -95,7 +95,9 @@ public:
   CRect _ScrollButtonRect(int nButton) const;  // 0 up, 1 down, 2 drop all
   int _IconAt(CPoint point) const;
 
+  friend class _AfxRibbonXml;  // the ribbon XML (LoadFromResource, SaveToXMLBuffer)
 protected:
+  UINT m_uiPaletteResID = 0;  // the palette's bitmap, for SaveToXMLBuffer
   void _CommonInit();
   void _AddImages(CMFCToolBarImages& images);
 

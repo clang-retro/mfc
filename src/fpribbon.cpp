@@ -1048,6 +1048,7 @@ CMFCRibbonApplicationButton::CMFCRibbonApplicationButton(HICON hIcon) : m_pImage
 CMFCRibbonApplicationButton::~CMFCRibbonApplicationButton() { delete m_pImage; }
 
 void CMFCRibbonApplicationButton::SetImage(UINT uiBmpResID) {
+  m_uiImageResID = uiBmpResID;
   m_pImage->Clear();
   HBITMAP hBmp = (HBITMAP)::LoadImage(AfxFindResourceHandle(MAKEINTRESOURCE(uiBmpResID), RT_BITMAP),
                                       MAKEINTRESOURCE(uiBmpResID), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
@@ -1563,8 +1564,9 @@ void CMFCRibbonMainPanel::AddToBottom(CMFCRibbonMainPanelButton* pElem) {
   m_arBottom.Add(pElem);
 }
 
-void CMFCRibbonMainPanel::AddRecentFilesList(LPCTSTR lpszLabel, int, BOOL) {
+void CMFCRibbonMainPanel::AddRecentFilesList(LPCTSTR lpszLabel, int nWidth, BOOL) {
   m_bRecentFiles = TRUE;
+  m_nRecentFilesWidth = nWidth;
   m_strRecentFiles = lpszLabel != NULL ? lpszLabel : _T("");
 }
 
@@ -1688,6 +1690,8 @@ void CMFCRibbonCategory::_Init(CMFCRibbonBar* pParentRibbonBar, LPCTSTR lpszName
   m_Tab.SetParentRibbonBar(pParentRibbonBar);
   m_SmallImages.SetImageSize(sizeSmallImage);
   m_LargeImages.SetImageSize(sizeLargeImage);
+  m_uiSmallImagesResID = uiSmallImagesResID;
+  m_uiLargeImagesResID = uiLargeImagesResID;
   if (uiSmallImagesResID != 0) m_SmallImages.Load(uiSmallImagesResID);
   if (uiLargeImagesResID != 0) m_LargeImages.Load(uiLargeImagesResID);
 }
@@ -2067,6 +2071,7 @@ CMFCRibbonBar::~CMFCRibbonBar() {
   for (int i = 0; i < m_arQAT.GetSize(); i++) delete m_arQAT[i];
   m_arQAT.RemoveAll();
   delete m_pToolTip;
+  delete m_pXmlMainButton;
 }
 
 CFont* AFXAPI CMFCRibbonBar::_GetFont() { return &GetGlobalData()->fontRegular; }

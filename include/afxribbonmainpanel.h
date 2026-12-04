@@ -32,7 +32,9 @@ public:
   // files and the bottom buttons, built afresh each time.
   HMENU _BuildMenu() const;
 
+  friend class _AfxRibbonXml;  // the ribbon XML (LoadFromResource, SaveToXMLBuffer)
 protected:
+  int m_nRecentFilesWidth = 300;
   CArray<CMFCRibbonBaseElement*, CMFCRibbonBaseElement*> m_arBottom;
   CArray<CMFCRibbonBaseElement*, CMFCRibbonBaseElement*> m_arRight;
   BOOL m_bRecentFiles;

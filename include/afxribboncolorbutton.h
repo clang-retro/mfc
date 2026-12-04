@@ -54,6 +54,7 @@ public:
   virtual BOOL IsWholeRowHeight() const { return FALSE; }
   virtual void CopyFrom(const CMFCRibbonBaseElement& src);
 
+  friend class _AfxRibbonXml;  // the ribbon XML (LoadFromResource, SaveToXMLBuffer)
 protected:
   void _InitColors();
   void _Rebuild();

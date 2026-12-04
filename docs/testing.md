@@ -10,7 +10,7 @@ when there is no display. For a Linux or macOS target it builds `core`,
 `autotest`, `srvtest`, `atlwintest`, `atltest`, `conntest`, `ctltest`,
 `wltest`, `dragtest`, `daotest`, `dvtest`, `htmltest`, `atlctltest`,
 `atlutiltest`, `cdlgtest`, `vistatest`, `fptest`, `fpctrltest`, `fpframetest`,
-`fpribbontest`, `win7test`, `rmtest`, `iotest`, `dpitest`, `imetest`, `audiotest`,
+`fpribbontest`, `fpribbonxmltest`, `win7test`, `rmtest`, `iotest`, `dpitest`, `imetest`, `audiotest`,
 `wtltest`, `sstest` and `hlptest` against
 the portable layer, and `exttest`, `core`, `sditest`,
 `dlgtest` and `dlltest` again with the shared libraries
@@ -435,6 +435,17 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
   collapsing in a narrow frame and one dropping down to run a command
   from there, the ribbon minimized with a category dropping down from
   its tab, and the status bar's panes, slider and the frame's prompts.
+* `fpribbonxmltest` (Windows, Linux and macOS): the ribbon from the
+  ribbon designer's XML. A CMFCRibbonBar and a CMFCRibbonStatusBar load
+  an RT_RIBBON_XML resource: the application button, the main category
+  with its recent files and bottom buttons, two categories whose panels
+  hold buttons with sub items, a combo box, a buttons group, a color
+  button, a check box, a separator, edit boxes, a gallery, a slider, a
+  progress bar, a label, an undo button and a link, a context category,
+  an element by the tabs, the quick access toolbar and the status bar's
+  panes. The ribbon written back with SaveToXMLBuffer loads into a second
+  ribbon that is the same and writes the same XML; a text buffer and the
+  status bar's own XML load too, and text that is not a ribbon does not.
 * `win7test` (Windows, Linux and macOS): the Windows 7 taskbar. The
   test puts its own taskbar list and destination list in place of the
   shell's (CoRegisterClassObject) and checks what they are given: the

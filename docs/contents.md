@@ -210,9 +210,13 @@
   CMFCRibbonLinkCtrl and CMFCRibbonUndoButton, all taking their state
   from the frame's update handlers; and CMFCRibbonStatusBar with
   CMFCRibbonStatusBarPane (text, icons, animations, an extended area at
-  the right, the frame's prompts across it). Not there yet: key tips,
-  the ribbon drawn in the frame's caption, customizing the ribbon, and
-  loading it from a ribbon resource. `afxcontrolbars.h` includes them
+  the right, the frame's prompts across it). The ribbon and its status
+  bar also load from the ribbon designer's XML (LoadFromResource with an
+  RT_RIBBON_XML resource, or LoadFromBuffer) and write it back
+  (SaveToXMLBuffer, SaveToXMLFile); the designer's helper classes
+  (CMFCRibbonInfo, CMFCRibbonCollector, CMFCRibbonConstructor) are not
+  there. Not there yet: key tips, the ribbon drawn in the frame's
+  caption, and customizing the ribbon. `afxcontrolbars.h` includes them
   all.
 * `afxinet.h`: the internet classes over WinINet: CInternetSession
   (OpenURL, options, cookies, the status callback), CHttpConnection and

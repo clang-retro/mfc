@@ -986,6 +986,7 @@ CMFCRibbonGallery::CMFCRibbonGallery(UINT nID, LPCTSTR lpszText, int nSmallImage
                                      UINT uiImagesPaletteResID, int cxPaletteImage)
     : CMFCRibbonButton(nID, lpszText, nSmallImageIndex, nLargeImageIndex) {
   _CommonInit();
+  m_uiPaletteResID = uiImagesPaletteResID;
   if (uiImagesPaletteResID != 0) {
     m_imagesPalette.SetImageSize(CSize(cxPaletteImage, 0));
     m_imagesPalette.Load(uiImagesPaletteResID);

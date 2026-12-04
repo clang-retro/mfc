@@ -41,12 +41,21 @@ public:
   BOOL GetExtendedArea(CRect& rect) const;
   BOOL IsBottomFrame() const { return FALSE; }
 
+  // The status bar's part of the ribbon XML (STATUSBAR): its elements and
+  // its extended elements.
+  virtual BOOL LoadFromBuffer(LPCTSTR lpszXMLBuffer);
+  virtual BOOL LoadFromBuffer(LPBYTE lpBuffer, UINT nSize) {
+    return CMFCRibbonBar::LoadFromBuffer(lpBuffer, nSize);
+  }
+  virtual UINT SaveToXMLBuffer(LPBYTE* ppBuffer) const;
+
   virtual void RecalcLayout();
   virtual CSize CalcFixedLayout(BOOL bStretch, BOOL bHorz);
   virtual void OnUpdateCmdUI(CFrameWnd* pTarget, BOOL bDisableIfNoHndler);
   virtual void DoPaint(CDC* pDC);
   virtual BOOL AllowShowOnPaneMenu() const { return TRUE; }
 
+  friend class _AfxRibbonXml;  // the ribbon XML (LoadFromResource, SaveToXMLBuffer)
 protected:
   afx_msg LRESULT OnSetText(WPARAM wParam, LPARAM lParam);
   afx_msg LRESULT OnGetText(WPARAM wParam, LPARAM lParam);
