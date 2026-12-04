@@ -45,6 +45,11 @@ typedef PFN_AFX_DWRITECREATEFACTORY _AFX_PFN_DWRITECREATEFACTORY;
 
 static _AFX_PFN_D2D1CREATEFACTORY _afxPfnD2DFallback = NULL;
 static _AFX_PFN_DWRITECREATEFACTORY _afxPfnDWriteFallback = NULL;
+static PFN_AFX_WICCREATEIMAGINGFACTORY _afxPfnWICFallback = NULL;
+
+void AFXAPI AfxSetWICFallback(PFN_AFX_WICCREATEIMAGINGFACTORY pfnWICCreateImagingFactory) {
+  _afxPfnWICFallback = pfnWICCreateImagingFactory;
+}
 
 void AFXAPI AfxSetD2DFallback(PFN_AFX_D2D1CREATEFACTORY pfnD2D1CreateFactory,
                               PFN_AFX_DWRITECREATEFACTORY pfnDWriteCreateFactory) {
@@ -137,6 +142,10 @@ BOOL _AFX_D2D_STATE::InitD2D(D2D1_FACTORY_TYPE d2dFactoryType, DWRITE_FACTORY_TY
                             (void**)&m_pWicFactory);
   }
   if (FAILED(hr)) m_pWicFactory = NULL;
+  // Else the program's own WIC.
+  if (m_pWicFactory == NULL && _afxPfnWICFallback != NULL &&
+      FAILED(_afxPfnWICFallback(_afxIidWICImagingFactory, (void**)&m_pWicFactory)))
+    m_pWicFactory = NULL;
   m_bD2DInitialized = TRUE;
   return TRUE;
 }
@@ -370,23 +379,90 @@ static IWICBitmapSource* _AfxD2DLoadImage(IWICImagingFactory* pWic, UINT uiResID
   return SUCCEEDED(hr) ? pFrame : NULL;
 }
 
+// The destination size for an image of cx by cy: sizeDest, one side 0
+// keeping the shape of the image; both 0, the image's own.
+static void _AfxD2DDestSize(UINT cx, UINT cy, const CD2DSizeU& sizeDest, UINT& cxDest, UINT& cyDest) {
+  cxDest = sizeDest.width;
+  cyDest = sizeDest.height;
+  if (cxDest == 0 && cyDest == 0) {
+    cxDest = cx;
+    cyDest = cy;
+  }
+  if (cxDest == 0 && cy != 0) cxDest = (UINT)((UINT64)cx * cyDest / cy);
+  if (cyDest == 0 && cx != 0) cyDest = (UINT)((UINT64)cy * cxDest / cx);
+}
+
+// A GDI bitmap made a Direct2D bitmap without WIC: drawn (and stretched)
+// into a 32-bit DIB, which becomes the bitmap's pixels. For a WIC that
+// cannot take an HBITMAP, or none.
+static HRESULT _AfxD2DBitmapFromHBITMAP(ID2D1RenderTarget* pTarget, HBITMAP hbmp, const CD2DSizeU& sizeDest,
+                                        ID2D1Bitmap** ppBitmap) {
+  BITMAP bm;
+  if (::GetObject(hbmp, sizeof(bm), &bm) == 0 || bm.bmWidth <= 0 || bm.bmHeight == 0) return E_FAIL;
+  UINT cx, cy;
+  _AfxD2DDestSize((UINT)bm.bmWidth, (UINT)abs(bm.bmHeight), sizeDest, cx, cy);
+  if (cx == 0 || cy == 0) return E_FAIL;
+  BITMAPINFO bmi;
+  memset(&bmi, 0, sizeof(bmi));
+  bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+  bmi.bmiHeader.biWidth = (LONG)cx;
+  bmi.bmiHeader.biHeight = -(LONG)cy;  // top-down, as Direct2D wants
+  bmi.bmiHeader.biPlanes = 1;
+  bmi.bmiHeader.biBitCount = 32;
+  bmi.bmiHeader.biCompression = BI_RGB;
+  void* pBits = NULL;
+  HBITMAP hdib = ::CreateDIBSection(NULL, &bmi, DIB_RGB_COLORS, &pBits, NULL, 0);
+  if (hdib == NULL || pBits == NULL) return E_OUTOFMEMORY;
+  HDC hdcSrc = ::CreateCompatibleDC(NULL), hdcDst = ::CreateCompatibleDC(NULL);
+  HGDIOBJ hOldSrc = ::SelectObject(hdcSrc, hbmp), hOldDst = ::SelectObject(hdcDst, hdib);
+  ::SetStretchBltMode(hdcDst, HALFTONE);
+  ::SetBrushOrgEx(hdcDst, 0, 0, NULL);
+  BOOL bOK = ::StretchBlt(hdcDst, 0, 0, (int)cx, (int)cy, hdcSrc, 0, 0, bm.bmWidth, abs(bm.bmHeight), SRCCOPY);
+  ::GdiFlush();
+  ::SelectObject(hdcSrc, hOldSrc);
+  ::SelectObject(hdcDst, hOldDst);
+  ::DeleteDC(hdcSrc);
+  ::DeleteDC(hdcDst);
+  HRESULT hr = E_FAIL;
+  if (bOK) {
+    // GDI leaves the alpha 0: opaque, as WICBitmapIgnoreAlpha would.
+    BYTE* p = (BYTE*)pBits;
+    for (UINT i = 0; i < cx * cy; i++) p[i * 4 + 3] = 0xFF;
+    D2D1_BITMAP_PROPERTIES props =
+        D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+    hr = pTarget->CreateBitmap(D2D1::SizeU(cx, cy), pBits, cx * 4, &props, ppBitmap);
+  }
+  ::DeleteObject(hdib);
+  return hr;
+}
+
 HRESULT CD2DBitmap::Create(CRenderTarget* pRenderTarget) {
   if (m_pBitmap != NULL) return S_OK;
   if (pRenderTarget == NULL || pRenderTarget->GetRenderTarget() == NULL) return E_FAIL;
   // A bitmap that was attached, not loaded, has nothing to load again.
   if (m_uiResID == 0 && m_strPath.IsEmpty() && m_hBmpSrc == NULL) return E_FAIL;
   IWICImagingFactory* pWic = AfxGetD2DState()->GetWICFactory();
-  if (pWic == NULL) return E_FAIL;
-  IWICBitmapSource* pSource = _AfxD2DLoadImage(pWic, m_uiResID, m_lpszType, m_strPath, m_hBmpSrc);
-  if (pSource == NULL) return E_FAIL;
+  IWICBitmapSource* pSource =
+      pWic != NULL ? _AfxD2DLoadImage(pWic, m_uiResID, m_lpszType, m_strPath, m_hBmpSrc) : NULL;
+  if (pSource == NULL) {
+    // A GDI bitmap still loads without WIC.
+    if (m_hBmpSrc == NULL && !(m_strPath.IsEmpty() && m_lpszType == NULL)) return E_FAIL;
+    HBITMAP hbmp = m_hBmpSrc;
+    if (hbmp == NULL) {
+      HINSTANCE hInst = AfxFindResourceHandle(MAKEINTRESOURCE(m_uiResID), RT_BITMAP);
+      hbmp = (HBITMAP)::LoadImage(hInst, MAKEINTRESOURCE(m_uiResID), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
+      if (hbmp == NULL) return E_FAIL;
+    }
+    HRESULT hr = _AfxD2DBitmapFromHBITMAP(pRenderTarget->GetRenderTarget(), hbmp, m_sizeDest, &m_pBitmap);
+    if (hbmp != m_hBmpSrc) ::DeleteObject(hbmp);
+    if (FAILED(hr)) m_pBitmap = NULL;
+    return hr;
+  }
   HRESULT hr = S_OK;
   if (!m_sizeDest.IsNull()) {
-    UINT cx = 0, cy = 0;
+    UINT cx = 0, cy = 0, cxDest, cyDest;
     pSource->GetSize(&cx, &cy);
-    UINT cxDest = m_sizeDest.width, cyDest = m_sizeDest.height;
-    // One side 0 keeps the shape of the image.
-    if (cxDest == 0 && cy != 0) cxDest = (UINT)((UINT64)cx * cyDest / cy);
-    if (cyDest == 0 && cx != 0) cyDest = (UINT)((UINT64)cy * cxDest / cx);
+    _AfxD2DDestSize(cx, cy, m_sizeDest, cxDest, cyDest);
     IWICBitmapScaler* pScaler = NULL;
     hr = pWic->CreateBitmapScaler(&pScaler);
     if (SUCCEEDED(hr)) hr = pScaler->Initialize(pSource, cxDest, cyDest, WICBitmapInterpolationModeCubic);

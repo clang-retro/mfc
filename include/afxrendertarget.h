@@ -71,6 +71,11 @@ typedef HRESULT(WINAPI* PFN_AFX_D2D1CREATEFACTORY)(D2D1_FACTORY_TYPE, REFIID, co
 typedef HRESULT(WINAPI* PFN_AFX_DWRITECREATEFACTORY)(DWRITE_FACTORY_TYPE, REFIID, IUnknown**);
 void AFXAPI AfxSetD2DFallback(PFN_AFX_D2D1CREATEFACTORY pfnD2D1CreateFactory,
                               PFN_AFX_DWRITECREATEFACTORY pfnDWriteCreateFactory);
+// And a WIC of its own (softgfx's SgfxWICCreateImagingFactory) for
+// where the system has none (Windows XP before SP3, Wine without
+// windowscodecs): CD2DBitmap decodes images with it.
+typedef HRESULT(WINAPI* PFN_AFX_WICCREATEIMAGINGFACTORY)(REFIID, void**);
+void AFXAPI AfxSetWICFallback(PFN_AFX_WICCREATEIMAGINGFACTORY pfnWICCreateImagingFactory);
 
 // AFX_WM_DRAW2D: lParam the CHwndRenderTarget (or CDCRenderTarget);
 // nonzero if the window drew. AFX_WM_RECREATED2DRESOURCES: the render
