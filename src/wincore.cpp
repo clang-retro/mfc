@@ -7,6 +7,7 @@
 #include <afxocc.h>
 
 const _AFX_OCC_HOOKS* _afxOccHooks = NULL;
+const _AFX_D2D_HOOKS* _afxD2DHooks = NULL;
 
 IMPLEMENT_DYNCREATE(CWnd, CCmdTarget)
 
@@ -21,14 +22,15 @@ const TCHAR _afxWndMDIFrame[] = AFX_WNDMDIFRAME;
 const TCHAR _afxWndFrameOrView[] = AFX_WNDFRAMEORVIEW;
 
 CWnd::CWnd()
-    : m_hWnd(NULL), m_pDropTarget(NULL), m_pCtrlCont(NULL), m_pCtrlSite(NULL), m_pOccDialogInfo(NULL), m_pfnSuper(NULL), m_hWndOwner(NULL), m_nFlags(0), m_nModalResult(0) {}
+    : m_hWnd(NULL), m_pDropTarget(NULL), m_pCtrlCont(NULL), m_pCtrlSite(NULL), m_pOccDialogInfo(NULL), m_pRenderTarget(NULL), m_pfnSuper(NULL), m_hWndOwner(NULL), m_nFlags(0), m_nModalResult(0) {}
 
 CWnd::CWnd(HWND hWnd)
-    : m_hWnd(hWnd), m_pDropTarget(NULL), m_pCtrlCont(NULL), m_pCtrlSite(NULL), m_pOccDialogInfo(NULL), m_pfnSuper(NULL), m_hWndOwner(NULL), m_nFlags(0), m_nModalResult(0) {}
+    : m_hWnd(hWnd), m_pDropTarget(NULL), m_pCtrlCont(NULL), m_pCtrlSite(NULL), m_pOccDialogInfo(NULL), m_pRenderTarget(NULL), m_pfnSuper(NULL), m_hWndOwner(NULL), m_nFlags(0), m_nModalResult(0) {}
 
 CWnd::~CWnd() {
   // A hosted control's window object takes the control with it.
   if (m_pCtrlSite != NULL && _afxOccHooks != NULL) _afxOccHooks->pfnDestroyControl(this);
+  if (m_pRenderTarget != NULL && _afxD2DHooks != NULL) _afxD2DHooks->pfnWndDelete(this);
   if (m_hWnd != NULL && this != &wndTop && this != &wndBottom && this != &wndTopMost &&
       this != &wndNoTopMost) {
     // Destroying the C++ object first destroys the window it owns.
@@ -325,6 +327,11 @@ LRESULT CWnd::WindowProc(UINT message, WPARAM wParam, LPARAM lParam) {
   if (message == WM_INITDIALOG && m_pOccDialogInfo != NULL && _afxOccHooks != NULL)
     _afxOccHooks->pfnInitDialog(this);
   LRESULT lResult = 0;
+  // A window that draws with Direct2D gets AFX_WM_DRAW2D for WM_PAINT.
+  if (m_pRenderTarget != NULL && _afxD2DHooks != NULL &&
+      (message == WM_PAINT || message == WM_SIZE || message == WM_DESTROY) &&
+      _afxD2DHooks->pfnWndMsg(this, message, wParam, lParam, &lResult))
+    return lResult;
   // Windowless controls get their messages before the window, and draw
   // over what it paints.
   if (m_pCtrlCont != NULL && _afxOccHooks != NULL && _afxOccHooks->pfnHasWindowless(this)) {

@@ -98,6 +98,16 @@ struct _AFX_OCC_HOOKS {
   LPDROPTARGET(AFXAPI* pfnWindowlessDropTarget)(CWnd* pWnd, CPoint point);
 };
 extern const _AFX_OCC_HOOKS* _afxOccHooks;
+// A window's Direct2D painting (d2d.cpp), set once a window turns it on:
+// WM_PAINT, WM_SIZE and WM_DESTROY for a window with a render target
+// (TRUE when handled), the target deleted with the window, and the
+// factories let go at the end.
+struct _AFX_D2D_HOOKS {
+  BOOL(AFXAPI* pfnWndMsg)(CWnd* pWnd, UINT message, WPARAM wParam, LPARAM lParam, LRESULT* plResult);
+  void(AFXAPI* pfnWndDelete)(CWnd* pWnd);
+  void(AFXAPI* pfnTerm)();
+};
+extern const _AFX_D2D_HOOKS* _afxD2DHooks;
 // What a control site calls once a control is data bound (occdb.cpp):
 // a control's bound property changed, a site goes, and a data source
 // control's cursor changed.

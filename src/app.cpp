@@ -147,6 +147,7 @@ BOOL AFXAPI AfxWinInit(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCm
 }
 
 void AFXAPI AfxWinTerm() {
+  if (_afxD2DHooks != NULL) _afxD2DHooks->pfnTerm();
   AfxLockTempMaps();
   AfxUnlockTempMaps(TRUE);
 }
