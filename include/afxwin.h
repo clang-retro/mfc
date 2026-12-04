@@ -101,6 +101,9 @@ struct _AFX_OCC_DIALOG_INFO;
 class COleDataObject;
 typedef DWORD DROPEFFECT;
 class CWnd;
+class CRenderTarget;
+class CHwndRenderTarget;
+class CDCRenderTarget;
 class CDialog;
 class CStatic;
 class CButton;
@@ -1436,6 +1439,17 @@ public:
   COleControlContainer* m_pCtrlCont;  // the controls this window hosts
   COleControlSite* m_pCtrlSite;       // the site, when this is a control's window
   _AFX_OCC_DIALOG_INFO* m_pOccDialogInfo;  // controls of a dialog template still to make
+
+#if !defined(_AFX_WIN16) && !defined(_WINPORT)
+  // Direct2D (MFC 10): WM_PAINT becomes AFX_WM_DRAW2D, with the render
+  // target in lParam. Without Direct2D, or a device for it, the window
+  // paints with GDI and IsD2DSupportEnabled is FALSE.
+  void EnableD2DSupport(BOOL bEnable = TRUE, BOOL bUseDCRenderTarget = FALSE);
+  BOOL IsD2DSupportEnabled();
+  CHwndRenderTarget* GetRenderTarget();
+  CDCRenderTarget* GetDCRenderTarget();
+#endif
+  CRenderTarget* m_pRenderTarget;  // the window's Direct2D target, or NULL
 
   virtual BOOL Create(LPCTSTR lpszClassName, LPCTSTR lpszWindowName, DWORD dwStyle,
                       const RECT& rect, CWnd* pParentWnd, UINT nID,
@@ -3552,5 +3566,9 @@ inline UINT _AfxCtlType(UINT msg) {
 // So does CDataRecoveryHandler, the restart manager's side of the
 // documents.
 #include <afxdatarecovery.h>
+// And the Direct2D classes, for CWnd::EnableD2DSupport.
+#if !defined(_AFX_WIN16) && !defined(_WINPORT)
+#include <afxrendertarget.h>
+#endif
 
 #endif // __AFXWIN_H__

@@ -166,6 +166,25 @@
   has does not animate (Wine's), the library's own manager, timer,
   transition library and factory take its place behind the same COM
   interfaces. Not on the portable layer yet.
+* `afxrendertarget.h`: the Direct2D classes (MFC 10). CHwndRenderTarget,
+  CDCRenderTarget and CBitmapRenderTarget over CRenderTarget (shapes,
+  geometries, meshes, bitmaps, text, layers, clips, transforms); the
+  resources made for a target and made again with it (CD2DSolidColorBrush,
+  the gradient brushes, CD2DBitmapBrush, CD2DBitmap from a resource, a
+  file or an HBITMAP through WIC, CD2DLayer, CD2DMesh) and the ones made
+  from the factories (CD2DPathGeometry with CD2DGeometrySink,
+  CD2DTextFormat and CD2DTextLayout from DirectWrite); the helper
+  structures (CD2DPointF, CD2DRectF, CD2DEllipse, ...); and
+  `_AFX_D2D_STATE` with the factories. CWnd::EnableD2DSupport turns a
+  window's WM_PAINT into AFX_WM_DRAW2D with the render target, resizes
+  the target with the window, and makes it again with its resources
+  (AFX_WM_RECREATED2DRESOURCES) when the device goes. Direct2D is loaded
+  when first wanted. Where it is not there (before Windows 7) or cannot
+  make a render target (no Direct2D device, as in Wine without a GPU),
+  a Direct2D the program gives with AfxSetD2DFallback takes its place
+  (softgfx's SgfxD2D1CreateFactory and SgfxDWriteCreateFactory), and
+  without one the window paints with GDI as before. Not on the portable
+  layer yet.
 * `afxcmn.h`, `afxcview.h`: the common controls (CReBarCtrl,
   CLinkCtrl, CPagerCtrl and CDragListBox among them), CImageList,
   CListView, CTreeView. CButton has the comctl32 6 and Vista messages

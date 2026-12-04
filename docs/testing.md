@@ -474,6 +474,16 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
   and a variable's bound and rounding; and an animation played by the
   timer, painting its window each frame until it ends and the timer
   stops.
+* `d2dtest`: the Direct2D classes. The helper structures; the factories,
+  made once, with a fallback that cannot be made leaving the system's
+  Direct2D; a path geometry made through a sink, with its bounds, hit
+  tests and counts; a DirectWrite text format and a layout with a font
+  set on part of it; resources on a target that has no Direct2D target
+  yet (kept values, the target deleting the ones that delete themselves
+  and letting the others go); and a window with Direct2D turned on,
+  painted blue through AFX_WM_DRAW2D or, without a Direct2D device (as
+  on Wine), with GDI, never both, again when resized, with GDI once
+  turned off.
 * `atlutiltest`: ATL's utility headers in a program without MFC: CString
   from `atlstr.h` (formatting, string resources, conversions, errors as
   CAtlException); CSimpleArray and CSimpleMap; CAtlArray, CAtlList,
