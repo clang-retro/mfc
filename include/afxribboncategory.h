@@ -100,7 +100,9 @@ public:
   void _SetContext(UINT uiContextID, LPCTSTR lpszContextName, AFX_RibbonCategoryColor color);
   LPCTSTR _GetContextName() const { return m_strContextName; }
 
+  friend class _AfxRibbonXml;  // the ribbon XML (LoadFromResource, SaveToXMLBuffer)
 protected:
+  UINT m_uiSmallImagesResID = 0, m_uiLargeImagesResID = 0;  // for SaveToXMLBuffer
   void _Init(CMFCRibbonBar* pParentRibbonBar, LPCTSTR lpszName, UINT uiSmallImagesResID, UINT uiLargeImagesResID,
              CSize sizeSmallImage, CSize sizeLargeImage);
 

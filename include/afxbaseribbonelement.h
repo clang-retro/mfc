@@ -137,6 +137,7 @@ public:
   virtual void _SetHost(CWnd* pHost) { m_pHost = pHost; }
   CWnd* _GetHost() const { return m_pHost; }
 
+  friend class _AfxRibbonXml;  // the ribbon XML (LoadFromResource, SaveToXMLBuffer)
 protected:
   UINT m_nID;
   CString m_strText, m_strToolTip, m_strDescription, m_strKeys, m_strMenuKeys;

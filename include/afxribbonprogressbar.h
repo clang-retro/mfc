@@ -29,6 +29,7 @@ public:
   virtual BOOL CanBeAddedToQuickAccessToolBar() const { return FALSE; }
   virtual BOOL IsTabStop() const { return FALSE; }
 
+  friend class _AfxRibbonXml;  // the ribbon XML (LoadFromResource, SaveToXMLBuffer)
 protected:
   int m_nMin, m_nMax, m_nPos, m_nWidth, m_nHeight;
   BOOL m_bInfiniteMode;

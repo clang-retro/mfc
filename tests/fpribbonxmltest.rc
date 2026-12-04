@@ -1,0 +1,25 @@
+// fpribbonxmltest.rc - resources for fpribbonxmltest: the ribbon and
+// its status bar as the ribbon designer's XML.
+#include <windows.h>
+#include <afxres.h>
+#include "fpribbonxmltest.h"
+
+IDR_MAINFRAME MENU
+BEGIN
+  POPUP "&File"
+  BEGIN
+    MENUITEM "E&xit", ID_APP_EXIT
+  END
+END
+
+IDB_SMALL BITMAP "toolbar.bmp"
+IDB_LARGE BITMAP "toolbar32.bmp"
+IDB_MAIN BITMAP "toolbar32.bmp"
+
+IDR_RIBBON RT_RIBBON_XML "fpribbonxmltest.xml"
+
+STRINGTABLE
+BEGIN
+  IDR_MAINFRAME "fpribbonxmltest"
+  AFX_IDS_IDLEMESSAGE "Ready"
+END

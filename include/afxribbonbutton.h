@@ -128,6 +128,8 @@ public:
   virtual void OnShowPopupMenu();
 
 protected:
+  UINT m_uiImageResID = 0;  // the bitmap SetImage(UINT) loaded, for SaveToXMLBuffer
+  friend class _AfxRibbonXml;
   CMFCToolBarImages* m_pImage;
 };
 
