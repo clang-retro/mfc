@@ -257,6 +257,13 @@ jobs:
         run: |
           make -j"$(nproc)" TARGET=$TARGET SYSROOT="$CLANG_RETRO/macos11/MacOSX11.sdk" \
             BIN=/usr/lib/llvm-18/bin STDLIB= AR=llvm-ar-18 DLL_LDFLAGS=-fuse-ld=lld
+      # The principal class of the .saver bundles (port/saver/saver_bundle.mm).
+      # The bundles themselves need the samples of a Win32 SDK.
+      - name: Compile the screen saver bundle class
+        run: |
+          /usr/lib/llvm-18/bin/clang++ --target=$TARGET -isysroot "$CLANG_RETRO/macos11/MacOSX11.sdk" \
+            -x objective-c++ -fno-objc-arc -std=c++17 -Wall -Werror -Iport/src \
+            -DWINPORT_SAVER_CLASS=WinportSaver_ci -c port/saver/saver_bundle.mm -o "$RUNNER_TEMP/saver_bundle.o"
       - name: Fetch WTL (for wtltest)
         run: sh tools/fetch-wtl.sh
       - name: Build the tests

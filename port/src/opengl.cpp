@@ -1,7 +1,9 @@
 // opengl.cpp - pixel formats and the wgl functions.
 //
 // On Mac OS X, OpenGL draws through CGL into an off-screen buffer in
-// memory (the software or hardware renderer, as the system chooses). On
+// memory: on 32-bit Mac OS X, with the off-screen software renderer; on
+// 64-bit Mac OS X and macOS, with the hardware renderer into a
+// framebuffer object that is read back. On
 // the classic Mac OS for PowerPC, it draws the same way through AGL
 // (opengl_agl.cpp). opengl_backend.h is the interface to the two.
 // SwapBuffers copies that buffer into the window with SetDIBitsToDevice,
@@ -25,6 +27,14 @@
 #include <OpenGL/gl.h>
 #include <OpenGL/glu.h>
 #include <dlfcn.h>
+#include <stdlib.h>
+#ifdef __LP64__
+#include <OpenGL/glext.h>
+// Names of later SDKs than that of Mac OS X 10.5.
+#ifndef GL_DEPTH24_STENCIL8_EXT
+#define GL_DEPTH24_STENCIL8_EXT 0x88F0
+#endif
+#endif
 #endif
 #if defined(WINPORT_AGL) || defined(WINPORT_SOFTGL)
 #include <GL/gl.h>
@@ -111,8 +121,26 @@ struct NpixArg<R (*)(A, B, C*)> {
 // CGL's success, as 0: the Mac OS X 10.0 headers do not name it kCGLNoError.
 const CGLError kNoError = (CGLError)0;
 
-// Makes an off-screen CGL context (see opengl_backend.h).
-Native Make(Native share) {
+// A context of the backend. On 64-bit Mac OS X and macOS, a context of
+// the hardware renderer draws into a framebuffer object, and Fetch reads
+// it back into pixels. The off-screen software renderer of CGL
+// (kCGLPFAOffScreen) is not dependable on macOS 11 and later, mostly on
+// Apple silicon. Otherwise, and when no hardware context can be made, the
+// context draws into pixels with that software renderer
+// (CGLSetOffScreen), as on 32-bit Mac OS X.
+struct Ctx {
+  CGLContextObj ctx = NULL;
+  bool fbo = false;   // draws into fb, which Fetch reads back
+  GLuint fb = 0, color = 0, depth = 0;
+  int w = 0, h = 0;
+  uint32_t* pixels = NULL;
+};
+
+// Gives the CGL context of a backend context, or NULL.
+CGLContextObj CglOf(Native n) { return n ? ((Ctx*)n)->ctx : NULL; }
+
+// Makes a context of the off-screen software renderer.
+CGLContextObj MakeOffScreen(CGLContextObj share) {
   CGLPixelFormatAttribute attrs[] = {kCGLPFAOffScreen,
                                      kCGLPFAColorSize, (CGLPixelFormatAttribute)32,
                                      kCGLPFAAlphaSize, (CGLPixelFormatAttribute)8,
@@ -127,28 +155,152 @@ Native Make(Native share) {
     if (CGLChoosePixelFormat(attrs, &pf, &count) != kNoError || !pf) return NULL;
   }
   CGLContextObj ctx = NULL;
-  CGLError e = CGLCreateContext(pf, (CGLContextObj)share, &ctx);
+  CGLError e = CGLCreateContext(pf, share, &ctx);
   CGLDestroyPixelFormat(pf);
   return e == kNoError ? ctx : NULL;
 }
 
+#ifdef __LP64__
+// Whether the contexts draw into framebuffer objects. WINPORT_OPENGL=
+// software (or generic) selects the off-screen software renderer.
+bool UseFbo() {
+  static int use = -1;
+  if (use < 0) {
+    const char* want = getenv("WINPORT_OPENGL");
+    use = !(want && (strcmp(want, "software") == 0 || strcmp(want, "generic") == 0));
+  }
+  return use != 0;
+}
+
+// Makes a context of the hardware renderer (the legacy profile, with no
+// drawable of its own). Gives NULL when the system has none.
+CGLContextObj MakeHardware(CGLContextObj share) {
+  // 96: kCGLPFAAllowOfflineRenderers of Mac OS X 10.5 and later, which
+  // the headers of 10.5 do not name.
+  CGLPixelFormatAttribute attrs[] = {kCGLPFAAccelerated, (CGLPixelFormatAttribute)96,
+                                     (CGLPixelFormatAttribute)0};
+  CGLPixelFormatObj pf = NULL;
+  NpixArg<decltype(&CGLChoosePixelFormat)>::type count = 0;
+  if (CGLChoosePixelFormat(attrs, &pf, &count) != kNoError || !pf) return NULL;
+  CGLContextObj ctx = NULL;
+  CGLError e = CGLCreateContext(pf, share, &ctx);
+  CGLDestroyPixelFormat(pf);
+  return e == kNoError ? ctx : NULL;
+}
+
+// Makes the framebuffer object of c, the current context, w x h pixels,
+// with 8 bits for each of red, green, blue and alpha, a 24-bit depth
+// buffer and an 8-bit stencil buffer. Gives false on failure.
+bool MakeFbo(Ctx* c, int w, int h) {
+  if (!c->fb) {
+    glGenFramebuffersEXT(1, &c->fb);
+    glGenRenderbuffersEXT(1, &c->color);
+    glGenRenderbuffersEXT(1, &c->depth);
+  }
+  glBindRenderbufferEXT(GL_RENDERBUFFER_EXT, c->color);
+  glRenderbufferStorageEXT(GL_RENDERBUFFER_EXT, GL_RGBA8, w, h);
+  glBindRenderbufferEXT(GL_RENDERBUFFER_EXT, c->depth);
+  glRenderbufferStorageEXT(GL_RENDERBUFFER_EXT, GL_DEPTH24_STENCIL8_EXT, w, h);
+  glBindRenderbufferEXT(GL_RENDERBUFFER_EXT, 0);
+  glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, c->fb);
+  glFramebufferRenderbufferEXT(GL_FRAMEBUFFER_EXT, GL_COLOR_ATTACHMENT0_EXT, GL_RENDERBUFFER_EXT, c->color);
+  glFramebufferRenderbufferEXT(GL_FRAMEBUFFER_EXT, GL_DEPTH_ATTACHMENT_EXT, GL_RENDERBUFFER_EXT, c->depth);
+  glFramebufferRenderbufferEXT(GL_FRAMEBUFFER_EXT, GL_STENCIL_ATTACHMENT_EXT, GL_RENDERBUFFER_EXT, c->depth);
+  return glCheckFramebufferStatusEXT(GL_FRAMEBUFFER_EXT) == GL_FRAMEBUFFER_COMPLETE_EXT;
+}
+
+// Deletes the framebuffer object of c, the current context.
+void DeleteFbo(Ctx* c) {
+  if (!c->fb) return;
+  glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, 0);
+  glDeleteFramebuffersEXT(1, &c->fb);
+  glDeleteRenderbuffersEXT(1, &c->color);
+  glDeleteRenderbuffersEXT(1, &c->depth);
+  c->fb = c->color = c->depth = 0;
+}
+#endif  // __LP64__
+
+// Makes a context (see opengl_backend.h).
+Native Make(Native share) {
+  Ctx* c = new Ctx;
+#ifdef __LP64__
+  if (UseFbo() && (!share || ((Ctx*)share)->fbo)) {
+    c->ctx = MakeHardware(CglOf(share));
+    c->fbo = c->ctx != NULL;
+  }
+#endif
+  if (!c->ctx) c->ctx = MakeOffScreen(CglOf(share));
+  if (!c->ctx) {
+    delete c;
+    return NULL;
+  }
+  return c;
+}
+
 // Destroys a context (see opengl_backend.h).
-void Destroy(Native ctx) {
-  if (CGLGetCurrentContext() == (CGLContextObj)ctx) CGLSetCurrentContext(NULL);
-  CGLDestroyContext((CGLContextObj)ctx);
+void Destroy(Native n) {
+  Ctx* c = (Ctx*)n;
+  if (!c) return;
+  CGLContextObj cur = CGLGetCurrentContext();
+#ifdef __LP64__
+  if (c->fb) {
+    // The renderbuffers can be shared with other contexts: delete them.
+    CGLSetCurrentContext(c->ctx);
+    DeleteFbo(c);
+  }
+#endif
+  CGLSetCurrentContext(cur == c->ctx ? NULL : cur);
+  CGLDestroyContext(c->ctx);
+  delete c;
 }
 
 // Makes ctx current (see opengl_backend.h).
-bool SetCurrent(Native ctx) { return CGLSetCurrentContext((CGLContextObj)ctx) == kNoError; }
+bool SetCurrent(Native n) {
+  Ctx* c = (Ctx*)n;
+  if (CGLSetCurrentContext(CglOf(n)) != kNoError) return false;
+#ifdef __LP64__
+  if (c && c->fb) glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, c->fb);
+#endif
+  return true;
+}
 
 // Points ctx at a buffer (see opengl_backend.h).
-bool SetBuffer(Native ctx, int w, int h, void* pixels) {
-  return CGLSetOffScreen((CGLContextObj)ctx, w, h, w * 4, pixels) == kNoError;
+bool SetBuffer(Native n, int w, int h, void* pixels) {
+  Ctx* c = (Ctx*)n;
+  if (!c) return false;
+#ifdef __LP64__
+  if (c->fbo) {
+    bool first = !c->fb;
+    c->pixels = (uint32_t*)pixels;
+    if (!first && c->w == w && c->h == h) return true;
+    CGLContextObj cur = CGLGetCurrentContext();
+    CGLSetCurrentContext(c->ctx);
+    bool ok = MakeFbo(c, w, h);
+    if (ok) {
+      c->w = w;
+      c->h = h;
+      // As when a context first gets a window: the viewport and the
+      // scissor box cover all of it.
+      if (first) {
+        glViewport(0, 0, w, h);
+        glScissor(0, 0, w, h);
+      }
+    }
+    // The binding of a framebuffer is a state of each context: the
+    // context that was current keeps its own.
+    CGLSetCurrentContext(cur);
+    return ok;
+  }
+#endif
+  c->w = w;
+  c->h = h;
+  c->pixels = (uint32_t*)pixels;
+  return CGLSetOffScreen(c->ctx, w, h, w * 4, pixels) == kNoError;
 }
 
 // Copies context state (see opengl_backend.h).
 bool Copy(Native from, Native to, unsigned mask) {
-  return CGLCopyContext((CGLContextObj)from, (CGLContextObj)to, mask) == kNoError;
+  return CGLCopyContext(CglOf(from), CglOf(to), mask) == kNoError;
 }
 
 // Calls the renderer's glFlush or glFinish for the current CGL context
@@ -167,8 +319,69 @@ void RealFlush(bool finish) {
 // functions itself (see opengl_backend.h).
 void* FindProc(const char* name) { return dlsym(RTLD_DEFAULT, name); }
 
-// Draws into the buffer itself (see opengl_backend.h).
-void Fetch(Native) {}
+// Reads the framebuffer object of ctx, the current context, into its
+// buffer, top row first (see opengl_backend.h). The states of the program
+// that change how pixels are read are put back after. A context of the
+// software renderer draws into the buffer itself: then it does nothing.
+void Fetch(Native n) {
+#ifdef __LP64__
+  Ctx* c = (Ctx*)n;
+  if (!c || !c->fb || !c->pixels || c->w < 1 || c->h < 1 || CGLGetCurrentContext() != c->ctx) return;
+  GLint readFb = 0;
+  glGetIntegerv(GL_FRAMEBUFFER_BINDING_EXT, &readFb);
+  if ((GLuint)readFb != c->fb) glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, c->fb);
+  GLint packBuf = 0;
+  glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &packBuf);
+  if (packBuf) glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+  static const GLenum kStore[] = {GL_PACK_SWAP_BYTES, GL_PACK_LSB_FIRST,  GL_PACK_ROW_LENGTH,
+                                  GL_PACK_SKIP_ROWS,  GL_PACK_SKIP_PIXELS, GL_PACK_ALIGNMENT};
+  static const GLint kStoreDefault[] = {0, 0, 0, 0, 0, 4};
+  GLint store[6];
+  for (int i = 0; i < 6; i++) {
+    glGetIntegerv(kStore[i], &store[i]);
+    if (store[i] != kStoreDefault[i]) glPixelStorei(kStore[i], kStoreDefault[i]);
+  }
+  static const GLenum kTransfer[] = {GL_RED_SCALE, GL_GREEN_SCALE, GL_BLUE_SCALE, GL_ALPHA_SCALE,
+                                     GL_RED_BIAS,  GL_GREEN_BIAS,  GL_BLUE_BIAS,  GL_ALPHA_BIAS};
+  GLfloat transfer[8];
+  bool changed[8];
+  for (int i = 0; i < 8; i++) {
+    glGetFloatv(kTransfer[i], &transfer[i]);
+    GLfloat def = i < 4 ? 1.0f : 0.0f;
+    changed[i] = transfer[i] != def;
+    if (changed[i]) glPixelTransferf(kTransfer[i], def);
+  }
+  GLboolean mapColor = GL_FALSE;
+  glGetBooleanv(GL_MAP_COLOR, &mapColor);
+  if (mapColor) glPixelTransferi(GL_MAP_COLOR, GL_FALSE);
+  GLint readBuffer = 0;
+  glGetIntegerv(GL_READ_BUFFER, &readBuffer);
+  if (readBuffer != GL_COLOR_ATTACHMENT0_EXT) glReadBuffer(GL_COLOR_ATTACHMENT0_EXT);
+
+  glReadPixels(0, 0, c->w, c->h, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, c->pixels);
+
+  if (readBuffer != GL_COLOR_ATTACHMENT0_EXT) glReadBuffer((GLenum)readBuffer);
+  if (mapColor) glPixelTransferi(GL_MAP_COLOR, GL_TRUE);
+  for (int i = 0; i < 8; i++)
+    if (changed[i]) glPixelTransferf(kTransfer[i], transfer[i]);
+  for (int i = 0; i < 6; i++)
+    if (store[i] != kStoreDefault[i]) glPixelStorei(kStore[i], store[i]);
+  if (packBuf) glBindBuffer(GL_PIXEL_PACK_BUFFER, (GLuint)packBuf);
+  if ((GLuint)readFb != c->fb) glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, (GLuint)readFb);
+  // OpenGL gives the bottom row first.
+  for (int y = 0; y < c->h / 2; y++) {
+    uint32_t* a = c->pixels + (size_t)y * c->w;
+    uint32_t* b = c->pixels + (size_t)(c->h - 1 - y) * c->w;
+    for (int x = 0; x < c->w; x++) {
+      uint32_t t = a[x];
+      a[x] = b[x];
+      b[x] = t;
+    }
+  }
+#else
+  (void)n;
+#endif
+}
 
 // The pixel formats stay those of the generic implementation (see
 // opengl_backend.h).

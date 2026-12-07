@@ -81,9 +81,31 @@ To install a screen saver, copy its bundle to one of these folders:
 
 Then select the screen saver in System Preferences.
 
-The bundles run on Mac OS X 10.0 to 10.5 on PowerPC and on 10.4 and 10.5
-on Intel. See [macosx-10.4.md](macosx-10.4.md) for the build of a fat
-bundle.
+There are two sets of bundles:
+
+| Set | Processors | Systems |
+| --- | --- | --- |
+| `macosx` | PowerPC and 32-bit Intel (i386) | Mac OS X 10.0 to 10.5 on PowerPC, and 10.4 and 10.5 on Intel |
+| `macos` | 64-bit Intel (x86_64) and Apple silicon (arm64) | macOS 11 (Big Sur) and later |
+
+`tools/build-fat-samples.py` builds both sets (see
+[fat-samples.md](fat-samples.md)). See [macosx-10.4.md](macosx-10.4.md)
+for the build of a `macosx` bundle.
+
+### Install on macOS 11 and later
+
+The bundles have no Developer ID signature. The arm64 part has an ad hoc
+signature, which Apple silicon needs. When you download a bundle,
+Gatekeeper does not let the system load it. Before you install the
+bundle, remove the quarantine attribute in Terminal:
+
+```sh
+xattr -dr com.apple.quarantine "3D Pipes.saver"
+```
+
+Then copy the bundle to `~/Library/Screen Savers` and select it in
+System Settings > Screen Saver (System Preferences > Desktop & Screen
+Saver before macOS 13).
 
 ### How the bundle works
 
@@ -107,6 +129,32 @@ does these steps:
 `ExitProcess` does not end the process: it stops the program. The
 resources come from the bundle, not from the engine.
 
+### macOS 10.15 and later
+
+On macOS 10.15 and later, the engine loads the bundle into
+`legacyScreenSaver`, a process of its own. On macOS 14 and later, that
+process does not call `stopAnimation` when the screen saver stops. It
+does not stop, and it makes a new view each time that the screen saver
+starts. The bundle does these steps for these problems:
+
+- A view that starts takes the screen saver from a view that is not in a
+  visible window. Thus, the old view does not keep the screen saver.
+- When the engine sends the distributed notification
+  `com.apple.screensaver.willstop`, the process stops (`exit`). The
+  engine starts a new process the next time. The process does not stop
+  when it shows a preview in System Settings. The bundle does this only
+  in `legacyScreenSaver`. On Mac OS X 10.0 to macOS 10.14, the bundle
+  works as before.
+
+OpenGL draws with the hardware renderer into a framebuffer object (see
+[software-opengl.md](software-opengl.md)). The off-screen software
+renderer of CGL is not dependable on Apple silicon.
+
+`legacyScreenSaver` is in a sandbox. Its home folder is in
+`~/Library/Containers`. Thus, the bundle does not read the settings that
+the `.scr` program writes when you open it with the Option key held
+down. The bundle uses the default settings.
+
 ### Limits of the bundle
 
 - One screen saver runs in a process. With more than one screen, the
@@ -116,6 +164,8 @@ resources come from the bundle, not from the engine.
   with the Option key held down to change the settings.
 - Each bundle has a different name for its Objective-C classes, because
   System Preferences loads all bundles in one process.
+- The `macos` bundles are built and examined on Linux only. They are not
+  tested on a Mac with macOS 11 or later.
 
 ## System screen savers on the classic Mac OS
 

@@ -37,7 +37,8 @@ this command.
 | Classic Mac OS, 68k | The generic implementation (`port/softgl`). |
 | 32-bit DOS | The generic implementation (`port/softgl`). A double-buffered context of a window that fills the screen draws on a 3D card through softgl's Glide back end (`port/src/opengl_soft.cpp`). See [dos.md](dos.md#opengl-on-a-3d-card). |
 | Classic Mac OS, PowerPC | Apple OpenGL through AGL (`port/src/opengl_agl.cpp`). |
-| Mac OS X and macOS | The OpenGL framework through CGL (`port/src/opengl.cpp`). |
+| 32-bit Mac OS X | The off-screen software renderer of the OpenGL framework, through CGL (`port/src/opengl.cpp`). |
+| 64-bit Mac OS X and macOS | The hardware renderer of the OpenGL framework, through CGL. The context draws into a framebuffer object, and the layer reads the pixels back. If the system has no hardware renderer, the off-screen software renderer draws. `WINPORT_OPENGL=software` always uses the software renderer. |
 
 The Apple renderers and the Linux drivers have the function of the
 installable client driver (ICD) of Windows. The generic implementation
