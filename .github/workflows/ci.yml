@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
       # Wine, Xvfb and the rest come from a cache of their installed files
@@ -39,7 +39,7 @@ jobs:
           echo "key=pkgs-dos-v1-$ImageOS-$ImageVersion-$(echo "$PKGS" | sha256sum | cut -c1-12)-${{ hashFiles('tools/ci-install.sh') }}" >> "$GITHUB_OUTPUT"
       - name: Restore the package cache
         id: pkg-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/pkg-cache
           key: ${{ steps.pkg-key.outputs.key }}
@@ -50,7 +50,7 @@ jobs:
         run: sh tools/ci-install.sh ~/pkg-cache ${{ steps.pkg-key.outputs.pkgs }}
       - name: Save the package cache
         if: steps.pkg-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ~/pkg-cache
           key: ${{ steps.pkg-key.outputs.key }}
@@ -58,7 +58,7 @@ jobs:
         id: wine
         run: echo "version=$(wine --version)" >> "$GITHUB_OUTPUT"
       - name: Restore the Wine prefix
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/wineprefix
           key: wineprefix-v1-${{ runner.os }}-${{ steps.wine.outputs.version }}
@@ -67,7 +67,7 @@ jobs:
       # WTL's headers, kept per fetch-wtl.sh (which names the version).
       - name: Restore WTL
         id: wtl-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: build/wtl
           key: wtl-v1-${{ hashFiles('tools/fetch-wtl.sh') }}
@@ -75,7 +75,7 @@ jobs:
         run: sh tools/fetch-wtl.sh
       - name: Save WTL
         if: steps.wtl-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: build/wtl
           key: wtl-v1-${{ hashFiles('tools/fetch-wtl.sh') }}
@@ -83,7 +83,7 @@ jobs:
         run: |
           export MFC_TEST_WINEPREFIX="$HOME/wineprefix"
           make check BIN="$CLANG_RETRO/bin" SYSROOT="$CLANG_RETRO/sysroots/win2k-xp"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: test-output-clang-retro
@@ -96,7 +96,7 @@ jobs:
     # A hung package install or test should fail, not run for hours.
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
       # Wine, Xvfb and the rest come from a cache of their installed files
@@ -112,7 +112,7 @@ jobs:
           echo "key=pkgs-mingw-v1-$ImageOS-$ImageVersion-$(echo "$PKGS" | sha256sum | cut -c1-12)-${{ hashFiles('tools/ci-install.sh') }}" >> "$GITHUB_OUTPUT"
       - name: Restore the package cache
         id: pkg-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/pkg-cache
           key: ${{ steps.pkg-key.outputs.key }}
@@ -123,7 +123,7 @@ jobs:
         run: sh tools/ci-install.sh ~/pkg-cache ${{ steps.pkg-key.outputs.pkgs }}
       - name: Save the package cache
         if: steps.pkg-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ~/pkg-cache
           key: ${{ steps.pkg-key.outputs.key }}
@@ -132,7 +132,7 @@ jobs:
         id: wine
         run: echo "version=$(wine --version)" >> "$GITHUB_OUTPUT"
       - name: Restore the Wine prefix
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/wineprefix
           key: wineprefix-v1-${{ runner.os }}-${{ steps.wine.outputs.version }}
@@ -141,7 +141,7 @@ jobs:
       # WTL's headers, kept per fetch-wtl.sh (which names the version).
       - name: Restore WTL
         id: wtl-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: build/wtl
           key: wtl-v1-${{ hashFiles('tools/fetch-wtl.sh') }}
@@ -149,7 +149,7 @@ jobs:
         run: sh tools/fetch-wtl.sh
       - name: Save WTL
         if: steps.wtl-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: build/wtl
           key: wtl-v1-${{ hashFiles('tools/fetch-wtl.sh') }}
@@ -158,7 +158,7 @@ jobs:
           export MFC_TEST_WINEPREFIX="$HOME/wineprefix"
           make check TARGET=i686-w64-mingw32 STDLIB= BIN="$CLANG_RETRO/bin" \
             TEST_RC="$CLANG_RETRO/bin/llvm-windres" LDFLAGS="-static -lpthread"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: test-output
@@ -172,7 +172,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
       # odbctest's driver manager and SQLite driver.
@@ -188,7 +188,7 @@ jobs:
         env:
           MFC_TEST_ODBC: 1
         run: make check TARGET=x86_64-linux-gnu STDLIB= AR=ar
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: test-output-native-linux
@@ -202,7 +202,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
       # clang and llvm-rc build the tests; unixODBC and the SQLite driver
@@ -219,7 +219,7 @@ jobs:
         env:
           MFC_TEST_ODBC: 1
         run: make check TARGET=aarch64-linux-gnu STDLIB= AR=ar
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: test-output-native-linux-arm64
@@ -242,7 +242,7 @@ jobs:
     env:
       TARGET: ${{ matrix.arch }}-apple-macos11
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
       # Puts the macos11 sysroot in $CLANG_RETRO/macos11.
@@ -288,10 +288,10 @@ jobs:
           - { arch: x86_64, triple: x86_64-unknown-haiku, image: x86_64, run: true }
           - { arch: x86, triple: i586-pc-haiku, image: x86_gcc2h, run: true }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: clang-retro/unix-sdk
           path: unix-sdk
@@ -302,7 +302,7 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends clang lld llvm python3-zstandard \
             ${{ matrix.run && 'qemu-system-x86' || '' }}
       - name: Restore the sysroot packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/haiku-packages
           key: haiku-packages-v1-${{ matrix.arch }}-${{ github.run_id }}
@@ -316,7 +316,7 @@ jobs:
       # WTL's headers, kept per fetch-wtl.sh (which names the version).
       - name: Restore WTL
         id: wtl-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: build/wtl
           key: wtl-v1-${{ hashFiles('tools/fetch-wtl.sh') }}
@@ -324,7 +324,7 @@ jobs:
         run: sh tools/fetch-wtl.sh
       - name: Save WTL
         if: steps.wtl-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: build/wtl
           key: wtl-v1-${{ hashFiles('tools/fetch-wtl.sh') }}
@@ -334,7 +334,7 @@ jobs:
         run: echo "name=$(LIST=1 unix-sdk/haiku/tools/fetch-image.sh ${{ matrix.image }})" >> "$GITHUB_OUTPUT"
       - name: Restore the Haiku image
         if: matrix.run
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/haiku-images
           key: ${{ steps.image.outputs.name }}
@@ -352,7 +352,7 @@ jobs:
           fi
           make check TARGET=${{ matrix.triple }} SYSROOT=$RUNNER_TEMP/sysroot STDLIB= AR=llvm-ar \
             HAIKU_VM=unix-sdk/haiku/tools/haiku-vm.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: test-output-haiku-${{ matrix.arch }}
@@ -376,7 +376,7 @@ jobs:
       matrix:
         arch: [i386, powerpc]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.

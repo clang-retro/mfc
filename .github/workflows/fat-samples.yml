@@ -37,7 +37,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
@@ -51,7 +51,7 @@ jobs:
         run: |
           BIN="$CLANG_RETRO/bin" MACSDK="$CLANG_RETRO/macos-classic" \
             python3 tools/build-fat-samples.py classic --out build/fat-classic
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: fat-samples-classic
           path: build/fat-classic/fat
@@ -60,15 +60,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: clang-retro/dos-sdk
           path: dos-sdk
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: clang-retro/macosx-sdk
           path: macosx-sdk
@@ -82,7 +82,7 @@ jobs:
       # version of the build script.
       - name: Restore cctools
         id: cctools
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/cctools-ppc
           key: cctools-ppc-v1-${{ runner.os }}-${{ hashFiles('dos-sdk/scripts/build-cctools-ppc.sh', 'dos-sdk/scripts/cctools-ppc-old-objects.patch') }}
@@ -109,7 +109,7 @@ jobs:
           BIN="$CLANG_RETRO/bin" CCTOOLS=$HOME/cctools-ppc/bin \
             MACOSX10_0="$CLANG_RETRO/macosx10.0" MACOSX10_4="$CLANG_RETRO/macosx10.4" \
             python3 tools/build-fat-samples.py macosx --dmg --out build/fat-macosx
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: fat-samples-macosx
@@ -125,15 +125,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: clang-retro/dos-sdk
           path: dos-sdk
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: clang-retro/macosx-sdk
           path: macosx-sdk
@@ -141,7 +141,7 @@ jobs:
       - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
       - name: Restore cctools
         id: cctools
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/cctools-ppc
           key: cctools-ppc-v1-${{ runner.os }}-${{ hashFiles('dos-sdk/scripts/build-cctools-ppc.sh', 'dos-sdk/scripts/cctools-ppc-old-objects.patch') }}
@@ -163,7 +163,7 @@ jobs:
             python3 tools/build-fat-samples.py macos --dmg --out build/fat-macos
       - name: Check
         run: llvm-lipo-18 -archs build/fat-macos/fat/Showcase.app/Contents/MacOS/showcase
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: fat-samples-macos
