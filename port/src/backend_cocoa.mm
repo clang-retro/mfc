@@ -23,16 +23,21 @@
 #include "cocoa.h"
 
 #if defined(MAC_OS_X_VERSION_MAX_ALLOWED) && MAC_OS_X_VERSION_MAX_ALLOWED < 1020 && !defined(GNUSTEP)
-// The Mac OS X 10.0 and 10.1 headers do not declare this function, but
-// CoreGraphics has it.
-enum { kCGInterpolationNone = 1 };
-extern "C" void CGContextSetInterpolationQuality(CGContextRef c, int quality);
+// CGContextSetInterpolationQuality of CoreGraphics, with a name of its
+// own. Some Mac OS X 10.0 and 10.1 headers do not declare the function,
+// and others declare it: this name works with both.
+extern "C" void WinportSetInterpolation(CGContextRef c, int quality) __asm__("_CGContextSetInterpolationQuality");
+#define WINPORT_INTERPOLATION_NONE 1  // kCGInterpolationNone
+#else
+#define WinportSetInterpolation CGContextSetInterpolationQuality
+#define WINPORT_INTERPOLATION_NONE kCGInterpolationNone
 #endif
-#if defined(MAC_OS_X_VERSION_MAX_ALLOWED) && MAC_OS_X_VERSION_MAX_ALLOWED < 1010 && !defined(GNUSTEP)
 // The events of the other mouse buttons arrived in 10.1, with these
-// numbers. Mac OS X 10.0 sends none of them.
-enum { NSOtherMouseDown = 25, NSOtherMouseUp = 26, NSOtherMouseDragged = 27 };
-#endif
+// numbers. Mac OS X 10.0 sends none of them. Some 10.0 headers do not
+// name them, and others do: these names work with both.
+#define WINPORT_OTHER_MOUSE_DOWN ((NSEventType)25)
+#define WINPORT_OTHER_MOUSE_UP ((NSEventType)26)
+#define WINPORT_OTHER_MOUSE_DRAGGED ((NSEventType)27)
 
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 
@@ -187,10 +192,10 @@ void Mouse(NSEvent* e) {
     case NSLeftMouseUp: kind = kUp; button = 0; break;
     case NSRightMouseDown: kind = kDown; button = 1; break;
     case NSRightMouseUp: kind = kUp; button = 1; break;
-    case NSOtherMouseDown:
-    case NSOtherMouseUp:
+    case WINPORT_OTHER_MOUSE_DOWN:
+    case WINPORT_OTHER_MOUSE_UP:
       if ((long)[e buttonNumber] != 2) return;  // (long: the 10.0 headers do not declare it)
-      kind = [e type] == NSOtherMouseDown ? kDown : kUp;
+      kind = [e type] == WINPORT_OTHER_MOUSE_DOWN ? kDown : kUp;
       button = 2;
       break;
     case NSScrollWheel: {
@@ -310,11 +315,11 @@ bool TakeEvent(NSEvent* e) {
                    plain.empty() ? NULL : &plain[0], plain.size());
     }
     case NSLeftMouseDown: case NSLeftMouseUp: case NSRightMouseDown: case NSRightMouseUp:
-    case NSOtherMouseDown: case NSOtherMouseUp:
+    case WINPORT_OTHER_MOUSE_DOWN: case WINPORT_OTHER_MOUSE_UP:
       // Clicks elsewhere, such as in the menu bar, are AppKit's alone.
       if (Ours([e window]) || g_grab) Mouse(e);
       return false;  // AppKit still brings the window forward
-    case NSMouseMoved: case NSLeftMouseDragged: case NSRightMouseDragged: case NSOtherMouseDragged:
+    case NSMouseMoved: case NSLeftMouseDragged: case NSRightMouseDragged: case WINPORT_OTHER_MOUSE_DRAGGED:
     case NSScrollWheel:
       Mouse(e);
       return false;
@@ -613,6 +618,13 @@ static NSImage* ImageOf(const uint32_t* argb, int width, int height) {
   return img;
 }
 
+// Gives the cursor of NSCursor that the class method sel gives, or nil
+// when the system does not have that method.
+static NSCursor* SystemCursor(SEL sel) {
+  if (![NSCursor respondsToSelector:sel]) return nil;
+  return [NSCursor performSelector:sel];
+}
+
 // SetCursor: sets the pointer. In a host, the pointer is the host's.
 void SetCursor(bool hidden, int systemId, const uint32_t* argb, int width, int height, int hotX, int hotY) {
   if (g_yield) return;
@@ -628,16 +640,15 @@ void SetCursor(bool hidden, int systemId, const uint32_t* argb, int width, int h
   switch (systemId) {
     case 32512: case 32514: case 32650: c = [NSCursor arrowCursor]; break;
     case 32513: c = [NSCursor IBeamCursor]; break;
-    case 32515: c = [NSCursor crosshairCursor]; break;
-    case 32516: c = [NSCursor resizeUpCursor]; break;
-    case 32640: case 32646: c = [NSCursor openHandCursor]; break;
-    case 32644: c = [NSCursor resizeLeftRightCursor]; break;
-    case 32645: c = [NSCursor resizeUpDownCursor]; break;
-    case 32649: c = [NSCursor pointingHandCursor]; break;
-    case 32648:
-      if ([NSCursor respondsToSelector:@selector(operationNotAllowedCursor)])
-        c = [NSCursor performSelector:@selector(operationNotAllowedCursor)];
-      break;
+    // These cursors arrived in Mac OS X 10.3 and 10.6: SystemCursor gives
+    // nil on an older system.
+    case 32515: c = SystemCursor(@selector(crosshairCursor)); break;
+    case 32516: c = SystemCursor(@selector(resizeUpCursor)); break;
+    case 32640: case 32646: c = SystemCursor(@selector(openHandCursor)); break;
+    case 32644: c = SystemCursor(@selector(resizeLeftRightCursor)); break;
+    case 32645: c = SystemCursor(@selector(resizeUpDownCursor)); break;
+    case 32649: c = SystemCursor(@selector(pointingHandCursor)); break;
+    case 32648: c = SystemCursor(@selector(operationNotAllowedCursor)); break;
   }
   if (!c && argb && width > 0 && height > 0) {
     NSImage* img = ImageOf(argb, width, height);
@@ -1006,7 +1017,7 @@ static NSString* PlainString(id s) {
     CGFloat h = [self bounds].size.height;
     CGContextSaveGState(ctx);
     CGContextClipToRect(ctx, CGRectMake(dirty.origin.x, dirty.origin.y, dirty.size.width, dirty.size.height));
-    CGContextSetInterpolationQuality(ctx, kCGInterpolationNone);
+    WinportSetInterpolation(ctx, WINPORT_INTERPOLATION_NONE);
     // With alpha the picture replaces what was there, rather than going over it.
 #if (defined(MAC_OS_X_VERSION_MAX_ALLOWED) && MAC_OS_X_VERSION_MAX_ALLOWED >= 1050) || defined(GNUSTEP)
     if (alpha) CGContextSetBlendMode(ctx, kCGBlendModeCopy);
