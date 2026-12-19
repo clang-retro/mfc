@@ -6,18 +6,18 @@
 // IPv6, which WINSOCK.DLL does not have. It prints ALL PASSED when each
 // step worked, because Wine gives the exit code 0 whatever a 16-bit
 // program returns.
-#include <afxsock.h>
 #include <afxwin.h>
+#include <afxsock.h>
 #include <stdio.h>
 #include <string.h>
 
 static int g_failures = 0;
-#define CHECK(cond)                                                            \
-  do {                                                                         \
-    if (!(cond)) {                                                             \
-      printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);                   \
-      g_failures++;                                                            \
-    }                                                                          \
+#define CHECK(cond)                                          \
+  do {                                                       \
+    if (!(cond)) {                                           \
+      printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+      g_failures++;                                          \
+    }                                                        \
   } while (0)
 
 /// Records each event that a socket receives.
@@ -47,7 +47,7 @@ protected:
 
 /// Dispatches the task's messages until *pnCount is not 0 or about two
 /// seconds go by. Returns TRUE if the count changed.
-static BOOL PumpUntil(const int *pnCount) {
+static BOOL PumpUntil(const int* pnCount) {
   DWORD dwStart = ::GetTickCount();
   while (*pnCount == 0 && ::GetTickCount() - dwStart < 2000) {
     MSG msg;
@@ -70,8 +70,7 @@ static void RunTests() {
   // A listening socket on any port of the loopback interface.
   CEventSocket server;
   CHECK(server.Create(0, SOCK_STREAM,
-                      FD_READ | FD_WRITE | FD_OOB | FD_ACCEPT | FD_CONNECT |
-                          FD_CLOSE,
+                      FD_READ | FD_WRITE | FD_OOB | FD_ACCEPT | FD_CONNECT | FD_CLOSE,
                       "127.0.0.1"));
   CHECK(server.Listen());
   CString strAddr;
@@ -84,8 +83,7 @@ static void RunTests() {
   // A connection with events.
   CEventSocket client;
   CHECK(client.Create());
-  if (!client.Connect("127.0.0.1", nPort))
-    CHECK(client.GetLastError() == WSAEWOULDBLOCK);
+  if (!client.Connect("127.0.0.1", nPort)) CHECK(client.GetLastError() == WSAEWOULDBLOCK);
   CHECK(PumpUntil(&server.m_nAccept));
   CEventSocket peer;
   CHECK(server.Accept(peer));
@@ -150,8 +148,7 @@ static void RunTests() {
   CHECK(!v6.Socket(SOCK_STREAM, FD_READ, 0, AF_INET6));
   CHECK(::WSAGetLastError() == WSAEAFNOSUPPORT);
 
-  if (g_failures == 0)
-    printf("ALL PASSED\n");
+  if (g_failures == 0) printf("ALL PASSED\n");
 }
 
 /// Runs the tests from InitInstance and ends the program.
