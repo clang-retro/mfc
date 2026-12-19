@@ -13,6 +13,7 @@
 #include <ws2tcpip.h>
 #include "afximpl.h"
 #include <afxsock.h>
+#include <stdint.h>
 
 IMPLEMENT_DYNAMIC(CAsyncSocket, CObject)
 IMPLEMENT_DYNAMIC(CSocket, CAsyncSocket)
@@ -32,6 +33,10 @@ struct SockState {
   CPtrList listDeferred;   // SocketNotify*, held while a CSocket call waits
   int nBlocking;           // CSocket calls waiting in this thread
 };
+
+// The key of a socket handle in mapSocket. A SOCKET is 16 bits on 16-bit
+// Windows, where a far pointer is 32 bits.
+inline void* SocketKey(SOCKET hSocket) { return (void*)(uintptr_t)hSocket; }
 
 const TCHAR szSocketWindowClass[] = _T("AfxSocketNotify");
 LONG g_nSocketInit = 0;
@@ -158,6 +163,10 @@ void AddressToString(const SOCKADDR_IN& sa, CString& rAddress, UINT& rPort) {
 
 // The address family of a socket, bound or not. Winsock 1 has only IPv4.
 int SocketFamily(SOCKET hSocket) {
+#ifdef _AFX_WIN16
+  (void)hSocket;
+  return AF_INET;  // WINSOCK.DLL has only IPv4
+#else
   WSAPROTOCOL_INFOA info;
   int nLen = sizeof(info);
   if (::getsockopt(hSocket, SOL_SOCKET, SO_PROTOCOL_INFOA, (char*)&info, &nLen) == 0)
@@ -166,13 +175,17 @@ int SocketFamily(SOCKET hSocket) {
   nLen = sizeof(ss);
   if (::getsockname(hSocket, (SOCKADDR*)&ss, &nLen) == 0) return ss.ss_family;
   return AF_INET;
+#endif
 }
+
+#ifndef _AFX_WIN16
 
 // getaddrinfo is in ws2_32 from Windows XP; earlier systems have only
 // numeric IPv6 addresses (WSAStringToAddress).
 typedef int(WSAAPI* PFNGETADDRINFO)(const char*, const char*, const struct addrinfo*,
                                      struct addrinfo**);
 typedef void(WSAAPI* PFNFREEADDRINFO)(struct addrinfo*);
+#endif
 
 // Fills in an address of the socket's family. lpszHost may be a numeric
 // address (IPv6 ones with a %scope) or a host name. With no host, IPv6
@@ -184,6 +197,13 @@ BOOL MakeAddressEx(int nFamily, LPCTSTR lpszHost, UINT nPort, SOCKADDR_STORAGE& 
     nLen = sizeof(SOCKADDR_IN);
     return MakeAddress(lpszHost, nPort, *(SOCKADDR_IN*)&ss, ulDefault);
   }
+#ifdef _AFX_WIN16
+  // WINSOCK.DLL has no IPv6 (and SocketFamily gives only AF_INET).
+  (void)lpszHost;
+  nLen = 0;
+  ::WSASetLastError(WSAEAFNOSUPPORT);
+  return FALSE;
+#else
   sockaddr_in6& sa6 = *(sockaddr_in6*)&ss;
   nLen = sizeof(sockaddr_in6);
   if (lpszHost == NULL || *lpszHost == 0) {
@@ -227,6 +247,7 @@ BOOL MakeAddressEx(int nFamily, LPCTSTR lpszHost, UINT nPort, SOCKADDR_STORAGE& 
   sa6.sin6_family = AF_INET6;
   sa6.sin6_port = htons((u_short)nPort);
   return TRUE;
+#endif
 }
 
 // The numeric address and the port of an IPv4 or IPv6 address.
@@ -235,6 +256,10 @@ BOOL AddressToStringEx(const SOCKADDR* pAddr, CString& rAddress, UINT& rPort) {
     AddressToString(*(const SOCKADDR_IN*)pAddr, rAddress, rPort);
     return TRUE;
   }
+#ifdef _AFX_WIN16
+  ::WSASetLastError(WSAEAFNOSUPPORT);  // WINSOCK.DLL has only IPv4
+  return FALSE;
+#else
   if (pAddr->sa_family != AF_INET6) {
     ::WSASetLastError(WSAEAFNOSUPPORT);
     return FALSE;
@@ -248,6 +273,7 @@ BOOL AddressToStringEx(const SOCKADDR* pAddr, CString& rAddress, UINT& rPort) {
   if (::WSAAddressToStringA((SOCKADDR*)&sa6, sizeof(sa6), NULL, sz, &cch) != 0) return FALSE;
   rAddress = sz;
   return TRUE;
+#endif
 }
 
 }  // namespace
@@ -308,7 +334,7 @@ BOOL CAsyncSocket::Attach(SOCKET hSocket, long lEvent) {
     return FALSE;
   }
   m_hSocket = hSocket;
-  GetSockState()->mapSocket.SetAt((void*)hSocket, this);
+  GetSockState()->mapSocket.SetAt(SocketKey(hSocket), this);
   return AsyncSelect(lEvent);
 }
 
@@ -317,7 +343,7 @@ SOCKET CAsyncSocket::Detach() {
   if (hSocket == INVALID_SOCKET) return hSocket;
   SockState* pState = GetSockState();
   ::WSAAsyncSelect(hSocket, GetSocketWindow(), 0, 0);
-  pState->mapSocket.RemoveKey((void*)hSocket);
+  pState->mapSocket.RemoveKey(SocketKey(hSocket));
   PurgeNotifications(pState, hSocket);
   m_hSocket = INVALID_SOCKET;
   return hSocket;
@@ -327,7 +353,7 @@ CAsyncSocket* PASCAL CAsyncSocket::LookupHandle(SOCKET hSocket, BOOL) {
   AFX_THREAD_STATE* pThreadState = AfxGetThreadState();
   if (pThreadState->m_pSockState == NULL) return NULL;
   void* p = NULL;
-  ((SockState*)pThreadState->m_pSockState)->mapSocket.Lookup((void*)hSocket, p);
+  ((SockState*)pThreadState->m_pSockState)->mapSocket.Lookup(SocketKey(hSocket), p);
   return (CAsyncSocket*)p;
 }
 
@@ -342,7 +368,7 @@ void CAsyncSocket::Close() {
   SOCKET hSocket = m_hSocket;
   m_hSocket = INVALID_SOCKET;
   SockState* pState = GetSockState();
-  pState->mapSocket.RemoveKey((void*)hSocket);
+  pState->mapSocket.RemoveKey(SocketKey(hSocket));
   ::closesocket(hSocket);
   PurgeNotifications(pState, hSocket);
 }
@@ -389,7 +415,7 @@ BOOL CAsyncSocket::Accept(CAsyncSocket& rConnectedSocket, SOCKADDR* lpSockAddr,
   if (hSocket == INVALID_SOCKET) return FALSE;
   // The new socket already has the listening socket's events.
   rConnectedSocket.m_hSocket = hSocket;
-  GetSockState()->mapSocket.SetAt((void*)hSocket, &rConnectedSocket);
+  GetSockState()->mapSocket.SetAt(SocketKey(hSocket), &rConnectedSocket);
   return TRUE;
 }
 
