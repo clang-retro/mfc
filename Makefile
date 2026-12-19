@@ -220,7 +220,7 @@ SRCS = $(addprefix src/,object.cpp strcore.cpp coll.cpp file.cpp archive.cpp exc
   oleipsvr.cpp olemon.cpp olemsgf.cpp olereg.cpp olestrm.cpp olesvr.cpp oledocob.cpp \
   win16oleui.cpp win16olepro.cpp occmgr.cpp occsite.cpp \
   ctlcore.cpp ctlintf.cpp ctlprop.cpp ctlstock.cpp ctlpict.cpp ctlppg.cpp ctlreg.cpp ctldata.cpp \
-  win16ctl.cpp win16imgl.cpp win16lv.cpp win16tv.cpp win16tt.cpp win16misc.cpp win16cbex.cpp win16date.cpp win16rebar.cpp win16anim.cpp rebar.cpp cmnctls.cpp fileshrd.cpp tracker.cpp \
+  sockcore.cpp win16ctl.cpp win16imgl.cpp win16lv.cpp win16tv.cpp win16tt.cpp win16misc.cpp win16cbex.cpp win16date.cpp win16rebar.cpp win16anim.cpp rebar.cpp cmnctls.cpp fileshrd.cpp tracker.cpp \
   wincore.cpp winocc.cpp winutil.cpp app.cpp appmain.cpp cmdtarg.cpp thread.cpp mtcore.cpp \
   frame.cpp winmdi.cpp winmini.cpp winsplit.cpp bars.cpp dockbar.cpp dockcont.cpp dockstat.cpp \
   dlgcore.cpp dlgdata.cpp dlgtmpl.cpp dlgcomm.cpp dlgvista.cpp \

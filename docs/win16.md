@@ -162,6 +162,24 @@ control with `CWnd::CreateControl` and shows its property frame in a
 function that does not run. The part that runs makes fonts and pictures,
 saves and loads them through a stream, and calls `OleTranslateColor`.
 
+## Sockets
+
+`afxsock.h` has `CAsyncSocket`, `CSocket` and `CSocketFile` over
+Windows Sockets 1.1 (WINSOCK.DLL). The network software of the computer
+supplies WINSOCK.DLL, for example Windows for Workgroups 3.11 with
+TCP/IP-32, or Trumpet Winsock. Only a program that uses the socket
+classes imports WINSOCK.DLL. Windows loads it when that program starts.
+
+- `AfxSocketInit` asks for version 1.1.
+- The socket events come to a hidden window of the task through
+  `WSAAsyncSelect`, as on Win32.
+- A blocking `CSocket` call dispatches the messages of the task while
+  it waits. The other tasks continue to run.
+- There is no IPv6. A socket of the family `AF_INET6` cannot be made,
+  and the `Ex` functions give `WSAEAFNOSUPPORT` for an IPv6 address.
+  `include/win16/winsock2.h` gives the IPv6 types only so that the same
+  source compiles.
+
 ## What is not there
 
 - OLE control DLLs (`.ocx`) and data binding of controls (see "OLE
@@ -540,6 +558,7 @@ the handle as a word key (`CMapWordToPtr`).
 | `win16mdi` | `CMultiDocTemplate`, two MDI children, the MDI menus, and `MDIGetActive`, `MDINext` and `MDIActivate` |
 | `win16bar` | `CToolBar` and `CStatusBar`: the button layout, a click, the idle update, the message pane, docking at the left edge, floating, the tooltip of a button, and `ShowControlBar` |
 | `win16cmn` | `CImageList`, `CProgressCtrl`, `CSliderCtrl`, `CSpinButtonCtrl`, `CTabCtrl`, `CListCtrl`, `CTreeCtrl`, `CToolTipCtrl`, `CHotKeyCtrl`, `CIPAddressCtrl`, `CPagerCtrl`, `CLinkCtrl`, `CComboBoxEx`, `CMonthCalCtrl`, `CDateTimeCtrl`, `CReBarCtrl`, `CReBar` and `CAnimateCtrl`: the images and masks, the ranges and positions, the keys, the buddy of the up-down control, a click on a tab, the columns, items, find and sort of a report view, the links, expansion, selection and sort of a tree, the tools, text, hit test, show and pop of a tooltip, a hot key and its rules, the fields and ranges of an IP address, the buttons and position of a pager, the links of a link control, the items of an extended combo box, the selection, today, range and hit test of a month calendar, the format, keys, range and check box of a date and time picker, the bands, rows, hit test, drag and smallest width of a rebar, a `CReBar` in the frame, the frames of an RLE8 clip, play and stop of an animation, and the notifications |
+| `win16sock` | `AfxSocketInit`, a listening `CAsyncSocket` with `OnAccept`, `OnConnect`, `OnReceive` and `OnClose`, the address functions, a blocking `CSocket` connection, a `CArchive` through a `CSocketFile`, a datagram, and no IPv6 |
 
 The window tests need an X display. Without one, the script starts
 itself under `xvfb-run`.
