@@ -4,13 +4,14 @@
 #
 # Called by `make check TARGET=i386-pc-msdos`, which sets BIN and OUT.
 # Each test is one LE program with the DOS/32A extender as its stub. A
-# test passes when its output has its "PASS" line. Without DOSBox, the
-# tests are only built. Logs go to $OUT/tests.
+# test passes when its output has its "PASS" or "ALL PASSED" line.
+# Without DOSBox, the tests are only built. Logs go to $OUT/tests.
 #
 #   BIN        the folder of clang for i386-pc-msdos
 #   DOSBOX     the DOSBox program (default: dosbox)
 #   DOS_TESTS  the tests to run (default: core memtest sstest gltest
-#              cardtest accel2dtest)
+#              cardtest accel2dtest socktest inettest atlnettest)
+#   SYSROOT    the i386-msdos sysroot (default: the one of clang)
 #   TIMEOUT    seconds before DOSBox is stopped (default: 120)
 #   WINPORT_SCREEN, WINPORT_2D  given to the tests in DOSBox
 #
@@ -24,7 +25,7 @@ OUT=${OUT:-build/i386-pc-msdos}
 BIN=${BIN:-}
 DOSBOX=${DOSBOX:-dosbox}
 TIMEOUT=${TIMEOUT:-120}
-TESTS=${DOS_TESTS:-"core memtest sstest gltest cardtest accel2dtest"}
+TESTS=${DOS_TESTS:-"core memtest sstest gltest cardtest accel2dtest socktest inettest atlnettest"}
 # DOSBox-X emulates a Voodoo Graphics card for cardtest.
 VOODOO=
 CARD=
@@ -37,7 +38,7 @@ case $(basename "$DOSBOX") in
 voodoo_card=software"
     CARD="set CARDTEST_CARD=1" ;;
 esac
-CXX="${BIN:+$BIN/}clang++ --target=i386-pc-msdos"
+CXX="${BIN:+$BIN/}clang++ --target=i386-pc-msdos${SYSROOT:+ --sysroot=$SYSROOT}"
 T=$OUT/tests
 mkdir -p "$T"
 here=$(pwd)
@@ -103,7 +104,8 @@ for t in $TESTS; do
     srcs="$srcs $T/$t-res.cpp"
   fi
   # A screen saver gets WinMain from the screen saver library.
-  libs="$OUT/libmfc.a $OUT/libwinport.a"
+  # -lsocket: the sockets, poll and name lookup of the sysroot (lwIP).
+  libs="$OUT/libmfc.a $OUT/libwinport.a -lsocket"
   [ $t = sstest ] && libs="$OUT/libscrnsave.a $libs"
   if ! $CXX -O2 -D_GNU_SOURCE -fno-delete-null-pointer-checks \
       -isystem "$here/port/compat/dos" -I"$here/include" -I"$here/port/include" \
@@ -118,7 +120,7 @@ for t in $TESTS; do
     continue
   fi
   rundos "$exe" "$T/$t.log"
-  if grep -q "^PASS" "$T/$t.log"; then
+  if grep -qE "^(PASS|ALL PASSED)" "$T/$t.log"; then
     echo "pass $t"
     npass=$((npass + 1))
   else

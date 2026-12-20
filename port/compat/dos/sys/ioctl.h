@@ -1,6 +1,7 @@
 // sys/ioctl.h - the C library's, with the request numbers that the
-// layer names for serial ports, pipes and sockets. port/src/compat_dos.cpp
-// has ioctl: the requests fail with ENOTTY.
+// layer names for serial ports. The socket requests (FIONREAD, FIONBIO,
+// SIOCATMARK) come from the socket library of the sysroot (-lsocket);
+// the serial requests fail with ENOTTY.
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
@@ -8,9 +9,8 @@
 #define WINPORT_DOS_IOCTL_H
 #include_next <sys/ioctl.h>
 
-#define FIONREAD 0x541B
-#define FIONBIO 0x5421
-#define SIOCATMARK 0x8905
+#include <sys/filio.h>
+#include <sys/sockio.h>
 #define TIOCMGET 0x5415
 #define TIOCMBIS 0x5416
 #define TIOCMBIC 0x5417
