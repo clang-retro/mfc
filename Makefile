@@ -51,8 +51,9 @@ endif
 # clang-retro/dos-sdk (picolibc with cooperative threads, and libc++).
 # port/compat/dos has the POSIX headers and port/src/compat_dos.cpp the
 # functions that DOS does not have. The DOS backend shows the windows on
-# a VESA screen. There are no shared libraries, no network and no other
-# programs to talk to. See docs/dos.md.
+# a VESA screen. The sockets come from the socket library of the sysroot
+# (-lsocket: lwIP over a packet driver). There are no shared libraries
+# and no other programs to talk to. See docs/dos.md.
 ifneq ($(filter i386-pc-msdos i486-pc-msdos i586-pc-msdos i686-pc-msdos,$(TARGET)),)
 PORTABLE = 1
 DOS32 = 1
@@ -451,7 +452,7 @@ endif
 
 check: all
 ifeq ($(DOS32),1)
-	BIN=$(BIN) OUT=$(OUT) sh tests/run-dos-tests.sh
+	BIN=$(BIN) SYSROOT=$(SYSROOT) OUT=$(OUT) sh tests/run-dos-tests.sh
 else ifeq ($(MACOS_CLASSIC),1)
 	BIN=$(BIN) MACSDK=$(MACSDK) TARGET=$(TARGET) OUT=$(OUT) sh tests/run-macos-tests.sh
 else ifeq ($(WIN16),1)

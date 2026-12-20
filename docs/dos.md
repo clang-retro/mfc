@@ -22,11 +22,24 @@ work. The libraries are in `build/i386-pc-msdos`: `libmfc.a`,
 clang++ --target=i386-pc-msdos -O2 -D_GNU_SOURCE \
   -isystem port/compat/dos -Iinclude -Iport/include -Iport/softgl/include \
   app.cpp build/i386-pc-msdos/libmfc.a build/i386-pc-msdos/libwinport.a \
-  -o app.exe
+  -lsocket -o app.exe
 ```
 
 Use `-isystem port/compat/dos`. It has the POSIX headers that the DOS C
 library does not have.
+
+Link with `-lsocket`. The socket library of the sysroot gives the BSD
+sockets, `poll`, `select` and the name lookup to the Winsock functions,
+`CAsyncSocket`, `CSocket` and WinINet.
+
+## Network
+
+The socket library uses lwIP and a DOS packet driver. Load the packet
+driver of the network card before the program, for example
+`NE2000 0x60 10 0x300`. The library gets an address with DHCP, or reads
+it from `WATTCP.CFG`. Without a packet driver, only the loopback
+interface (`127.0.0.1`) works. Refer to the networking documents of
+clang-retro/dos-sdk (`docs/net/`) for the configuration.
 
 ## What the port does
 
@@ -181,8 +194,8 @@ draws into a window of the size of the screen, and the card draws it.
 - An FPU is necessary.
 - 16 MB of memory is the minimum for an OpenGL program. 8 MB is not
   sufficient for the screen savers.
-- There is no network, no clipboard of other programs, no printer and no
-  sound.
+- There is no clipboard of other programs, no printer and no sound.
+- The network needs a packet driver (see [Network](#network)).
 - A screen saver with no arguments starts as with `/s`.
 - The tests ran in DOSBox and DOSBox-X only. A test on a real machine is
   necessary. DOSBox-X emulates the Voodoo Graphics card. The other
@@ -191,11 +204,12 @@ draws into a window of the size of the screen, and the card draws it.
 ## Tests
 
 `make check TARGET=i386-pc-msdos` runs `tests/run-dos-tests.sh`. The
-script builds `core`, `memtest`, `sstest`, `gltest`, `cardtest` and `accel2dtest` and
-runs each in DOSBox. `cardtest` draws in a moving child window of a
+script builds `core`, `memtest`, `sstest`, `gltest`, `cardtest`,
+`accel2dtest`, `socktest`, `inettest` and `atlnettest` and runs each in
+DOSBox. The socket tests use the loopback interface. `cardtest` draws in a moving child window of a
 window that fills the screen, first with a double-buffered context and
 then with a single-buffered context. With `DOSBOX=dosbox-x`, the script turns on
-the emulated Voodoo Graphics card, and `cardtest` must draw on it. A test passes when its output has its `PASS` line. Without
+the emulated Voodoo Graphics card, and `cardtest` must draw on it. A test passes when its output has its `PASS` or `ALL PASSED` line. Without
 DOSBox, the script only builds the tests. `DOSBOX` names DOSBox, and
 `DOS_TESTS` selects the tests. `WINPORT_SCREEN` and `WINPORT_2D` go to
 the tests in DOSBox.
