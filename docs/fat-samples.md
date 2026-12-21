@@ -62,7 +62,7 @@ into `OUT/CPU/bin`. The log of the commands goes into `OUT/build.log`.
 ## The environment
 
 Set these variables. The packages of the clang-retro nightly
-(`packaging/get-toolchain.sh` of dos-sdk) have all the sysroots.
+(`packaging/get-toolchain.sh` of clang-retro/toolchain) have all the sysroots.
 
 | Variable | Set | Value |
 | --- | --- | --- |

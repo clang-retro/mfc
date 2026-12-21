@@ -234,12 +234,14 @@ def build_showcase(name, s, work, log):
     if name == "classic":
         # mac-sdk's macapp.py links the application. It gives each word
         # that starts with "-" to clang and takes the others as sources.
+        # The libraries use the libstdc++ headers (see the Makefile), so
+        # the application must link with libstdc++ too.
         macsdk = s["env"]["MACSDK"]
         exe = os.path.join(work, "Showcase.bin")
         flags = ["-Os", "-femulated-tls", "-D_GNU_SOURCE", "-fno-delete-null-pointer-checks",
                  "-isystem" + os.path.join(ROOT, "port", "compat", "macos")] + \
             (["-mcmodel=large"] if s["cpu"] == "68k" else [])
-        run([sys.executable, os.path.join(macsdk, "tools", "macapp.py"), "--cpu", s["cpu"],
+        run([sys.executable, os.path.join(macsdk, "tools", "macapp.py"), "--stdlib", "libstdc++", "--cpu", s["cpu"],
              "--lib", os.path.join(macsdk, "lib"), "--size", "8192", "--name", "Showcase"] +
             (["--large"] if s["cpu"] == "68k" else []) +
             ["-o", exe, "--"] + flags + incs + ["-Wno-everything"] + srcs + libs, log,

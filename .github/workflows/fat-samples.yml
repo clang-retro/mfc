@@ -41,9 +41,9 @@ jobs:
         with:
           submodules: true
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
-      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+      - uses: clang-retro/toolchain/.github/actions/setup-toolchain@main
       # Adds the classic Mac OS sysroot as $CLANG_RETRO/macos-classic.
-      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+      - uses: clang-retro/toolchain/.github/actions/setup-toolchain@main
         with:
           sysroots: macos-classic
           path: ${{ runner.temp }}/clang-retro
@@ -73,8 +73,8 @@ jobs:
           repository: clang-retro/macosx-sdk
           path: macosx-sdk
           persist-credentials: false
-      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
-      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+      - uses: clang-retro/toolchain/.github/actions/setup-toolchain@main
+      - uses: clang-retro/toolchain/.github/actions/setup-toolchain@main
         with:
           sysroots: macosx10.0,macosx10.4
           path: ${{ runner.temp }}/clang-retro
@@ -138,7 +138,7 @@ jobs:
           repository: clang-retro/macosx-sdk
           path: macosx-sdk
           persist-credentials: false
-      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+      - uses: clang-retro/toolchain/.github/actions/setup-toolchain@main
       - name: Restore cctools
         id: cctools
         uses: actions/cache@v6
