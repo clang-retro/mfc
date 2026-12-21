@@ -1,7 +1,7 @@
 # Builds the libraries and runs the tests under Wine, twice:
 #
 # - clang-retro: with clang-retro's own toolchain (the nightly package from
-#   clang-retro/dos-sdk, which is rebuilt every night from the default
+#   clang-retro/toolchain, which is rebuilt every night from the default
 #   branches) and its Windows 2000/XP sysroot with libc++.
 # - mingw-wine: with the nightly's clang and Ubuntu's MinGW-w64 headers,
 #   libraries and GCC libstdc++ (in place of libc++).
@@ -44,7 +44,7 @@ jobs:
           path: ~/pkg-cache
           key: ${{ steps.pkg-key.outputs.key }}
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
-      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+      - uses: clang-retro/toolchain/.github/actions/setup-toolchain@main
       - name: Install Wine and Xvfb
         timeout-minutes: 25
         run: sh tools/ci-install.sh ~/pkg-cache ${{ steps.pkg-key.outputs.pkgs }}
@@ -117,7 +117,7 @@ jobs:
           path: ~/pkg-cache
           key: ${{ steps.pkg-key.outputs.key }}
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
-      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+      - uses: clang-retro/toolchain/.github/actions/setup-toolchain@main
       - name: Install MinGW-w64, Wine and Xvfb
         timeout-minutes: 25
         run: sh tools/ci-install.sh ~/pkg-cache ${{ steps.pkg-key.outputs.pkgs }}
@@ -246,7 +246,7 @@ jobs:
         with:
           submodules: true
       # Puts the macos11 sysroot in $CLANG_RETRO/macos11.
-      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+      - uses: clang-retro/toolchain/.github/actions/setup-toolchain@main
         with:
           sysroots: macos11
       - name: Install clang 18 and lld 18
@@ -380,9 +380,9 @@ jobs:
         with:
           submodules: true
       # Unpacks the nightly, puts its bin on PATH and sets $CLANG_RETRO.
-      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+      - uses: clang-retro/toolchain/.github/actions/setup-toolchain@main
       # Adds the sysroot and its SDK as $CLANG_RETRO/macosx10.4.
-      - uses: clang-retro/dos-sdk/.github/actions/setup-toolchain@main
+      - uses: clang-retro/toolchain/.github/actions/setup-toolchain@main
         with:
           sysroots: macosx10.4
           path: ${{ runner.temp }}/clang-retro
