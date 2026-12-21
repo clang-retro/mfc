@@ -40,8 +40,8 @@ MACSDK ?= ../mac-sdk
 MACSDK_LIB = $(MACSDK)/lib
 CLASSIC_TRIPLE = $(if $(findstring m68k,$(TARGET)),m68k-apple-macos,powerpc-apple-macos9)
 CXXFLAGS ?= -Os
-STDLIB = -nostdinc++ -isystem $(MACSDK_LIB)/include/c++/15.2.0/$(CLASSIC_TRIPLE) \
-  -isystem $(MACSDK_LIB)/include/c++/15.2.0 -isystem port/compat/macos \
+STDLIB = -nostdinc++ -isystem $(MACSDK_LIB)/include/c++/v1/$(CLASSIC_TRIPLE) \
+  -isystem $(MACSDK_LIB)/include/c++/v1 -isystem port/compat/macos \
   -isystem $(MACSDK_LIB)/include -I$(MACSDK)/include
 CLASSIC_FLAGS = $(if $(findstring m68k,$(TARGET)),-mcmodel=large) -femulated-tls \
   -fexceptions -frtti -ffunction-sections -fdata-sections -D_GNU_SOURCE

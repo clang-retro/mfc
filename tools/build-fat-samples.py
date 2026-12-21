@@ -154,8 +154,8 @@ def part_settings(name, cpu, triple):
                        "-isystem", os.path.join(lib, "include"), "-isystem", os.path.join(macsdk, "include")]
         if cpu == "68k":
             s["cflags"].insert(2, "-mcmodel=large")
-        s["cxxflags"] = ["-nostdinc++", "-isystem", os.path.join(lib, "include", "c++", "15.2.0", stdcxx),
-                         "-isystem", os.path.join(lib, "include", "c++", "15.2.0"), "-fexceptions", "-frtti"]
+        s["cxxflags"] = ["-nostdinc++", "-isystem", os.path.join(lib, "include", "c++", "v1", stdcxx),
+                         "-isystem", os.path.join(lib, "include", "c++", "v1"), "-fexceptions", "-frtti"]
         s["ldflags"] = []
         s["env"] = {"MACSDK": macsdk}
     elif name == "macosx":
@@ -234,14 +234,14 @@ def build_showcase(name, s, work, log):
     if name == "classic":
         # mac-sdk's macapp.py links the application. It gives each word
         # that starts with "-" to clang and takes the others as sources.
-        # The libraries use the libstdc++ headers (see the Makefile), so
-        # the application must link with libstdc++ too.
+        # The application links with libc++, the default C++ library of
+        # mac-sdk, as the libraries do (see the Makefile).
         macsdk = s["env"]["MACSDK"]
         exe = os.path.join(work, "Showcase.bin")
         flags = ["-Os", "-femulated-tls", "-D_GNU_SOURCE", "-fno-delete-null-pointer-checks",
                  "-isystem" + os.path.join(ROOT, "port", "compat", "macos")] + \
             (["-mcmodel=large"] if s["cpu"] == "68k" else [])
-        run([sys.executable, os.path.join(macsdk, "tools", "macapp.py"), "--stdlib", "libstdc++", "--cpu", s["cpu"],
+        run([sys.executable, os.path.join(macsdk, "tools", "macapp.py"), "--cpu", s["cpu"],
              "--lib", os.path.join(macsdk, "lib"), "--size", "8192", "--name", "Showcase"] +
             (["--large"] if s["cpu"] == "68k" else []) +
             ["-o", exe, "--"] + flags + incs + ["-Wno-everything"] + srcs + libs, log,

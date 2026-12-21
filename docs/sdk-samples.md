@@ -80,8 +80,8 @@ export BIN=path/to/llvm/bin MACSDK=$MS MFC_OUT=build/m68k-apple-macos HOST_CXX=c
 export CFLAGS="--target=m68k-apple-macos -Os -mcmodel=large -femulated-tls \
   -ffunction-sections -fdata-sections -D_GNU_SOURCE -isystem $PWD/port/compat/macos \
   -isystem $L/include -isystem $MS/include"
-export CXXFLAGS="-nostdinc++ -isystem $L/include/c++/15.2.0/m68k-apple-macos \
-  -isystem $L/include/c++/15.2.0 -fexceptions -frtti"
+export CXXFLAGS="-nostdinc++ -isystem $L/include/c++/v1/m68k-apple-macos \
+  -isystem $L/include/c++/v1 -fexceptions -frtti"
 python3 tools/build-sdk-samples.py --sdk path/to/SDK --out out --only 3dfo,flwbox,maze,pipes,text3d
 ```
 

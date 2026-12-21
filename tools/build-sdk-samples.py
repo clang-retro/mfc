@@ -547,7 +547,7 @@ def build_sample(sample, sdk, out, env, log):
         cpu = "68k" if "__m68k__" in env["MACROS"] else "ppc"
         # macapp.py adds the C++ library only for C++ sources, and these
         # are objects already.
-        cxxlibs = [os.path.join(env["MACSDK"], "lib", "m68k" if cpu == "68k" else "ppc", n) for n in ("libstdc++.a", "libunwind.a")]
+        cxxlibs = [os.path.join(env["MACSDK"], "lib", "m68k" if cpu == "68k" else "ppc", n) for n in ("libc++.a", "libc++abi.a", "libunwind.a")]
         link_env = dict(os.environ, CLANG=env["CC"])
         # A screen saver has the name that the control panel of the host
         # shows (for example "3D Pipes").
