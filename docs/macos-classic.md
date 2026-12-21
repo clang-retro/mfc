@@ -154,11 +154,13 @@ empty `link.h`. mac-sdk's C library has the functions (see its
 
 Use `tools/macapp.py` of mac-sdk. Give the flags after `--` in their
 joined form (`-isystemDIR`), because `macapp.py` takes each word that
-does not start with `-` as a source file:
+does not start with `-` as a source file. Give `--stdlib libstdc++`,
+because the MFC libraries use the libstdc++ headers. The default of
+`macapp.py` is libc++, and the two libraries do not link together:
 
 ```sh
 CLANG=path/to/llvm/bin/clang python3 path/to/mac-sdk/tools/macapp.py \
-  --cpu 68k --size 8192 -o App.bin -- -Os -D_GNU_SOURCE \
+  --stdlib libstdc++ --cpu 68k --size 8192 -o App.bin -- -Os -D_GNU_SOURCE \
   -fno-delete-null-pointer-checks -isystem$MFC/port/compat/macos \
   -I$MFC/include -I$MFC/port/include app.cpp \
   $MFC/build/m68k-apple-macos/libmfc.a $MFC/build/m68k-apple-macos/libwinport.a

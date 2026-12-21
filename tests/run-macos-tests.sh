@@ -60,8 +60,9 @@ for t in $TESTS; do
   libs="$OUT/libmfc.a $OUT/libwinport.a"
   [ $t = sstest ] && libs="$OUT/libscrnsave.a $libs"
   # tools/macapp.py takes joined flags: it gives each word that starts
-  # with "-" to clang and takes the others as sources.
-  if ! python3 "$MACSDK/tools/macapp.py" --cpu $CPU --lib "$MACSDK/lib" --size 8192 \
+  # with "-" to clang and takes the others as sources. The libraries use
+  # the libstdc++ headers, so the test must link with libstdc++ too.
+  if ! python3 "$MACSDK/tools/macapp.py" --stdlib libstdc++ --cpu $CPU --lib "$MACSDK/lib" --size 8192 \
       -o "$app" -- -Os -femulated-tls -D_GNU_SOURCE -fno-delete-null-pointer-checks \
       "-isystem$here/port/compat/macos" "-I$here/include" "-I$here/port/include" \
       "-I$here/tests" $GLINC -Wno-everything $srcs $libs >"$T/$t-build.log" 2>&1; then
