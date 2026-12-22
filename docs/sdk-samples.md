@@ -125,7 +125,7 @@ Linux too.
    ```sh
    for a in x86_64 arm64; do
      make static TARGET=$a-apple-macos11 STDLIB= AR=llvm-ar \
-       CXXFLAGS="-O2 -isysroot path/to/MacOSX11.sdk"
+       CXXFLAGS="-O2 -isysroot path/to/MacOSX.sdk"
    done
    ```
 
@@ -133,9 +133,9 @@ Linux too.
    then `arm64`):
 
    ```sh
-   export CFLAGS="--target=$A-apple-macos11 -isysroot path/to/MacOSX11.sdk -O2"
+   export CFLAGS="--target=$A-apple-macos11 -isysroot path/to/MacOSX.sdk -O2"
    export CXXFLAGS="-std=c++17"
-   export LDFLAGS="--target=$A-apple-macos11 -isysroot path/to/MacOSX11.sdk -fuse-ld=lld"
+   export LDFLAGS="--target=$A-apple-macos11 -isysroot path/to/MacOSX.sdk -fuse-ld=lld"
    export MFC_OUT=build/$A-apple-macos11
    python3 tools/build-sdk-samples.py --sdk path/to/SDK --out out-$A
    ```
