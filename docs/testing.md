@@ -24,9 +24,9 @@ programs. Set `MFC_TEST_BUILD_ONLY=1` to get this on every host, or
 in this mode on Linux, for x86_64 and arm64, against the clean-room
 `macos11` sysroot of the nightly toolchain:
 
-    make TARGET=arm64-apple-macos11 SYSROOT=$CLANG_RETRO/macos11/MacOSX11.sdk \
+    make TARGET=arm64-apple-macos11 SYSROOT=$CLANG_RETRO/macos11/MacOSX.sdk \
       BIN=/usr/lib/llvm-18/bin STDLIB= AR=llvm-ar-18 DLL_LDFLAGS=-fuse-ld=lld
-    make check TARGET=arm64-apple-macos11 SYSROOT=$CLANG_RETRO/macos11/MacOSX11.sdk \
+    make check TARGET=arm64-apple-macos11 SYSROOT=$CLANG_RETRO/macos11/MacOSX.sdk \
       BIN=/usr/lib/llvm-18/bin STDLIB= AR=llvm-ar-18 DLL_LDFLAGS=-fuse-ld=lld \
       LDFLAGS=-fuse-ld=lld
 
