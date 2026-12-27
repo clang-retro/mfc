@@ -100,7 +100,7 @@ than the list (web pages and controls) and the MMC 2.0 interfaces are not.
 
 The libraries also build for Haiku (`TARGET=x86_64-unknown-haiku` or
 `i586-pc-haiku`, with a sysroot from clang-retro/unix-sdk), where the
-windows show with the Be API. See [Haiku](haiku.md).
+windows show with the Be API. Refer to [Haiku](haiku.md).
 
 `make install` (to `/usr/local`, or `PREFIX=dir`; `DESTDIR` works too)
 puts the headers in `include/libmfc` (the portable layer's in
@@ -533,20 +533,20 @@ and OLE containers, servers and drag and drop) for 16-bit Windows, in the
 large model, with the Insert Object, Paste Special, Links and Server Busy
 dialogs, all the common controls, which the library draws itself, and
 OLE controls (`COleControl` and `CWnd::CreateControl`) in a program.
-See [docs/win16.md](win16.md).
+Refer to [docs/win16.md](win16.md).
 
 ## 32-bit DOS
 
 `make TARGET=i386-pc-msdos BIN=path/to/clang-retro/bin` builds the library
 and the portable layer for 32-bit DOS, with the DOS/32A extender in each
-program. Windows show on a VESA screen. See [docs/dos.md](dos.md).
+program. Windows show on a VESA screen. Refer to [docs/dos.md](dos.md).
 
 ## The classic Mac OS
 
 `make TARGET=m68k-apple-macos MACSDK=path/to/mac-sdk` (or
 `TARGET=powerpc-apple-macos9`) builds the core classes and the portable
 layer for System 7 to Mac OS 9, with the C and C++ libraries of
-clang-retro/mac-sdk. The Toolbox shows the windows. See [docs/macos-classic.md](macos-classic.md).
+clang-retro/mac-sdk. The Toolbox shows the windows. Refer to [docs/macos-classic.md](macos-classic.md).
 
 ## Mac OS X 10.0 to 10.5
 

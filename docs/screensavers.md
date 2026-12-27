@@ -89,7 +89,7 @@ There are two sets of bundles:
 | `macos` | 64-bit Intel (x86_64) and Apple silicon (arm64) | macOS 11 (Big Sur) and later |
 
 `tools/build-fat-samples.py` builds both sets (see
-[fat-samples.md](fat-samples.md)). See [macosx-10.4.md](macosx-10.4.md)
+[fat-samples.md](fat-samples.md)). Refer to [macosx-10.4.md](macosx-10.4.md)
 for the build of a `macosx` bundle.
 
 ### Install on macOS 11 and later

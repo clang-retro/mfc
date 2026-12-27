@@ -24,4 +24,4 @@ These parts come from other projects and keep their own licenses:
   Its GLU is under the SGI Free Software License B, version 2.0.
 
 Each contributor keeps the copyright in their own work and contributes
-it under the same license; see [CONTRIBUTING.md](../CONTRIBUTING.md).
+it under the same license; refer to [CONTRIBUTING.md](../CONTRIBUTING.md).

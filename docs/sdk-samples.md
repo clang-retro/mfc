@@ -53,7 +53,7 @@ That code has its own `WinMain` and does not use `libscrnsave.a`.
 The programs go into `out/bin`. The log of the commands goes into
 `out/build.log`.
 
-For Mac OS X 10.4 on PowerPC, see [macosx-10.4.md](macosx-10.4.md) for
+For Mac OS X 10.4 on PowerPC, refer to [macosx-10.4.md](macosx-10.4.md) for
 the values of the variables.
 
 ## Linux and the classic Mac OS on 68k

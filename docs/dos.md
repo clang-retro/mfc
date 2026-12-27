@@ -195,7 +195,7 @@ draws into a window of the size of the screen, and the card draws it.
 - 16 MB of memory is the minimum for an OpenGL program. 8 MB is not
   sufficient for the screen savers.
 - There is no clipboard of other programs, no printer and no sound.
-- The network needs a packet driver (see [Network](#network)).
+- The network needs a packet driver (refer to [Network](#network)).
 - A screen saver with no arguments starts as with `/s`.
 - The tests ran in DOSBox and DOSBox-X only. A test on a real machine is
   necessary. DOSBox-X emulates the Voodoo Graphics card. The other
