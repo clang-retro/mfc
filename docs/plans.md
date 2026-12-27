@@ -3,7 +3,7 @@
 ## Plans
 
 OLE 2 for Win16 (the core and window classes and the control bars
-are there, see [docs/win16.md](win16.md)), and finishing the
+are there, refer to [docs/win16.md](win16.md)), and finishing the
 portable layer (see Linux and macOS above), so that MFC programs build
 and look the same on macOS and Linux.
 

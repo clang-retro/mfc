@@ -533,7 +533,7 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
 * `hlptest`: the WinHelp viewer, with three help files in
   `tests/winhelp`: the text, tables, pictures, hotspots, popups,
   macros, keywords, `[MAP]` numbers and the Help Topics dialog box.
-  See [docs/winhelp.md](winhelp.md).
+  Refer to [docs/winhelp.md](winhelp.md).
 * `ctltest`: writing a control with COleControl, the test being both
   its server and its container: stock and custom properties, a method,
   stock and custom events, verbs from its message map (ON_OLEVERB,

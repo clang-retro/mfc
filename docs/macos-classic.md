@@ -11,10 +11,10 @@ C++ libraries of [clang-retro/mac-sdk](https://github.com/clang-retro/mac-sdk).
 | Core classes (`CObject`, `CString`, the collections, `CFile`, `CArchive`, `CTime`, the exceptions) | Builds and passes `tests/core.cpp` |
 | Memory diagnostics | Passes `tests/memtest.cpp` |
 | Threads (`CWinThread`, the synchronization objects) | Builds, over mac-sdk's cooperative threads |
-| Window classes | Build. The Toolbox backend shows the top-level windows (see [Windows](#windows)). |
+| Window classes | Build. The Toolbox backend shows the top-level windows (refer to [Windows](#windows)). |
 | Sockets (`CAsyncSocket`, `CSocket`) and WinInet (`CInternetSession`) | Build, over the sockets of mac-sdk's C library (MacTCP). `tests/socktest.cpp` passes on a 68020. `tests/inettest.cpp` passes its HTTP and FTP checks, but it does not finish in the simulator's step limit. HTTPS is not available (no OpenSSL). |
-| OpenGL (`wgl`, `GL/gl.h`, `GL/glu.h`) | Over Apple OpenGL and AGL on PowerPC, and over the generic implementation (a software renderer) on 68k. Passes `tests/gltest.cpp` on both. See [OpenGL](#opengl). |
-| Screen savers (`scrnsave.h`) | Pass `tests/sstest.cpp`. A screen saver host (a control panel and a background engine) and After Dark modules start them when the Mac is idle. See [screensavers.md](screensavers.md#system-screen-savers-on-the-classic-mac-os). |
+| OpenGL (`wgl`, `GL/gl.h`, `GL/glu.h`) | Over Apple OpenGL and AGL on PowerPC, and over the generic implementation (a software renderer) on 68k. Passes `tests/gltest.cpp` on both. Refer to [OpenGL](#opengl). |
+| Screen savers (`scrnsave.h`) | Pass `tests/sstest.cpp`. A screen saver host (a control panel and a background engine) and After Dark modules start them when the Mac is idle. Refer to [screensavers.md](screensavers.md#system-screen-savers-on-the-classic-mac-os). |
 | OLE containers and objects in one program (`COleDocument`, `COleClientItem`, flat and compound files) | Pass `tests/oletest.cpp` |
 | Automation (`COleDispatchDriver`, dispatch maps, `COleVariant`) | Passes `tests/disptest.cpp` |
 | Databases (`CDatabase`, `CRecordset`, `CRecordView`) | Pass `tests/dbtest.cpp` over a test ODBC driver. The classic Mac OS has no ODBC driver manager that we can use, so `tests/odbctest.cpp` stops early. |
@@ -207,7 +207,7 @@ generic implementation (`port/softgl`), a software renderer for OpenGL
 1.1 that is in `libwinport.a`. It operates on a 68000 without a
 floating-point unit. Compile with `-Iport/softgl/include` after
 `-Iport/include`. `tests/gltest.cpp` draws a triangle with it in the
-68000 and 68020 simulators. See [software-opengl.md](software-opengl.md).
+68000 and 68020 simulators. Refer to [software-opengl.md](software-opengl.md).
 
 ## Limits
 
