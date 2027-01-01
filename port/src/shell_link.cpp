@@ -13,6 +13,7 @@
 #include <windows.h>
 #include <shlobj.h>
 
+#include "byteorder.h"
 #include "shell.h"
 #include "winport.h"
 
@@ -22,6 +23,8 @@
 #include <string>
 #include <vector>
 
+using winport::AppendLe;
+using winport::LoadLe;
 using winport::Narrow;
 using winport::Widen;
 
@@ -56,8 +59,8 @@ void Put(std::vector<BYTE>& b, const void* p, size_t n) {
   const BYTE* c = (const BYTE*)p;
   b.insert(b.end(), c, c + n);
 }
-void Put16(std::vector<BYTE>& b, WORD v) { Put(b, &v, 2); }
-void Put32(std::vector<BYTE>& b, DWORD v) { Put(b, &v, 4); }
+void Put16(std::vector<BYTE>& b, WORD v) { AppendLe(b, v); }
+void Put32(std::vector<BYTE>& b, DWORD v) { AppendLe(b, v); }
 void PutUtf16(std::vector<BYTE>& b, const std::wstring& s, bool zero) {
   for (wchar_t c : s) {
     if ((DWORD)c >= 0x10000) {
@@ -114,12 +117,12 @@ std::vector<BYTE> Write(const Link& l) {
   if (!l.args.empty()) flags |= kHasArguments;
   if (!l.icon.empty()) flags |= kHasIconLocation;
   Put32(b, 0x4C);
-  Put(b, &CLSID_ShellLink, sizeof(GUID));
+  AppendLe(b, CLSID_ShellLink);
   Put32(b, flags);
   Put32(b, l.attributes);
-  Put(b, &l.created, 8);
-  Put(b, &l.accessed, 8);
-  Put(b, &l.written, 8);
+  AppendLe(b, l.created);
+  AppendLe(b, l.accessed);
+  AppendLe(b, l.written);
   Put32(b, l.size);
   Put32(b, (DWORD)l.iconIndex);
   Put32(b, (DWORD)l.show);
@@ -165,44 +168,49 @@ std::vector<BYTE> Write(const Link& l) {
   return b;
 }
 
+// Reads one little-endian number through read(buffer, bytes).
+//   v: receives the number.
+// Returns false when the data ends first.
+template <class T>
+bool ReadNumber(const std::function<bool(void*, size_t)>& read, T* v) {
+  if (!read(v, sizeof *v)) return false;
+  *v = winport::LeOrder(*v);
+  return true;
+}
+
 // Reads a shortcut through read(buffer, bytes), which says whether it
 // got them all.
 HRESULT Read(const std::function<bool(void*, size_t)>& read, Link* l) {
   BYTE h[0x4C];
   if (!read(h, sizeof h)) return E_FAIL;
-  DWORD size, flags;
-  memcpy(&size, h, 4);
-  if (size != 0x4C || memcmp(h + 4, &CLSID_ShellLink, sizeof(GUID)) != 0) return E_FAIL;
-  memcpy(&flags, h + 0x14, 4);
-  memcpy(&l->attributes, h + 0x18, 4);
-  memcpy(&l->created, h + 0x1C, 8);
-  memcpy(&l->accessed, h + 0x24, 8);
-  memcpy(&l->written, h + 0x2C, 8);
-  memcpy(&l->size, h + 0x34, 4);
-  memcpy(&l->iconIndex, h + 0x38, 4);
-  memcpy(&l->show, h + 0x3C, 4);
-  memcpy(&l->hotkey, h + 0x40, 2);
+  if (LoadLe<DWORD>(h) != 0x4C || !IsEqualGUID(LoadLe<GUID>(h + 4), CLSID_ShellLink)) return E_FAIL;
+  DWORD flags = LoadLe<DWORD>(h + 0x14);
+  l->attributes = LoadLe<DWORD>(h + 0x18);
+  l->created = LoadLe<FILETIME>(h + 0x1C);
+  l->accessed = LoadLe<FILETIME>(h + 0x24);
+  l->written = LoadLe<FILETIME>(h + 0x2C);
+  l->size = LoadLe<DWORD>(h + 0x34);
+  l->iconIndex = LoadLe<int>(h + 0x38);
+  l->show = LoadLe<int>(h + 0x3C);
+  l->hotkey = LoadLe<WORD>(h + 0x40);
   if (flags & kHasIdList) {
     // The item list is the Windows shell's; the LinkInfo has the path.
     WORD n;
-    if (!read(&n, 2)) return E_FAIL;
+    if (!ReadNumber(read, &n)) return E_FAIL;
     std::vector<BYTE> skip(n);
     if (n && !read(skip.data(), n)) return E_FAIL;
   }
   if (flags & kHasLinkInfo) {
     DWORD n;
-    if (!read(&n, 4) || n < 0x1C) return E_FAIL;
+    if (!ReadNumber(read, &n) || n < 0x1C) return E_FAIL;
     std::vector<BYTE> info(n);
-    memcpy(info.data(), &n, 4);
     if (!read(info.data() + 4, n - 4)) return E_FAIL;
-    DWORD header, infoFlags, pathAt, suffixAt, pathUAt = 0, suffixUAt = 0;
-    memcpy(&header, &info[4], 4);
-    memcpy(&infoFlags, &info[8], 4);
-    memcpy(&pathAt, &info[0x10], 4);
-    memcpy(&suffixAt, &info[0x18], 4);
+    DWORD header = LoadLe<DWORD>(&info[4]), infoFlags = LoadLe<DWORD>(&info[8]);
+    DWORD pathAt = LoadLe<DWORD>(&info[0x10]), suffixAt = LoadLe<DWORD>(&info[0x18]);
+    DWORD pathUAt = 0, suffixUAt = 0;
     if (header >= 0x24 && n >= 0x24) {
-      memcpy(&pathUAt, &info[0x1C], 4);
-      memcpy(&suffixUAt, &info[0x20], 4);
+      pathUAt = LoadLe<DWORD>(&info[0x1C]);
+      suffixUAt = LoadLe<DWORD>(&info[0x20]);
     }
     if (infoFlags & kVolumeAndLocalPath) {
       if (pathUAt)
@@ -217,7 +225,7 @@ HRESULT Read(const std::function<bool(void*, size_t)>& read, Link* l) {
   for (int i = 0; i < 5; i++) {
     if (!(flags & kinds[i])) continue;
     WORD count;
-    if (!read(&count, 2)) return E_FAIL;
+    if (!ReadNumber(read, &count)) return E_FAIL;
     std::vector<BYTE> s(count * (unicode ? 2 : 1));
     if (count && !read(s.data(), s.size())) return E_FAIL;
     *out[i] = unicode ? FromUtf16(s.data(), count) : Widen(std::string(s.begin(), s.end()).c_str());
@@ -225,12 +233,11 @@ HRESULT Read(const std::function<bool(void*, size_t)>& read, Link* l) {
   // Extra data, to the block of fewer than four bytes that ends it.
   for (;;) {
     DWORD n;
-    if (!read(&n, 4) || n < 4) break;
+    if (!ReadNumber(read, &n) || n < 4) break;
     std::vector<BYTE> block(n);
-    memcpy(block.data(), &n, 4);
     if (!read(block.data() + 4, n - 4)) break;
     DWORD sig = 0;
-    if (n >= 8) memcpy(&sig, &block[4], 4);
+    if (n >= 8) sig = LoadLe<DWORD>(&block[4]);
     if (sig == kEnvironmentBlock && n >= 0x314 && l->path.empty()) {
       // The target with %VARIABLES%, in ANSI and then UTF-16.
       std::wstring t = Utf16At(block.data(), n, 8 + 260);

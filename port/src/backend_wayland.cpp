@@ -16,6 +16,7 @@
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#include "byteorder.h"
 #include "user.h"
 
 #if defined(__unix__) && !defined(__APPLE__) && __has_include(<wayland-client.h>) && \
@@ -102,6 +103,16 @@ const struct wl_interface* winport_wl_region_interface;
 namespace winport {
 
 namespace {
+
+// A picture's pixel for a shared-memory buffer, whose pixels are
+// little-endian.
+// argb: the pixel, as 0xAARRGGBB. The result has its alpha
+// premultiplied, as the compositor wants it.
+inline DWORD ShmPixel(DWORD argb) {
+  DWORD a = argb >> 24;
+  DWORD r = ((argb >> 16) & 0xFF) * a / 255, g = ((argb >> 8) & 0xFF) * a / 255, b = (argb & 0xFF) * a / 255;
+  return DibPixel((a << 24) | (r << 16) | (g << 8) | b);
+}
 
 #define WL_FUNCTIONS(F)                                                                                          \
   F(wl_display_connect) F(wl_display_disconnect) F(wl_display_get_fd) F(wl_display_roundtrip)                   \
@@ -1088,9 +1099,8 @@ struct WaylandBackend : Backend {
     int ox = (side - p.width) / 2, oy = (side - p.height) / 2;
     for (int y = 0; y < p.height; y++)
       for (int x = 0; x < p.width; x++) {
-        DWORD c = p.argb[(size_t)y * p.width + x], a = c >> 24;
-        out[(size_t)(y + oy) * side + x + ox] = (a << 24) | ((((c >> 16) & 0xFF) * a / 255) << 16) |
-                                                ((((c >> 8) & 0xFF) * a / 255) << 8) | ((c & 0xFF) * a / 255);
+        DWORD c = p.argb[(size_t)y * p.width + x];
+        out[(size_t)(y + oy) * side + x + ox] = ShmPixel(c);
       }
     wl_shm_pool* pool = wl_shm_create_pool(shm, fd, (int32_t)size);
     b.buffer = wl_shm_pool_create_buffer(pool, 0, side, side, side * 4, WL_SHM_FORMAT_ARGB8888);
@@ -1786,13 +1796,8 @@ struct WaylandBackend : Backend {
       close(fd);
       return false;
     }
-    // The compositor wants alpha premultiplied.
     DWORD* out = (DWORD*)data;
-    for (size_t i = 0; i < p.argb.size(); i++) {
-      DWORD c = p.argb[i], a = c >> 24;
-      out[i] = (a << 24) | ((((c >> 16) & 0xFF) * a / 255) << 16) | ((((c >> 8) & 0xFF) * a / 255) << 8) |
-               ((c & 0xFF) * a / 255);
-    }
+    for (size_t i = 0; i < p.argb.size(); i++) out[i] = ShmPixel(p.argb[i]);
     wl_shm_pool* pool = wl_shm_create_pool(shm, fd, (int32_t)size);
     b.buffer = wl_shm_pool_create_buffer(pool, 0, p.width, p.height, p.width * 4, WL_SHM_FORMAT_ARGB8888);
     wl_shm_pool_destroy(pool);

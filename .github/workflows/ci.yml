@@ -227,6 +227,79 @@ jobs:
             build/aarch64-linux-gnu/tests/a
             build/aarch64-linux-gnu/tests/u
 
+  # 32-bit PowerPC Linux, a big-endian processor, in QEMU: the tests find
+  # code that depends on the byte order (docs/byte-order.md).
+  powerpc-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      # The installed packages come from a cache, as in the clang-retro job.
+      - name: Find the package cache key
+        id: pkg-key
+        env:
+          PKGS: clang llvm ccache qemu-user qemu-user-binfmt g++-powerpc-linux-gnu
+        run: |
+          echo "pkgs=$PKGS" >> "$GITHUB_OUTPUT"
+          echo "key=pkgs-ppc-v1-$ImageOS-$ImageVersion-$(echo "$PKGS" | sha256sum | cut -c1-12)-${{ hashFiles('tools/ci-install.sh') }}" >> "$GITHUB_OUTPUT"
+      - name: Restore the package cache
+        id: pkg-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/pkg-cache
+          key: ${{ steps.pkg-key.outputs.key }}
+      - name: Install QEMU and the PowerPC libraries
+        timeout-minutes: 10
+        run: |
+          sh tools/ci-install.sh ~/pkg-cache ${{ steps.pkg-key.outputs.pkgs }}
+          # The cached files do not register QEMU with the kernel.
+          sudo systemctl restart systemd-binfmt
+          test -e /proc/sys/fs/binfmt_misc/qemu-ppc
+      - name: Save the package cache
+        if: steps.pkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/pkg-cache
+          key: ${{ steps.pkg-key.outputs.key }}
+      # Only the files that a change touches compile again.
+      - name: Restore the compiler cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.ccache
+          key: ccache-ppc-v1-${{ github.sha }}
+          restore-keys: ccache-ppc-v1-
+      - name: Build
+        env:
+          CCACHE_DIR: /home/runner/.ccache
+          CCACHE_MAXSIZE: 300M
+        run: |
+          make -j"$(nproc)" static TARGET=powerpc-linux-gnu STDLIB= AR=ar CXXFLAGS=-O1 CXX="ccache clang++"
+          ccache --show-stats
+      - name: Fetch WTL (for wtltest)
+        run: sh tools/fetch-wtl.sh
+      # The programs name the PowerPC loader and its directory, so QEMU
+      # needs no library prefix (which would also hide the real /).
+      - name: Test
+        env:
+          TARGET: powerpc-linux-gnu
+          STDLIB: ""
+          SHARED_TESTS: ""
+          MFC_TEST_JOBS: 4
+          MFC_TEST_TIMEOUT: 600
+          MFC_TEST_NO_TLS: 1
+          LDFLAGS: -latomic -Wl,--dynamic-linker=/usr/powerpc-linux-gnu/lib/ld.so.1 -Wl,-rpath,/usr/powerpc-linux-gnu/lib
+        run: sh tests/run-tests.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-output-powerpc-linux
+          path: |
+            build/powerpc-linux-gnu/tests/a
+            build/powerpc-linux-gnu/tests/u
+            build/powerpc-linux-gnu/tests/jobs
+
   # macOS 11 and later (x86_64 and arm64), on a Linux runner: clang 18
   # and ld64.lld build the libraries, the shared libraries and the tests
   # over the Cocoa backend against the macos11 sysroot of the nightly

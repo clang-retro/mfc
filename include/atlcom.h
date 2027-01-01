@@ -2165,11 +2165,17 @@ inline void _AtlPropCopyScalar(VARTYPE vt, const void* pSrc, ULONG cbSrc, void* 
     memcpy(pDst, pSrc, cbSrc < cbDst ? cbSrc : cbDst);
     return;
   }
+  // The low bytes of a number are its last ones on a big-endian processor.
+#ifdef _AFX_BYTESWAP
+  const ULONG nSrcAt = 8 - cbSrc, nDstAt = 8 - cbDst;
+#else
+  const ULONG nSrcAt = 0, nDstAt = 0;
+#endif
   ULONGLONG u = 0;
-  memcpy(&u, pSrc, cbSrc);  // little-endian
+  memcpy((BYTE*)&u + nSrcAt, pSrc, cbSrc);
   bool bSigned = vt == VT_I1 || vt == VT_I2 || vt == VT_I4 || vt == VT_INT || vt == VT_I8 || vt == VT_BOOL;
   if (bSigned && cbSrc < 8 && (u >> (cbSrc * 8 - 1)) & 1) u |= ~0ULL << (cbSrc * 8);
-  memcpy(pDst, &u, cbDst);
+  memcpy(pDst, (BYTE*)&u + nDstAt, cbDst);
 }
 
 inline HRESULT _AtlDataEntryToVariant(const ATL_PROPMAP_ENTRY* pEntry, void* pThis, VARIANT* pVar) {
@@ -2212,7 +2218,7 @@ inline HRESULT AtlIPersistStreamInit_Save(LPSTREAM pStm, BOOL /*fClearDirty*/,
                                           const ATL_PROPMAP_ENTRY* pMap, void* pThis,
                                           IUnknown* pUnk) {
   if (pStm == NULL || pMap == NULL) return E_POINTER;
-  DWORD dwVer = _ATL_VER;
+  DWORD dwVer = _AfxLeOrder((DWORD)_ATL_VER);
   HRESULT hr = pStm->Write(&dwVer, sizeof(dwVer), NULL);
   for (; SUCCEEDED(hr) && !_AtlPropMapEnd(pMap); pMap++) {
     if (pMap->szDesc == NULL) continue;  // a property page
@@ -2227,6 +2233,7 @@ inline HRESULT AtlIPersistStreamInit_Save(LPSTREAM pStm, BOOL /*fClearDirty*/,
           hr = pStm->Write((BYTE*)pThis + pMap->dwOffsetData, pMap->dwSizeData, NULL);
         } else {
           _AtlPropCopyScalar(pMap->vt, (BYTE*)pThis + pMap->dwOffsetData, pMap->dwSizeData, ab, cb);
+          if (cb <= sizeof(ULONGLONG)) _AfxLeOrderBytes(ab, cb);
           hr = pStm->Write(ab, cb, NULL);
         }
       }
@@ -2270,6 +2277,7 @@ inline HRESULT AtlIPersistStreamInit_Load(LPSTREAM pStm, const ATL_PROPMAP_ENTRY
         } else {
           hr = pStm->Read(ab, cb, &cbRead);
           if (SUCCEEDED(hr) && cbRead != cb) hr = E_FAIL;
+          if (cb <= sizeof(ULONGLONG)) _AfxLeOrderBytes(ab, cb);
           if (SUCCEEDED(hr)) _AtlPropCopyScalar(pMap->vt, ab, cb, (BYTE*)pThis + pMap->dwOffsetData, pMap->dwSizeData);
         }
       }

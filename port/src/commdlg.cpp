@@ -593,11 +593,14 @@ void CreateChild(HWND h, FileDlg* st) {
   LPCDLGTEMPLATEW tmpl = NULL;
   if (ofn->Flags & (OFN_ENABLETEMPLATE | OFN_ENABLETEMPLATEHANDLE))
     tmpl = CustomTemplate(ofn->hInstance, ofn->lpTemplateName, (ofn->Flags & OFN_ENABLETEMPLATEHANDLE) != 0);
-  static const WORD kEmpty[] = {
-      (WORD)(WS_CHILD | DS_CONTROL), (WORD)((WS_CHILD | DS_CONTROL) >> 16), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+  // A template without controls: its menu, class and title are empty.
+  static const struct {
+    DLGTEMPLATE header;
+    WORD fields[5];
+  } kEmpty = {{WS_CHILD | DS_CONTROL, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}};
   if (!tmpl) {
     if (!FileHook(st)) return;
-    tmpl = (LPCDLGTEMPLATEW)kEmpty;
+    tmpl = &kEmpty.header;
   }
   HWND child = CreateDialogIndirectParamW(ofn->hInstance, tmpl, h, FileChildProc, (LPARAM)st);
   if (!child) return;

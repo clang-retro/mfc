@@ -1283,7 +1283,7 @@ inline LRESULT _AtlAxWindowCreate(HWND hWnd, LPARAM lParam, bool bLic) {
     cbData = cb;
     if (bLic && cbData >= sizeof(ULONG)) {
       ULONG cch;
-      memcpy(&cch, pData, sizeof(ULONG));
+      cch = _AfxLoadLe<DWORD>(pData);  // little-endian, as the resource has it
       pData += sizeof(ULONG);
       cbData -= sizeof(ULONG);
       // The key is in 16-bit units, as in a dialog resource, whatever
@@ -1632,7 +1632,7 @@ inline void _AtlAxDlgInitData(const BYTE* pInit, WORD nID, _AtlAxBuf* pData, boo
   ULONG cchKey = 0;
   const BYTE* pKey = NULL;
   if (cb >= sizeof(ULONG)) {
-    memcpy(&cchKey, p, sizeof(ULONG));
+    cchKey = _AfxLoadLe<DWORD>(p);
     p += sizeof(ULONG);
     cb -= sizeof(ULONG);
     if (cchKey * 2 > cb) cchKey = 0;  // 16-bit units
@@ -1641,15 +1641,15 @@ inline void _AtlAxDlgInitData(const BYTE* pInit, WORD nID, _AtlAxBuf* pData, boo
     cb -= cchKey * 2;
   }
   if ((nMsg == 0x037A || nMsg == 0x037B) && cb >= 3 * sizeof(DWORD)) {
-    DWORD cbSection;
-    memcpy(&cbSection, p, sizeof(DWORD));
+    DWORD cbSection = _AfxLoadLe<DWORD>(p);
     if (cbSection > cb || cbSection < 3 * sizeof(DWORD)) cbSection = cb;
     p += cbSection;
     cb -= cbSection;
   }
   if (cchKey > 0) {
     *pbLic = true;
-    pData->Put(&cchKey, sizeof(ULONG));
+    ULONG cchLe = _AfxLeOrder(cchKey);
+    pData->Put(&cchLe, sizeof(ULONG));
     pData->Put(pKey, cchKey * 2);
   }
   pData->Put(p, cb);
@@ -1698,8 +1698,8 @@ inline DLGTEMPLATE* _AtlAxConvertDialog(const DLGTEMPLATE* pTemplate, const BYTE
     wPoint = *pw++;
     if (bEx) {
       wWeight = *pw++;
-      bItalic = LOBYTE(*pw);
-      bCharset = HIBYTE(*pw);
+      bItalic = ((const BYTE*)pw)[0];
+      bCharset = ((const BYTE*)pw)[1];
       pw++;
     }
     pFace = pw;
@@ -1908,6 +1908,7 @@ public:
     if (pStream == NULL) return S_OK;
     ULONG cch = 0;
     HRESULT hr = pStream->Read(&cch, sizeof(cch), NULL);
+    cch = _AfxLeOrder(cch);
     if (FAILED(hr) || cch == 0) return FAILED(hr) ? hr : S_OK;
     WORD* pBuf = new (std::nothrow) WORD[cch];
     if (pBuf == NULL) return E_OUTOFMEMORY;
@@ -1917,7 +1918,7 @@ public:
       if (*pLicKey == NULL) {
         hr = E_OUTOFMEMORY;
       } else {
-        for (ULONG i = 0; i < cch; i++) (*pLicKey)[i] = (OLECHAR)pBuf[i];
+        for (ULONG i = 0; i < cch; i++) (*pLicKey)[i] = (OLECHAR)_AfxLeOrder(pBuf[i]);
       }
     }
     delete[] pBuf;

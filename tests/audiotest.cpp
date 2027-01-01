@@ -31,6 +31,13 @@ static int g_failures = 0;
     }                                                        \
   } while (0)
 
+// Puts a number into a WAVE image, little-endian.
+template <class T>
+static void PutLe(BYTE* p, T v) {
+  v = _AfxLeOrder(v);
+  memcpy(p, &v, sizeof v);
+}
+
 static WAVEFORMATEX Pcm(int rate, int channels, int bits) {
   WAVEFORMATEX w;
   memset(&w, 0, sizeof w);
@@ -49,9 +56,10 @@ static WAVEFORMATEX MuLaw(int rate) {
   return w;
 }
 
-// A tone: n frames of 16-bit mono at 8000 Hz, 500 Hz, at amplitude a.
+// A tone: n frames of 16-bit mono at 8000 Hz, 500 Hz, at amplitude a. The
+// samples are little-endian, as all PCM samples are.
 static void Tone(short* out, int n, int a) {
-  for (int i = 0; i < n; i++) out[i] = (short)(a * sin(2 * 3.14159265358979 * 500 * i / 8000.0));
+  for (int i = 0; i < n; i++) out[i] = _AfxLeOrder((short)(a * sin(2 * 3.14159265358979 * 500 * i / 8000.0)));
 }
 
 // Converts src through a stream into dst, returning the bytes made.
@@ -152,7 +160,7 @@ static void TestAcm() {
   CHECK(Convert(&mu, &pcm, law, kFrames, back, sizeof back, NULL) == sizeof tone);
   int worst = 0;
   for (int i = 0; i < kFrames; i++) {
-    int d = abs(back[i] - tone[i]);
+    int d = abs(_AfxLeOrder(back[i]) - _AfxLeOrder(tone[i]));
     if (d > worst) worst = d;
   }
   CHECK(worst < 400);  // mu-law keeps about 3% at this level
@@ -166,7 +174,7 @@ static void TestAcm() {
   // The step size starts small, so the first few samples lag behind.
   worst = 0;
   for (int i = 16; i < kFrames; i++) {
-    int d = abs(back[i] - tone[i]);
+    int d = abs(_AfxLeOrder(back[i]) - _AfxLeOrder(tone[i]));
     if (d > worst) worst = d;
   }
   CHECK(worst < 1500);
@@ -229,6 +237,17 @@ static void TestMmio() {
   CHECK(mmioAscend(h, &riff, 0) == MMSYSERR_NOERROR);
   CHECK(riff.cksize == 4 + 8 + 16 + 8 + sizeof tone);
   CHECK(mmioClose(h, 0) == MMSYSERR_NOERROR);
+
+  // The file has little-endian sizes on each processor.
+  BYTE head[20] = {0};
+  FILE* f = fopen(path, "rb");
+  CHECK(f != NULL);
+  if (f) {
+    CHECK(fread(head, 1, sizeof head, f) == sizeof head);
+    fclose(f);
+  }
+  CHECK(memcmp(head, "RIFF", 4) == 0 && memcmp(head + 8, "WAVEfmt ", 8) == 0);
+  CHECK(head[16] == 16 && head[17] == 0 && head[18] == 0 && head[19] == 0);
 
   // Read it back.
   h = mmioOpenA(path, NULL, MMIO_READ | MMIO_ALLOCBUF);
@@ -417,7 +436,7 @@ static void TestWave() {
     for (int i = 0; i < kInBufs; i++) {
       if (inHdr[i].dwFlags & WHDR_DONE) done++;
       for (DWORD k = 0; k < inHdr[i].dwBytesRecorded / 2; k++)
-        if (abs(rec[i][k]) > 2000) loud++;
+        if (abs(_AfxLeOrder(rec[i][k])) > 2000) loud++;
     }
     CHECK(done == kInBufs);
     CHECK(loud > kFrames / 2);
@@ -506,12 +525,17 @@ static void TestWave() {
   // PlaySound from memory: a WAVE image of 0.1 s.
   static BYTE image[44 + 1600];
   memcpy(image, "RIFF", 4);
-  *(DWORD*)(image + 4) = sizeof image - 8;
+  PutLe(image + 4, (DWORD)(sizeof image - 8));
   memcpy(image + 8, "WAVEfmt ", 8);
-  *(DWORD*)(image + 16) = 16;
-  memcpy(image + 20, &pcm, 16);
+  PutLe(image + 16, (DWORD)16);
+  PutLe(image + 20, pcm.wFormatTag);
+  PutLe(image + 22, pcm.nChannels);
+  PutLe(image + 24, pcm.nSamplesPerSec);
+  PutLe(image + 28, pcm.nAvgBytesPerSec);
+  PutLe(image + 32, pcm.nBlockAlign);
+  PutLe(image + 34, pcm.wBitsPerSample);
   memcpy(image + 36, "data", 4);
-  *(DWORD*)(image + 40) = 1600;
+  PutLe(image + 40, (DWORD)1600);
   memcpy(image + 44, second, 1600);
   t0 = GetTickCount();
   CHECK(PlaySoundA((LPCSTR)image, NULL, SND_MEMORY | SND_SYNC | SND_NODEFAULT));

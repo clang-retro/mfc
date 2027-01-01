@@ -2641,7 +2641,10 @@ void CMainFrame::TestNavigate(CTestHtmlView* pView, CFakeBrowser* pBrowser) {
   CHECK(pView->m_strBeforeHeaders == _T("Content-Type: text/plain\r\n"));
 
   // Navigate2 with an item list: its bytes and the terminator.
-  BYTE idl[3 + 5 + 2] = {3, 0, 'a', 5, 0, 'b', 'c', 'd', 0, 0};
+  BYTE idl[3 + 5 + 2] = {0, 0, 'a', 0, 0, 'b', 'c', 'd', 0, 0};
+  const USHORT cb1 = 3, cb2 = 5;
+  memcpy(idl, &cb1, sizeof(cb1));
+  memcpy(idl + cb1, &cb2, sizeof(cb2));
   pView->Navigate2((LPITEMIDLIST)idl, 0, NULL);
   CHECK(pBrowser->m_vtURL == (VT_ARRAY | VT_UI1));
   CHECK(pBrowser->m_cbURL == sizeof(idl));

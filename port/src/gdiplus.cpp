@@ -5,6 +5,7 @@
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#include "byteorder.h"
 #include "winport.h"
 
 #include <gdiplus.h>
@@ -96,7 +97,9 @@ UINT FrameDelay(const Bitmap* b, UINT frame) {
 int LoopCount(const Bitmap* b) {
   auto it = b->props.find(PropertyTagLoopCount);
   if (it == b->props.end() || it->second.second.size() < 2) return -1;
-  return it->second.second[0] | it->second.second[1] << 8;
+  WORD loops;
+  memcpy(&loops, it->second.second.data(), sizeof loops);
+  return loops;
 }
 
 Bitmap* AsBitmap(GpImage* image) { return static_cast<Bitmap*>(image); }
@@ -336,7 +339,9 @@ Bitmap* DecodeAnimatedGif(const std::vector<BYTE>& data) {
   for (size_t i = 0; i + 16 < data.size(); i++)
     if (data[i] == 0x21 && data[i + 1] == 0xFF && data[i + 2] == 11 && memcmp(&data[i + 3], kNetscape, 11) == 0 &&
         data[i + 14] == 3 && data[i + 15] == 1) {
-      b->props[PropertyTagLoopCount] = {PropertyTagTypeShort, {data[i + 16], data[i + 17]}};
+      WORD loops = winport::LoadLe<WORD>(&data[i + 16]);
+      const BYTE* p = (const BYTE*)&loops;
+      b->props[PropertyTagLoopCount] = {PropertyTagTypeShort, {p[0], p[1]}};
       break;
     }
   stbi_image_free(px);
@@ -1015,7 +1020,7 @@ GpStatus WINAPI GdipCreateHBITMAPFromBitmap(GpBitmap* bitmap, HBITMAP* hbmReturn
         UINT f = (c >> shift) & 0xFF, k = (background >> shift) & 0xFF;
         return (ARGB)((f * a + k * (255 - a) + 127) / 255) << shift;
       };
-      ((ARGB*)bits)[(size_t)y * b->width + x] = 0xFF000000u | mix(16) | mix(8) | mix(0);
+      ((ARGB*)bits)[(size_t)y * b->width + x] = winport::DibPixel(0xFF000000u | mix(16) | mix(8) | mix(0));
     }
   *hbmReturn = h;
   return Ok;

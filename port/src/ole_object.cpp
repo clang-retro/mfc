@@ -17,6 +17,7 @@
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#include "byteorder.h"
 #include "ole.h"
 
 #include <wctype.h>
@@ -1377,8 +1378,7 @@ class DefaultHandler final : public IOleObject,
     PutD(v, (DWORD)mk.size());
     v.insert(v.end(), mk.begin(), mk.end());
     PutD(v, 0xFFFFFFFF);
-    const BYTE* c = (const BYTE*)&clsid_;
-    v.insert(v.end(), c, c + sizeof(CLSID));
+    winport::AppendLe(v, clsid_);
     PutD(v, 0);  // no display name
     PutD(v, 0);
     for (int i = 0; i < 6; i++) PutD(v, 0);
@@ -1421,7 +1421,7 @@ class DefaultHandler final : public IOleObject,
       source_ = mk;
     }
     pos += n;
-    if (GetD(v, &pos, &ok) == 0xFFFFFFFF && ok && pos + sizeof(CLSID) <= v.size()) memcpy(&clsid_, &v[pos], sizeof(CLSID));
+    if (GetD(v, &pos, &ok) == 0xFFFFFFFF && ok && pos + sizeof(CLSID) <= v.size()) clsid_ = winport::LoadLe<CLSID>(&v[pos]);
     return S_OK;
   }
 

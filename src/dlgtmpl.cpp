@@ -95,9 +95,11 @@ void CAfxDlgTemplate::Align(int n) {
   while (m_data.GetSize() % n) m_data.Add(0);
 }
 
+/// Adds a word to the template, which has the byte order of the processor.
 void CAfxDlgTemplate::AddWord(WORD w) {
-  m_data.Add(LOBYTE(w));
-  m_data.Add(HIBYTE(w));
+  INT_PTR nAt = m_data.GetSize();
+  m_data.SetSize(nAt + sizeof(w));
+  memcpy(m_data.GetData() + nAt, &w, sizeof(w));
 }
 
 void CAfxDlgTemplate::AddString(LPCWSTR lpsz) {

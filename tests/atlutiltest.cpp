@@ -75,6 +75,12 @@ static void Log(const char* fmt, ...) {
 // Where the service tells the test what it did.
 #define STATE_KEY TEXT("Software\\clang-retro\\AtlUtilTest")
 
+// Reads a 32-bit pixel of a DIB, whose bytes are little-endian.
+static DWORD PixelDword(const void* p) { return _AfxLoadLe<DWORD>(p); }
+
+// Writes a 32-bit pixel of a DIB.
+static void SetPixelDword(void* p, DWORD v) { *(DWORD*)p = _AfxLeOrder(v); }
+
 static void SetState(LPCTSTR pszState) {
   CRegKey key;
   if (key.Create(HKEY_LOCAL_MACHINE, STATE_KEY) == ERROR_SUCCESS)
@@ -1167,16 +1173,16 @@ static void TestImage() {
   CHECK(img.GetPitch() == -32);  // bottom-up: GetBits is the top row
   for (int y = 0; y < 6; y++)
     for (int x = 0; x < 8; x++)
-      *(DWORD*)img.GetPixelAddress(x, y) = (x < 4 ? 0xFF000000u : 0x80000000u) |
-                                           (DWORD)(x * 30) << 16 | (DWORD)(y * 40) << 8 | 0x11;
+      SetPixelDword(img.GetPixelAddress(x, y), (x < 4 ? 0xFF000000u : 0x80000000u) |
+                                                    (DWORD)(x * 30) << 16 | (DWORD)(y * 40) << 8 | 0x11);
   CHECK((img.GetPixel(2, 3) & 0xFFFFFF) == RGB(60, 120, 0x11));
   CHECK(SUCCEEDED(img.Save(szPng)));  // the format from the extension
   CImage png;
   CHECK(SUCCEEDED(png.Load(szPng)));
   CHECK(png.GetWidth() == 8 && png.GetHeight() == 6 && png.GetBPP() == 32);
-  CHECK(*(DWORD*)png.GetPixelAddress(2, 3) == *(DWORD*)img.GetPixelAddress(2, 3));
-  CHECK(*(DWORD*)png.GetPixelAddress(6, 5) == *(DWORD*)img.GetPixelAddress(6, 5));
-  CHECK((*(DWORD*)png.GetPixelAddress(6, 5) >> 24) == 0x80);  // alpha kept, unpremultiplied
+  CHECK(PixelDword(png.GetPixelAddress(2, 3)) == PixelDword(img.GetPixelAddress(2, 3)));
+  CHECK(PixelDword(png.GetPixelAddress(6, 5)) == PixelDword(img.GetPixelAddress(6, 5)));
+  CHECK((PixelDword(png.GetPixelAddress(6, 5)) >> 24) == 0x80);  // alpha kept, unpremultiplied
 
   // Drawn onto white: the opaque half as it is, the other half blended.
   CImage dest;
@@ -1294,15 +1300,15 @@ static void TestImage() {
   CHECK(ramp.Create(32, 32, 32, CImage::createAlphaChannel));
   for (int y = 0; y < 32; y++)
     for (int x = 0; x < 32; x++)
-      *(DWORD*)ramp.GetPixelAddress(x, y) = 0xFF000000u | (DWORD)(x * 8) << 16 | (DWORD)(y * 8) << 8 | 0x40;
-  *(DWORD*)ramp.GetPixelAddress(0, 0) = 0;
+      SetPixelDword(ramp.GetPixelAddress(x, y), 0xFF000000u | (DWORD)(x * 8) << 16 | (DWORD)(y * 8) << 8 | 0x40);
+  SetPixelDword(ramp.GetPixelAddress(0, 0), 0);
   CHECK(SUCCEEDED(ramp.Save(szGif, Gdiplus::ImageFormatGIF)));
   CHECK(SUCCEEDED(gif.Load(szGif)) && gif.GetBPP() == 32);
-  CHECK((*(DWORD*)gif.GetPixelAddress(0, 0) >> 24) == 0);
+  CHECK((PixelDword(gif.GetPixelAddress(0, 0)) >> 24) == 0);
   COLORREF cr = gif.GetPixel(20, 10), want = ramp.GetPixel(20, 10);
   CHECK(abs(GetRValue(cr) - GetRValue(want)) <= 26 && abs(GetGValue(cr) - GetGValue(want)) <= 22 &&
         abs(GetBValue(cr) - GetBValue(want)) <= 26);
-  CHECK((*(DWORD*)gif.GetPixelAddress(20, 10) >> 24) == 0xFF);
+  CHECK((PixelDword(gif.GetPixelAddress(20, 10)) >> 24) == 0xFF);
   gif.Destroy();
 #endif
   ::DeleteFile(szGif);

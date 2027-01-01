@@ -19,6 +19,7 @@
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#include "byteorder.h"
 #include "opengl_backend.h"
 
 #ifdef WINPORT_CGL
@@ -551,13 +552,13 @@ void Present(GLContext* c, HDC dc) {
   bi.bmiHeader.biPlanes = 1;
   bi.bmiHeader.biBitCount = 32;
   bi.bmiHeader.biCompression = BI_RGB;
-#if defined(__BIG_ENDIAN__)
-  std::vector<uint32_t> out(c->pixels.size());
-  for (size_t i = 0; i < out.size(); i++) out[i] = __builtin_bswap32(c->pixels[i]);
-  const void* bits = out.data();
-#else
   const void* bits = c->pixels.data();
-#endif
+  std::vector<uint32_t> out;
+  if (winport::kBigEndian) {
+    out.resize(c->pixels.size());
+    for (size_t i = 0; i < out.size(); i++) out[i] = winport::DibPixel(c->pixels[i]);
+    bits = out.data();
+  }
   SetDIBitsToDevice(dc, 0, 0, (DWORD)c->w, (DWORD)c->h, 0, 0, 0, (UINT)c->h, bits, &bi, DIB_RGB_COLORS);
 }
 
@@ -878,7 +879,7 @@ BOOL UseFontBitmaps(HDC dc, DWORD first, DWORD count, DWORD listBase, bool wide)
     const uint32_t* px = (const uint32_t*)bits;
     for (int y = 0; y < h; y++)
       for (int x = 0; x < w; x++)
-        if ((px[(size_t)y * w + x] & 0xFF00) >= 0x8000)
+        if ((winport::DibPixel(px[(size_t)y * w + x]) & 0xFF00) >= 0x8000)
           mask[(size_t)(h - 1 - y) * stride + x / 8] |= (GLubyte)(0x80 >> (x % 8));
     SelectObject(mem, old);
     DeleteObject(bmp);

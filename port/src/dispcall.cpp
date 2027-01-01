@@ -15,6 +15,10 @@
 // words. The caller removes the arguments, so a callee with fewer
 // parameters ignores the others.
 //
+// The 68k does the same. On 32-bit PowerPC with the System V convention
+// (Linux), integers go into r3 to r10, floating-point values into f1 to
+// f8, and the rest onto the stack. Mac OS X on PowerPC has no support yet.
+//
 // WebAssembly checks the type of each indirect call, so no one prototype
 // fits all functions. There the function is called from JavaScript, with
 // one value of the right type (i32, i64, f32 or f64) for each parameter.
@@ -284,12 +288,95 @@ float CallForFloat(void* fn, const Args& a) {
   return f;
 }
 
-#endif  // x86-64 and arm64, or WebAssembly
+#elif defined(__powerpc__) && !defined(__powerpc64__) && defined(__ELF__)
 
-#if defined(__i386__)
+const int kPpcInts = 8, kPpcFps = 8, kPpcWords = 32;
+
+// The arguments of a call on 32-bit PowerPC (the System V convention):
+// r3 to r10, f1 to f8, and the words on the stack.
+struct Args {
+  uint32_t ints[kPpcInts] = {};
+  int nInts = 0;
+  double fps[kPpcFps] = {};
+  int nFps = 0;
+  uint32_t stack[kPpcWords] = {};
+  int nStack = 0;
+  std::vector<std::vector<BYTE>> copies;  // structures passed by address
+  bool bad = false;
+
+  // Puts a value of 4 or 8 bytes onto the stack, aligned to its size.
+  void OnStack(const void* p, size_t size) {
+    int words = (int)(size / 4);
+    if (words == 2) nStack = (nStack + 1) & ~1;
+    if (nStack + words > kPpcWords) {
+      bad = true;
+      return;
+    }
+    memcpy(&stack[nStack], p, size);
+    nStack += words;
+  }
+  // An integer or pointer `size` bytes wide, already extended to 64 bits.
+  void Int(uint64_t v, size_t size) {
+    if (size <= 4) {
+      uint32_t w = (uint32_t)v;
+      if (nInts < kPpcInts) ints[nInts++] = w;
+      else OnStack(&w, sizeof w);
+      return;
+    }
+    // A pair of registers, which starts at r3, r5, r7 or r9.
+    nInts = (nInts + 1) & ~1;
+    if (nInts < kPpcInts) {
+      ints[nInts++] = (uint32_t)(v >> 32);
+      ints[nInts++] = (uint32_t)v;
+    } else {
+      OnStack(&v, sizeof v);
+    }
+  }
+  // A register holds a float as a double.
+  void Float(float f) {
+    if (nFps < kPpcFps) fps[nFps++] = f;
+    else OnStack(&f, sizeof f);
+  }
+  void Double(double d) {
+    if (nFps < kPpcFps) fps[nFps++] = d;
+    else OnStack(&d, sizeof d);
+  }
+  // A structure passed by value: the caller passes the address of a copy.
+  void Struct(const void* p, size_t size) {
+    copies.emplace_back((const BYTE*)p, (const BYTE*)p + size);
+    Int((uintptr_t)copies.back().data(), sizeof(void*));
+  }
+};
+
+// Calls fn with the arguments in a. R is the type of the result.
+template <class R>
+R CallPpc(void* fn, const Args& a) {
+  typedef uint32_t W;
+  typedef R (*Fn)(W, W, W, W, W, W, W, W, double, double, double, double, double, double, double, double,
+                  W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W, W);
+  const uint32_t *i = a.ints, *s = a.stack;
+  const double* f = a.fps;
+  return ((Fn)fn)(i[0], i[1], i[2], i[3], i[4], i[5], i[6], i[7], f[0], f[1], f[2], f[3], f[4], f[5], f[6],
+                  f[7], s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10], s[11], s[12],
+                  s[13], s[14], s[15], s[16], s[17], s[18], s[19], s[20], s[21], s[22], s[23], s[24], s[25],
+                  s[26], s[27], s[28], s[29], s[30], s[31]);
+}
+
+// Calls fn for an integer result: r3 and r4 for an 8-byte type, else r3.
+uint64_t CallForInt(void* fn, const Args& a, VARTYPE vt) {
+  if (vt == VT_I8 || vt == VT_UI8 || vt == VT_CY) return CallPpc<uint64_t>(fn, a);
+  return CallPpc<uint32_t>(fn, a);
+}
+
+double CallForDouble(void* fn, const Args& a) { return CallPpc<double>(fn, a); }
+float CallForFloat(void* fn, const Args& a) { return CallPpc<float>(fn, a); }
+
+#endif  // x86-64 and arm64, WebAssembly, or PowerPC
+
+#if defined(__i386__) || defined(__m68k__)
 const int kWords = 32;
 
-// The arguments of a call on 32-bit x86: 4-byte words on the stack.
+// The arguments of a call on 32-bit x86 or 68k: 4-byte words on the stack.
 struct Words {
   uint32_t w[kWords] = {};
   int n = 0;
@@ -312,17 +399,18 @@ struct Words {
       uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t,        \
       uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t,        \
       uint32_t, uint32_t, uint32_t, uint32_t
-typedef uint64_t (*IntFn32)(WINPORT_DC_WORDS);
+typedef uint32_t (*IntFn32)(WINPORT_DC_WORDS);
+typedef uint64_t (*Int64Fn32)(WINPORT_DC_WORDS);
 typedef double (*FpFn32)(WINPORT_DC_WORDS);
 #define WINPORT_DC_CALL32(f, a)                                                                            \
   f(a.w[0], a.w[1], a.w[2], a.w[3], a.w[4], a.w[5], a.w[6], a.w[7], a.w[8], a.w[9], a.w[10], a.w[11],    \
     a.w[12], a.w[13], a.w[14], a.w[15], a.w[16], a.w[17], a.w[18], a.w[19], a.w[20], a.w[21], a.w[22],   \
     a.w[23], a.w[24], a.w[25], a.w[26], a.w[27], a.w[28], a.w[29], a.w[30], a.w[31])
 
-// DispCallFunc on 32-bit x86: puts each argument onto the stack in its
+// DispCallFunc on 32-bit x86 and 68k: puts each argument onto the stack in its
 // own size (a VARIANT or a DECIMAL as a copy), calls the function, and
-// reads the result from EAX and EDX, or from the x87 stack for a
-// floating-point type.
+// reads the result from the integer registers (EAX and EDX, or D0 and
+// D1), or from the first floating-point register.
 HRESULT DispCall32(void* pvInstance, ULONG_PTR oVft, VARTYPE vtReturn, UINT cActuals, VARTYPE* prgvt,
                    VARIANTARG** prgpvarg, VARIANT* pvargResult) {
   if (cActuals > 0 && (prgvt == NULL || prgpvarg == NULL)) return E_INVALIDARG;
@@ -382,17 +470,17 @@ HRESULT DispCall32(void* pvInstance, ULONG_PTR oVft, VARTYPE vtReturn, UINT cAct
     case VT_VARIANT:
     case VT_DECIMAL:
     case VT_RECORD: return DISP_E_BADVARTYPE;  // returned through memory
+    case VT_I8:
+    case VT_UI8:
+    case VT_CY: r.llVal = (LONGLONG)WINPORT_DC_CALL32(((Int64Fn32)fn), a); break;
     default: {
-      uint64_t v = WINPORT_DC_CALL32(((IntFn32)fn), a);
+      uint32_t v = WINPORT_DC_CALL32(((IntFn32)fn), a);
       switch (vtReturn) {
         case VT_I1: r.cVal = (CHAR)v; break;
         case VT_UI1: r.bVal = (BYTE)v; break;
         case VT_I2:
         case VT_BOOL:
         case VT_UI2: r.iVal = (SHORT)v; break;
-        case VT_I8:
-        case VT_UI8:
-        case VT_CY: r.llVal = (LONGLONG)v; break;
         default: r.lVal = (LONG)v; break;  // 32-bit values and pointers
       }
     }
@@ -403,7 +491,7 @@ HRESULT DispCall32(void* pvInstance, ULONG_PTR oVft, VARTYPE vtReturn, UINT cAct
   }
   return S_OK;
 }
-#endif  // 32-bit x86
+#endif  // 32-bit x86 and 68k
 
 }  // namespace
 
@@ -413,9 +501,10 @@ HRESULT DispCall32(void* pvInstance, ULONG_PTR oVft, VARTYPE vtReturn, UINT cAct
 extern "C" HRESULT WINAPI DispCallFunc(void* pvInstance, ULONG_PTR oVft, CALLCONV, VARTYPE vtReturn,
                                        UINT cActuals, VARTYPE* prgvt, VARIANTARG** prgpvarg,
                                        VARIANT* pvargResult) {
-#if defined(__i386__)
+#if defined(__i386__) || defined(__m68k__)
   return DispCall32(pvInstance, oVft, vtReturn, cActuals, prgvt, prgpvarg, pvargResult);
-#elif defined(__x86_64__) || defined(__aarch64__) || defined(__wasm__)
+#elif defined(__x86_64__) || defined(__aarch64__) || defined(__wasm__) || \
+    (defined(__powerpc__) && !defined(__powerpc64__) && defined(__ELF__))
   if (cActuals > 0 && (prgvt == NULL || prgpvarg == NULL)) return E_INVALIDARG;
   void* fn = pvInstance ? (*(void***)pvInstance)[oVft / sizeof(void*)] : (void*)oVft;
   if (fn == NULL) return E_INVALIDARG;
@@ -486,7 +575,10 @@ extern "C" HRESULT WINAPI DispCallFunc(void* pvInstance, ULONG_PTR oVft, CALLCON
         case VT_UINT:
         case VT_ERROR:
         case VT_HRESULT: r.lVal = (LONG)v; break;
-        default: r.llVal = (LONGLONG)v; break;
+        case VT_I8:
+        case VT_UI8:
+        case VT_CY: r.llVal = (LONGLONG)v; break;
+        default: r.byref = (void*)(uintptr_t)v; break;
       }
     }
   }
