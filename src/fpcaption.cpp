@@ -438,8 +438,8 @@ void CMFCCaptionBar::OnDrawImage(CDC* pDC, CRect rect) {
   HGDIOBJ hOld = ::SelectObject(dcMem.m_hDC, m_hBitmap);
   CSize size = _ImageSize();
   if (m_clrTransparent != (COLORREF)-1)
-    ::TransparentBlt(pDC->m_hDC, rect.left, rect.top, rect.Width(), rect.Height(), dcMem.m_hDC, 0, 0, size.cx,
-                     size.cy, m_clrTransparent);
+    pDC->TransparentBlt(rect.left, rect.top, rect.Width(), rect.Height(), &dcMem, 0, 0, size.cx, size.cy,
+                        m_clrTransparent);
   else
     pDC->StretchBlt(rect.left, rect.top, rect.Width(), rect.Height(), &dcMem, 0, 0, size.cx, size.cy, SRCCOPY);
   ::SelectObject(dcMem.m_hDC, hOld);

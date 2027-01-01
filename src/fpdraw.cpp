@@ -598,12 +598,68 @@ void CDrawingManager::DrawRect(const CRect& rect, COLORREF clrFill, COLORREF clr
   }
 }
 
+typedef BOOL(WINAPI* PFN_ALPHABLEND)(HDC, int, int, int, int, HDC, int, int, int, int, BLENDFUNCTION);
+
 /// Copies an area with its alpha channel (premultiplied) blended over the
-/// destination.
+/// destination. msimg32 does the work where it is. Windows 95 and NT 4
+/// do not have it, so there the pixels are blended here.
+/// @param pDstDC  The destination.
+/// @param rectDst The area to draw in. It must be as large as rectSrc
+///                when msimg32 is not there.
+/// @param pSrcDC  The source, with a 32-bit bitmap selected.
+/// @param rectSrc The area to copy.
 void CDrawingManager::DrawAlpha(CDC* pDstDC, const CRect& rectDst, CDC* pSrcDC, const CRect& rectSrc) {
-  BLENDFUNCTION bf = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
-  ::AlphaBlend(pDstDC->m_hDC, rectDst.left, rectDst.top, rectDst.Width(), rectDst.Height(), pSrcDC->m_hDC,
-               rectSrc.left, rectSrc.top, rectSrc.Width(), rectSrc.Height(), bf);
+  static PFN_ALPHABLEND s_pfn = NULL;
+  static BOOL s_bLooked = FALSE;
+  if (!s_bLooked) {
+    HMODULE hMod = ::LoadLibraryA("msimg32.dll");
+    if (hMod != NULL) s_pfn = (PFN_ALPHABLEND)(void*)::GetProcAddress(hMod, "AlphaBlend");
+    s_bLooked = TRUE;
+  }
+  if (s_pfn != NULL) {
+    BLENDFUNCTION bf = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    s_pfn(pDstDC->m_hDC, rectDst.left, rectDst.top, rectDst.Width(), rectDst.Height(), pSrcDC->m_hDC,
+          rectSrc.left, rectSrc.top, rectSrc.Width(), rectSrc.Height(), bf);
+    return;
+  }
+
+  // The fallback: read both areas as 32-bit pixels, blend, write back.
+  int cx = min(rectDst.Width(), rectSrc.Width()), cy = min(rectDst.Height(), rectSrc.Height());
+  if (cx <= 0 || cy <= 0) return;
+  BITMAPINFO bmi;
+  memset(&bmi, 0, sizeof(bmi));
+  bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+  bmi.bmiHeader.biWidth = cx;
+  bmi.bmiHeader.biHeight = -cy;
+  bmi.bmiHeader.biPlanes = 1;
+  bmi.bmiHeader.biBitCount = 32;
+  bmi.bmiHeader.biCompression = BI_RGB;
+  DWORD* pSrc = NULL;
+  DWORD* pDst = NULL;
+  HBITMAP hSrc = ::CreateDIBSection(NULL, &bmi, DIB_RGB_COLORS, (void**)&pSrc, NULL, 0);
+  HBITMAP hDst = ::CreateDIBSection(NULL, &bmi, DIB_RGB_COLORS, (void**)&pDst, NULL, 0);
+  if (hSrc != NULL && hDst != NULL) {
+    CDC dc;
+    dc.CreateCompatibleDC(pDstDC);
+    HGDIOBJ hOld = ::SelectObject(dc.m_hDC, hSrc);
+    ::BitBlt(dc.m_hDC, 0, 0, cx, cy, pSrcDC->m_hDC, rectSrc.left, rectSrc.top, SRCCOPY);
+    ::SelectObject(dc.m_hDC, hDst);
+    ::BitBlt(dc.m_hDC, 0, 0, cx, cy, pDstDC->m_hDC, rectDst.left, rectDst.top, SRCCOPY);
+    ::GdiFlush();
+    for (int i = 0; i < cx * cy; i++) {
+      // Premultiplied: dst = src + dst * (255 - alpha) / 255, per channel.
+      DWORD s = pSrc[i], d = pDst[i];
+      DWORD nInv = 255 - (s >> 24);
+      DWORD r = 0;
+      for (int nShift = 0; nShift < 24; nShift += 8)
+        r |= min(255u, ((s >> nShift) & 0xFF) + ((d >> nShift) & 0xFF) * nInv / 255) << nShift;
+      pDst[i] = r;
+    }
+    ::BitBlt(pDstDC->m_hDC, rectDst.left, rectDst.top, cx, cy, dc.m_hDC, 0, 0, SRCCOPY);
+    ::SelectObject(dc.m_hDC, hOld);
+  }
+  if (hSrc != NULL) ::DeleteObject(hSrc);
+  if (hDst != NULL) ::DeleteObject(hDst);
 }
 
 /// Draws dcSrc's content turned a quarter, clockwise or not, into

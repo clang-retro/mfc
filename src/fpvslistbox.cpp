@@ -311,8 +311,7 @@ void CVSListBoxBase::OnDrawButton(CDC* pDC, const ButtonInfo& button, BOOL bHot,
     HGDIOBJ hOld = ::SelectObject(dcMem.m_hDC, button.hBitmap);
     COLORREF clrTransparent = dcMem.GetPixel(0, 0);
     int x = rect.left + (rect.Width() - bm.bmWidth) / 2, y = rect.top + (rect.Height() - bm.bmHeight) / 2;
-    ::TransparentBlt(pDC->m_hDC, x, y, bm.bmWidth, bm.bmHeight, dcMem.m_hDC, 0, 0, bm.bmWidth, bm.bmHeight,
-                     clrTransparent);
+    pDC->TransparentBlt(x, y, bm.bmWidth, bm.bmHeight, &dcMem, 0, 0, bm.bmWidth, bm.bmHeight, clrTransparent);
     ::SelectObject(dcMem.m_hDC, hOld);
   } else {
     _AfxDrawVSListGlyph(pDC, rect, button.uiID, ::GetSysColor(bEnabled ? COLOR_BTNTEXT : COLOR_GRAYTEXT));
