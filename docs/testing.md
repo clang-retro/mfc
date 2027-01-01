@@ -10,7 +10,7 @@ when there is no display. For a Linux or macOS target it builds `core`,
 `autotest`, `srvtest`, `atlwintest`, `atltest`, `conntest`, `ctltest`,
 `wltest`, `dragtest`, `daotest`, `dvtest`, `htmltest`, `atlctltest`,
 `atlutiltest`, `cdlgtest`, `vistatest`, `fptest`, `fpctrltest`, `fpframetest`,
-`fpribbontest`, `fpribbonxmltest`, `fpwidgettest`, `win7test`, `rmtest`, `iotest`, `dpitest`, `imetest`, `audiotest`,
+`fpribbontest`, `fpribbonxmltest`, `fpwidgettest`, `fppanetest`, `win7test`, `rmtest`, `iotest`, `dpitest`, `imetest`, `audiotest`,
 `wtltest`, `sstest` and `hlptest` against
 the portable layer, and `exttest`, `core`, `sditest`,
 `dlgtest` and `dlltest` again with the shared libraries
@@ -426,7 +426,16 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
   tab beside another and taken off again, floated and docked, and
   auto-hidden, slid out and back. Then a CMDIFrameWndEx with MDI tabs:
   a tab for each child, picking a tab activates its child, a new title
-  shows on its tab, a closed child takes its tab with it.
+  shows on its tab, a closed child takes its tab with it. Then a
+  CMDIFrameWndEx without tabs: Left, Right and the mouse move the open
+  menu along the menu bar (wrapping at the ends, and into a submenu),
+  and a maximized child's icon and buttons show on the menu bar (restore
+  removes them, a double click on the icon closes the child).
+* `fppanetest` (Windows, Linux and macOS): CPaneDialog (the dialog
+  template in a pane, DDX, the update handlers, floating and docking)
+  and docking at a drop: the smart docking markers (an outer edge, the
+  center of a pane to make tabs, an arm of the center guide, a real drag
+  with the move messages) and, without the markers, a drop near an edge.
 * `fpwidgettest` (Windows, Linux and macOS): the later widgets.
   CDrawingManager's drawing and color changes; the color bar, color
   button, picker and dialog; the desktop alert (its link, its close

@@ -233,13 +233,17 @@
   panes docked on any side, resized by their dividers, put on tabs
   together (CTabbedPane), floated in a CPaneFrameWnd, auto-hidden on the
   frame's edge to slide out over the view, and listed on the View menu
-  with commands to show and hide them. CMDIFrameWndEx draws MDI tabs over
-  its children. Not there yet: the menu bar's keyboard and hot-tracking
-  moves from one menu to the next, the maximized child's buttons on the
-  menu bar, smart docking markers (a dragged pane docks where it is
-  dropped on an edge), and dragging commands in the Customize window,
-  which only shows and hides, makes, renames, deletes and resets
-  toolbars. Then the ribbon: CMFCRibbonBar in place of the frame's
+  with commands to show and hide them. CPaneDialog puts a dialog template
+  in a docking pane. Smart docking (CSmartDockingManager and its guides)
+  shows markers while a pane moves, and the pane docks at the marker
+  where it is dropped; without it, a pane dropped near an edge of the
+  frame docks at that edge. CMDIFrameWndEx draws MDI tabs over its
+  children. While a menu of the menu bar is open, the mouse over another
+  item, or Left and Right, open the next menu. A maximized MDI child puts
+  its icon (CMFCToolBarSystemMenuButton) and its minimize, restore and
+  close buttons (CMFCToolBarMenuButtonsButton) on the menu bar. Not there
+  yet: dragging commands in the Customize window, which only shows and
+  hides, makes, renames, deletes and resets toolbars. Then the ribbon: CMFCRibbonBar in place of the frame's
   menu, with the application button and its menu (commands, recent
   files, buttons at the bottom), categories of panels laid out to the
   width (large elements, then small ones three to a column, shown

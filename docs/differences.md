@@ -193,6 +193,14 @@
   panel below the standard ones.
 * CMFCColorBar derives from CPane, not from CMFCPopupMenuBar. It is a
   pane in a frame, or the content of the color button's popup.
+* The docking manager keeps the docked panes in one list, with a flag
+  that puts a pane on the row of the pane before it. It does not make
+  CDockSite, CDockingPanesRow or CPaneContainer objects.
+* The smart docking markers are drawn shapes, not bitmaps. The
+  highlighter is a layered translucent window, or a frame of the target
+  shape where layered windows are not there.
+* The menu bar opens the frame's menus with TrackPopupMenu, not with
+  CMFCPopupMenu. A message filter hook moves the open menu along the bar.
 * CMFCTasksPane shows scroll buttons when its groups do not fit. A group
   collapses at once, with no animation.
 * CMFCOutlookBar changes its page at once, with no animation.
