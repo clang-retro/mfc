@@ -5,6 +5,7 @@
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include "comctl.h"
+#include "dlgtemplate.h"
 
 #include <prsht.h>
 #include <string.h>
@@ -728,10 +729,7 @@ std::vector<WORD> SheetTemplate(Sheet* s) {
   DWORD exStyle = WS_EX_CONTROLPARENT | WS_EX_DLGMODALFRAME;
   if (s->flags & PSH_WIZARDCONTEXTHELP) style |= DS_CONTEXTHELP;
   std::vector<WORD> t;
-  auto dword = [&](DWORD v) {
-    t.push_back(LOWORD(v));
-    t.push_back(HIWORD(v));
-  };
+  auto dword = [&](DWORD v) { PushDword(t, v); };
   auto str = [&](const std::wstring& v) {
     for (wchar_t c : v) t.push_back((WORD)c);
     t.push_back(0);

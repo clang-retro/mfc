@@ -6,12 +6,26 @@
 #pragma once
 #include "winport.h"
 
+#include <string.h>
+
 #include <vector>
 
 namespace winport {
 
 // The error of the last common dialog, for CommDlgExtendedError.
 extern thread_local DWORD tlsDlgError;
+
+// Adds a DWORD to a template as two WORDs. The dialog code reads the
+// template in the processor's own byte order, so the words go in the
+// order that the processor keeps them in memory.
+//   w: the template's words.
+//   d: the value.
+inline void PushDword(std::vector<WORD>& w, DWORD d) {
+  WORD half[2];
+  memcpy(half, &d, sizeof d);
+  w.push_back(half[0]);
+  w.push_back(half[1]);
+}
 
 // A dialog template in memory.
 class Template {
@@ -64,10 +78,7 @@ class Template {
     w_.push_back((WORD)id);
     w_[4]++;
   }
-  void Dword(DWORD d) {
-    w_.push_back((WORD)d);
-    w_.push_back((WORD)(d >> 16));
-  }
+  void Dword(DWORD d) { PushDword(w_, d); }
   void Short(int v) { w_.push_back((WORD)(short)v); }
   void String(const wchar_t* s) {
     for (; *s; s++) w_.push_back((WORD)*s);

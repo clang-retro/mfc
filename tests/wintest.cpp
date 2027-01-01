@@ -1292,9 +1292,12 @@ static void TestMenus() {
 struct DlgBuilder {
   std::vector<WORD> w;
   WORD* count = NULL;
+  // In the processor's byte order, as the dialog code reads it.
   void Dword(DWORD v) {
-    w.push_back(LOWORD(v));
-    w.push_back(HIWORD(v));
+    WORD half[2];
+    memcpy(half, &v, sizeof v);
+    w.push_back(half[0]);
+    w.push_back(half[1]);
   }
   void Str(const char* s) {
     while (*s) w.push_back((WORD)*s++);
