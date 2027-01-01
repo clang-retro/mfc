@@ -157,22 +157,32 @@ COLORREF AFXAPI CDrawingManager::SmartMixColors(COLORREF color1, COLORREF color2
   return HLStoRGB_ONE(H, L > 1. ? 1. : L, S);
 }
 
+/// Gives the hue of a color, from 0 to 6 (red, yellow, green, cyan, blue,
+/// magenta). The channel with the largest value is found on the bytes:
+/// with x87 registers, a compare of the doubles can fail on equal values.
+/// @param rgb The color. It must not be a gray.
+static double _AfxHue6(COLORREF rgb) {
+  int r = GetRValue(rgb), g = GetGValue(rgb), b = GetBValue(rgb);
+  int mx = max(r, max(g, b)), d = mx - min(r, min(g, b));
+  double h;
+  if (r == mx)
+    h = (double)(g - b) / d;
+  else if (g == mx)
+    h = 2. + (double)(b - r) / d;
+  else
+    h = 4. + (double)(r - g) / d;
+  return h < 0. ? h + 6. : h;
+}
+
 /// Converts a color to hue (0 to 1), saturation and lightness.
 void AFXAPI CDrawingManager::RGBtoHSL(COLORREF rgb, double* H, double* S, double* L) {
-  double r = GetRValue(rgb) / 255., g = GetGValue(rgb) / 255., b = GetBValue(rgb) / 255.;
-  double mx = max(r, max(g, b)), mn = min(r, min(g, b));
-  double l = (mx + mn) / 2., h = 0., s = 0.;
+  int r = GetRValue(rgb), g = GetGValue(rgb), b = GetBValue(rgb);
+  int mx = max(r, max(g, b)), mn = min(r, min(g, b));
+  double l = (mx + mn) / 510., h = 0., s = 0.;
   if (mx != mn) {
-    double d = mx - mn;
-    s = l <= .5 ? d / (mx + mn) : d / (2. - mx - mn);
-    if (r == mx)
-      h = (g - b) / d;
-    else if (g == mx)
-      h = 2. + (b - r) / d;
-    else
-      h = 4. + (r - g) / d;
-    h /= 6.;
-    if (h < 0.) h += 1.;
+    int d = mx - mn;
+    s = mx + mn <= 255 ? (double)d / (mx + mn) : (double)d / (510 - mx - mn);
+    h = _AfxHue6(rgb) / 6.;
   }
   if (H != NULL) *H = h;
   if (S != NULL) *S = s;
@@ -181,22 +191,11 @@ void AFXAPI CDrawingManager::RGBtoHSL(COLORREF rgb, double* H, double* S, double
 
 /// Converts a color to hue (0 to 360), saturation and value.
 void AFXAPI CDrawingManager::RGBtoHSV(COLORREF rgb, double* H, double* S, double* V) {
-  double r = GetRValue(rgb) / 255., g = GetGValue(rgb) / 255., b = GetBValue(rgb) / 255.;
-  double mx = max(r, max(g, b)), mn = min(r, min(g, b)), d = mx - mn;
-  double h = 0.;
-  if (d > 0.) {
-    if (r == mx)
-      h = (g - b) / d;
-    else if (g == mx)
-      h = 2. + (b - r) / d;
-    else
-      h = 4. + (r - g) / d;
-    h *= 60.;
-    if (h < 0.) h += 360.;
-  }
-  if (H != NULL) *H = h;
-  if (S != NULL) *S = mx > 0. ? d / mx : 0.;
-  if (V != NULL) *V = mx;
+  int r = GetRValue(rgb), g = GetGValue(rgb), b = GetBValue(rgb);
+  int mx = max(r, max(g, b)), d = mx - min(r, min(g, b));
+  if (H != NULL) *H = d > 0 ? _AfxHue6(rgb) * 60. : 0.;
+  if (S != NULL) *S = mx > 0 ? (double)d / mx : 0.;
+  if (V != NULL) *V = mx / 255.;
 }
 
 /// One channel of an HSL color, with the hue h in 0 to 1.
