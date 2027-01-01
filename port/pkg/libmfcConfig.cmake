@@ -34,8 +34,8 @@ if(NOT TARGET libmfc::winport)
     set(_libmfc_syslibs "")
     set(_libmfc_web_cflags -pthread -fexceptions)
     set(_libmfc_web_ldflags -pthread -sPROXY_TO_PTHREAD -sGLOBAL_BASE=65536 -sALLOW_MEMORY_GROWTH
-      -sSTACK_SIZE=1MB -sDEFAULT_PTHREAD_STACK_SIZE=1MB -sFORCE_FILESYSTEM "-sEXPORTED_FUNCTIONS=_main,_malloc"
-      "-sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP32,ENV,UTF8ToString")
+      -sSTACK_SIZE=1MB -sDEFAULT_PTHREAD_STACK_SIZE=1MB -sFORCE_FILESYSTEM -lidbfs.js "-sEXPORTED_FUNCTIONS=_main,_malloc"
+      "-sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP32,ENV,FS,IDBFS,UTF8ToString,addRunDependency,removeRunDependency")
     set(LIBMFC_WEB_SHELL "${_libmfc_prefix}/share/libmfc/web/shell.html")
   elseif(HAIKU OR CMAKE_SYSTEM_NAME STREQUAL "Haiku")
     set(_libmfc_syslibs be media translation network bsd Threads::Threads)
