@@ -171,6 +171,15 @@ public:
   virtual void OnDrawTask(CDC* pDC, CMFCTasksPaneTask* pTask, CImageList* pIcons, BOOL bIsHighlighted = FALSE,
                           BOOL bIsSelected = FALSE);
 
+  // ----- Outlook bars.
+  // Fills a page button; clrText gets the color of its text.
+  virtual void OnFillOutlookPageButton(CDC* pDC, const CRect& rect, BOOL bIsHighlighted, BOOL bIsPressed,
+                                       COLORREF& clrText);
+  virtual void OnDrawOutlookPageButtonBorder(CDC* pDC, CRect& rectBtn, BOOL bIsHighlighted, BOOL bIsPressed);
+  virtual void OnDrawOutlookBarSplitter(CDC* pDC, CRect rectSplitter);
+  // Fills the caption of the page (Outlook 2003 mode); clrText gets the color of its text.
+  virtual void OnFillOutlookBarCaption(CDC* pDC, CRect rectCaption, COLORREF& clrText);
+
   // ----- Desktop alerts.
   virtual void OnFillPopupWindowBackground(CDC* pDC, CRect rect);
   virtual void OnDrawPopupWindowBorder(CDC* pDC, CRect rect);

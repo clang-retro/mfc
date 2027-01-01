@@ -2,8 +2,8 @@
 // the color classes (CMFCColorBar as a control and as the popup of a
 // CMFCColorButton, CMFCColorPickerCtrl, CMFCColorDialog), and the panes,
 // dialogs and views that the other parts of this file test: the caption
-// bar, the desktop alert, the tasks pane and the controls of toolbar
-// buttons.
+// bar, the desktop alert, the tasks pane, the controls of toolbar
+// buttons and the Outlook bar.
 #include <afxwinappex.h>
 #include <afxcontrolbars.h>
 #include "testutil.h"
@@ -322,6 +322,10 @@ static void TestColorDialog(CHostWnd* pHost) {
 #define ID_TB_FONT 32832
 #define ID_TB_SIZE 32833
 #define ID_TB_DATE 32834
+#define IDC_OUTLOOK 1103
+#define ID_OB_INBOX 32840
+#define ID_OB_SENT 32841
+#define ID_OB_MORE 32842
 
 class CPaneFrame : public CFrameWndEx {
 public:
@@ -665,6 +669,169 @@ static void TestToolBarControls(CPaneFrame* pFrame) {
   TestSaveWindowBitmap(bar.m_hWnd, _T("fpwidgettest-toolbar.bmp"));
 }
 
+// ---------------------------------------------------------------------
+// A frame with an Outlook bar: two pages of large buttons and a list.
+
+class COutlookFrame : public CFrameWndEx {
+public:
+  CMFCOutlookBar m_wndOutlook;
+  CListBox m_wndList;
+  CMFCOutlookBarPane* m_pMail;
+  CMFCOutlookBarPane* m_pMore;
+  BOOL m_b2003;
+  UINT m_nLastCmd;
+  int m_nCmds;
+  COutlookFrame(BOOL b2003) : m_pMail(NULL), m_pMore(NULL), m_b2003(b2003), m_nLastCmd(0), m_nCmds(0) {}
+  virtual BOOL OnCommand(WPARAM wParam, LPARAM lParam) {
+    if (lParam == 0) {
+      m_nLastCmd = LOWORD(wParam);
+      m_nCmds++;
+    }
+    return CFrameWndEx::OnCommand(wParam, lParam);
+  }
+  int OnCreate(LPCREATESTRUCT lpCreateStruct) {
+    if (CFrameWndEx::OnCreate(lpCreateStruct) == -1) return -1;
+    EnableDocking(CBRS_ALIGN_ANY);
+    m_wndOutlook.SetMode2003(m_b2003);
+    if (!m_wndOutlook.Create(_T("Shortcuts"), this, CRect(0, 0, 160, 360), IDC_OUTLOOK,
+                             WS_CHILD | WS_VISIBLE | CBRS_LEFT))
+      return -1;
+    m_wndOutlook.EnableDocking(CBRS_ALIGN_LEFT);
+    DockPane(&m_wndOutlook);
+    HICON hInfo = ::LoadIcon(NULL, IDI_INFORMATION), hWarn = ::LoadIcon(NULL, IDI_WARNING);
+    m_pMail = m_wndOutlook.CreateCustomPage(_T("Mail"));
+    m_pMail->AddButton(hInfo, _T("Inbox"), ID_OB_INBOX);
+    m_pMail->AddButton(hWarn, _T("Sent"), ID_OB_SENT);
+    m_wndList.Create(WS_CHILD | LBS_NOINTEGRALHEIGHT, CRect(0, 0, 10, 10), this, 2002);
+    m_wndList.SetFont(&afxGlobalData.fontRegular);
+    m_wndList.AddString(_T("Folder one"));
+    m_wndList.AddString(_T("Folder two"));
+    m_wndOutlook.GetOutlookTabCtrl()->AddControl(&m_wndList, _T("Folders"));
+    m_pMore = m_wndOutlook.CreateCustomPage(_T("More"));
+    for (int i = 0; i < 8; i++) m_pMore->AddButton(i % 2 ? hInfo : hWarn, _T("Shortcut"), ID_OB_MORE);
+    return 0;
+  }
+  DECLARE_MESSAGE_MAP()
+};
+
+BEGIN_MESSAGE_MAP(COutlookFrame, CFrameWndEx)
+  ON_WM_CREATE()
+END_MESSAGE_MAP()
+
+static COutlookFrame* MakeOutlookFrame(BOOL b2003) {
+  COutlookFrame* pFrame = new COutlookFrame(b2003);
+  if (!pFrame->Create(NULL, _T("fpwidgettest outlook"), WS_OVERLAPPEDWINDOW, CRect(0, 0, 480, 400))) return NULL;
+  pFrame->ShowWindow(SW_SHOW);
+  pFrame->RecalcLayout();
+  TestPump();
+  return pFrame;
+}
+
+static void TestOutlookBar() {
+  COutlookFrame* pFrame = MakeOutlookFrame(FALSE);
+  CHECK(pFrame != NULL);
+  if (pFrame == NULL) return;
+  CMFCOutlookBarTabCtrl* pTabs = pFrame->m_wndOutlook.GetOutlookTabCtrl();
+  CHECK(pTabs != NULL && pTabs->GetTabsNum() == 3 && !pTabs->IsMode2003());
+  // The last page made is active; its button and those above it are at
+  // the top.
+  CHECK(pTabs->GetActiveTab() == 2);
+  pTabs->SetActiveTab(0);
+  TestPump();
+  CRect r0, r1, r2, rWnd, rClient;
+  pTabs->GetTabRect(0, r0);
+  pTabs->GetTabRect(1, r1);
+  pTabs->GetTabRect(2, r2);
+  pTabs->GetWndArea(rWnd);
+  pTabs->GetClientRect(rClient);
+  TestLog("outlook: tabs %d, %d, %d; page %d..%d of %d", r0.top, r1.top, r2.top, rWnd.top, rWnd.bottom,
+          rClient.bottom);
+  CHECK(r0.top == rClient.top && rWnd.top == r0.bottom && r1.top == rWnd.bottom && r2.top == r1.bottom);
+  CHECK(r2.bottom == rClient.bottom);
+  CRect rMail;
+  pFrame->m_pMail->GetWindowRect(rMail);
+  pTabs->ScreenToClient(rMail);
+  CHECK(pFrame->m_pMail->IsWindowVisible() && rMail == rWnd && !pFrame->m_wndList.IsWindowVisible());
+
+  // The large buttons: a click sends the command to the frame.
+  CMFCOutlookBarPane* pMail = pFrame->m_pMail;
+  CHECK(pMail->GetCount() == 2 && pMail->GetImageSize().cx > 0);
+  CRect rInbox;
+  pMail->GetItemRect(0, rInbox);
+  CHECK(rInbox.Height() > pMail->GetImageSize().cy);
+  CMFCToolBarButton* pInbox = pMail->GetButton(0);
+  CHECK(pInbox != NULL && pInbox->m_strText == _T("Inbox"));
+  TestClick(pMail, rInbox.CenterPoint());
+  TestLog("outlook: %d commands, last %u", pFrame->m_nCmds, pFrame->m_nLastCmd);
+  CHECK(pFrame->m_nCmds == 1 && pFrame->m_nLastCmd == ID_OB_INBOX);
+  TestSaveWindowBitmap(pFrame->m_wndOutlook.m_hWnd, _T("fpwidgettest-outlook.bmp"));
+
+  // A click on a page button shows the page; the list's button moves up.
+  TestClick(pTabs, r1.CenterPoint());
+  CHECK(pTabs->GetActiveTab() == 1 && pFrame->m_wndList.IsWindowVisible() && !pMail->IsWindowVisible());
+  CRect r1b;
+  pTabs->GetTabRect(1, r1b);
+  CHECK(r1b.top == r0.bottom);
+
+  // The page of many buttons scrolls.
+  pTabs->SetActiveTab(2);
+  TestPump();
+  CMFCOutlookBarPane* pMore = pFrame->m_pMore;
+  CHECK(pMore->CanScrollDown() && !pMore->CanScrollUp() && !pMore->GetScrollButtonRect(FALSE).IsRectEmpty());
+  TestClick(pMore, pMore->GetScrollButtonRect(FALSE).CenterPoint());
+  CHECK(pMore->GetScrollOffset() == 1 && pMore->CanScrollUp());
+  CRect rFirst;
+  pMore->GetItemRect(0, rFirst);
+  CHECK(rFirst.IsRectEmpty());
+  pMore->SendMessage(WM_MOUSEWHEEL, MAKEWPARAM(0, WHEEL_DELTA), 0);
+  CHECK(pMore->GetScrollOffset() == 0);
+  // A page the bar made can be removed; the others stay.
+  CHECK(!pFrame->m_wndOutlook.RemoveCustomPage(1, NULL));
+  CHECK(pFrame->m_wndOutlook.RemoveCustomPage(2, NULL) && pTabs->GetTabsNum() == 2);
+  pFrame->DestroyWindow();
+
+  // The 2003 mode: a caption, the page, a splitter and the buttons.
+  pFrame = MakeOutlookFrame(TRUE);
+  CHECK(pFrame != NULL);
+  if (pFrame == NULL) return;
+  pTabs = pFrame->m_wndOutlook.GetOutlookTabCtrl();
+  CHECK(pTabs->IsMode2003());
+  pTabs->SetActiveTab(0);
+  TestPump();
+  pTabs->GetClientRect(rClient);
+  pTabs->GetWndArea(rWnd);
+  CRect rCaption = pTabs->GetCaptionRect(), rSplit = pTabs->GetSplitterRect();
+  pTabs->GetTabRect(0, r0);
+  pTabs->GetTabRect(2, r2);
+  TestLog("outlook 2003: caption %d..%d page ..%d splitter %d..%d buttons %d..%d", rCaption.top, rCaption.bottom,
+          rWnd.bottom, rSplit.top, rSplit.bottom, r0.top, r2.bottom);
+  CHECK(!rCaption.IsRectEmpty() && rWnd.top == rCaption.bottom && rSplit.top == rWnd.bottom);
+  CHECK(r0.top == rSplit.bottom && r2.bottom == rClient.bottom);
+  // Fewer wide buttons: the others go to the row of small ones.
+  CHECK(pTabs->CanShowFewerPageButtons() && !pTabs->CanShowMorePageButtons());
+  pTabs->SetVisiblePageButtons(1);
+  pTabs->GetTabRect(1, r1);
+  pTabs->GetTabRect(2, r2);
+  pTabs->GetTabRect(0, r0);
+  CHECK(r1.Width() < r0.Width() && r1.top == r2.top && r2.left > r1.left && r1.top >= r0.bottom);
+  TestClick(pTabs, r2.CenterPoint());
+  CHECK(pTabs->GetActiveTab() == 2);
+  // Drag the splitter up by two buttons' height: three wide buttons.
+  rSplit = pTabs->GetSplitterRect();
+  CPoint pt = rSplit.CenterPoint();
+  pTabs->SendMessage(WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(pt.x, pt.y));
+  pt.y -= 2 * pTabs->GetPageButtonHeight();
+  pTabs->SendMessage(WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(pt.x, pt.y));
+  pTabs->SendMessage(WM_LBUTTONUP, 0, MAKELPARAM(pt.x, pt.y));
+  TestLog("outlook 2003: %d wide buttons after the drag", pTabs->GetVisiblePageButtons());
+  CHECK(pTabs->GetVisiblePageButtons() == 3);
+  pTabs->SetVisiblePageButtons(2);
+  pTabs->SetActiveTab(0);
+  TestPump();
+  TestSaveWindowBitmap(pFrame->m_wndOutlook.m_hWnd, _T("fpwidgettest-outlook2003.bmp"));
+  pFrame->DestroyWindow();
+}
+
 // An alert whose link sends a command to the host.
 static void TestDesktopAlert(CHostWnd* pHost) {
   CMFCDesktopAlertWndInfo info;
@@ -773,6 +940,7 @@ public:
       TestTasksPane(pFrame);
       pFrame->DestroyWindow();
     }
+    TestOutlookBar();
 
     pHost->DestroyWindow();
     m_pMainWnd = NULL;

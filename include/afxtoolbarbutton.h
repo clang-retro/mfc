@@ -58,7 +58,11 @@ public:
   virtual void SetACCData(CWnd*, void*) {}
 
   // ----- On the bar.
-  void SetRect(const CRect rect) { m_rect = rect; OnMove(); }
+  // Moves the button (and its control) to a rectangle of its bar.
+  virtual void SetRect(const CRect rect) {
+    m_rect = rect;
+    OnMove();
+  }
   const CRect& Rect() const { return m_rect; }
   CWnd* GetParentWnd() const { return m_pWndParent; }
   virtual void OnMove() {}

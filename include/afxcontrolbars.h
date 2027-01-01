@@ -28,6 +28,7 @@
 #include <afxdesktopalertdialog.h>
 #include <afxdesktopalertwnd.h>
 #include <afxtaskspane.h>
+#include <afxoutlookbar.h>
 #include <afxeditbrowsectrl.h>
 #include <afxmaskededit.h>
 #include <afxfontcombobox.h>
