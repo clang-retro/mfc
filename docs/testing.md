@@ -10,7 +10,7 @@ when there is no display. For a Linux or macOS target it builds `core`,
 `autotest`, `srvtest`, `atlwintest`, `atltest`, `conntest`, `ctltest`,
 `wltest`, `dragtest`, `daotest`, `dvtest`, `htmltest`, `atlctltest`,
 `atlutiltest`, `cdlgtest`, `vistatest`, `fptest`, `fpctrltest`, `fpframetest`,
-`fpribbontest`, `fpribbonxmltest`, `win7test`, `rmtest`, `iotest`, `dpitest`, `imetest`, `audiotest`,
+`fpribbontest`, `fpribbonxmltest`, `fpwidgettest`, `win7test`, `rmtest`, `iotest`, `dpitest`, `imetest`, `audiotest`,
 `wtltest`, `sstest` and `hlptest` against
 the portable layer, and `exttest`, `core`, `sditest`,
 `dlgtest` and `dlltest` again with the shared libraries
@@ -427,6 +427,19 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
   auto-hidden, slid out and back. Then a CMDIFrameWndEx with MDI tabs:
   a tab for each child, picking a tab activates its child, a new title
   shows on its tab, a closed child takes its tab with it.
+* `fpwidgettest` (Windows, Linux and macOS): the later widgets.
+  CDrawingManager's drawing and color changes; the color bar, color
+  button, picker and dialog; the desktop alert (its link, its close
+  button, the last position, fading and closing); the caption bar as a
+  message bar; the toolbar's edit, spin, font, font size and date
+  buttons; the tasks pane (groups, links, update handlers, scrolling);
+  the Outlook bar in both layouts (page buttons, pages, scrolling, the
+  2003 splitter and small buttons); CMFCPropertySheet in each look (where
+  the page goes, the navigation and the page kept in step); CVSListBox
+  (its buttons and keys, a new item, a rename, a canceled edit, the
+  browse button); CTabView in a frame with a document (the active
+  view, a tab click, a view added and removed). The test saves a
+  screenshot of each widget.
 * `fpribbontest` (Windows, Linux and macOS): the Feature Pack's ribbon.
   A CFrameWndEx with a CMFCRibbonBar in place of its menu and a
   CMFCRibbonStatusBar: the layout, clicks on large and small buttons, a

@@ -260,8 +260,22 @@
   (SaveToXMLBuffer, SaveToXMLFile); the designer's helper classes
   (CMFCRibbonInfo, CMFCRibbonCollector, CMFCRibbonConstructor) are not
   there. Not there yet: key tips, the ribbon drawn in the frame's
-  caption, and customizing the ribbon. `afxcontrolbars.h` includes them
-  all.
+  caption, and customizing the ribbon. Then the later widgets:
+  CDrawingManager (gradients, shadows, highlights and color changes),
+  the color controls (CMFCColorBar, CMFCColorMenuButton,
+  CMFCColorPickerCtrl and CMFCColorDialog), CMFCCaptionBar (also as a
+  message bar), the desktop alert (CMFCDesktopAlertWnd and
+  CMFCDesktopAlertDialog), CMFCTasksPane (pages of task groups with
+  links and controls), the toolbar's control buttons
+  (CMFCToolBarEditBoxButton, CMFCToolBarSpinEditBoxButton,
+  CMFCToolBarFontComboBox, CMFCToolBarFontSizeComboBox and
+  CMFCToolBarDateTimeCtrl), the Outlook bar (CMFCOutlookBar,
+  CMFCOutlookBarTabCtrl and CMFCOutlookBarPane, in the classic and the
+  Office 2003 layout), CMFCPropertySheet and CMFCPropertyPage (pages on
+  tabs, a list, a tree, an Outlook bar or OneNote tabs, with a page
+  header), CTabView (views on tabs) and CVSListBox (a list to edit, with
+  buttons to add, delete and move items). `afxcontrolbars.h` includes
+  them all.
 * `afxinet.h`: the internet classes over WinINet: CInternetSession
   (OpenURL, options, cookies, the status callback), CHttpConnection and
   CHttpFile, CFtpConnection, CFtpFileFind, CGopherConnection,
