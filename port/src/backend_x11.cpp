@@ -233,6 +233,11 @@ struct Native {
   bool mapped = false;
   bool managed = true;  // by the window manager, rather than override-redirect
   int width = 0, height = 0;
+  // The geometry last asked of the server, and how many of those requests
+  // have not come back as a ConfigureNotify yet. An older notify than the
+  // last request is out of date and must not size the window back.
+  RECT sent = {0, 0, 0, 0};
+  int pendingConfigures = 0;
   bool argb = false;  // a 32-bit visual with alpha
   // Without a compositing manager, what the screen showed under a
   // translucent window, in screen coordinates, for blending.
@@ -749,6 +754,11 @@ struct X11Backend : Backend {
     if (n->managed) SetSizeHints(n);
     bool regrab = Blends(n) && n->mapped && !EqualRect(&n->underRect, &w->rect);
     if (regrab) Grab(n, w->rect);
+    RECT want = {w->rect.left, w->rect.top, w->rect.left + n->width, w->rect.top + n->height};
+    if (!EqualRect(&want, &n->sent)) {
+      n->sent = want;
+      n->pendingConfigures++;
+    }
     x.XMoveResizeWindow(dpy, n->xid, w->rect.left, w->rect.top, n->width, n->height);
     if (regrab && w->surface) Put(n, RECT{0, 0, w->surface->width, w->surface->height});
     x.XFlush(dpy);
@@ -1419,6 +1429,7 @@ struct X11Backend : Backend {
       case UnmapNotify: n->mapped = false; break;
       case ConfigureNotify: {
         int cw = e.xconfigure.width, ch = e.xconfigure.height;
+        if (!e.xconfigure.send_event && n->pendingConfigures > 0 && --n->pendingConfigures > 0) break;
         // The window manager may have placed or sized the window itself.
         int rx = e.xconfigure.x, ry = e.xconfigure.y;
         if (!e.xconfigure.send_event && n->managed) {

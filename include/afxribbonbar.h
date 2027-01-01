@@ -74,6 +74,31 @@ public:
   int m_nKind;
 };
 
+// A button of the caption that the ribbon draws in place of the frame's:
+// minimize, maximize (restore when the frame is maximized) or close. A
+// click sends the frame the command as WM_SYSCOMMAND.
+class CMFCRibbonCaptionButton : public CMFCRibbonButton {
+  DECLARE_DYNCREATE(CMFCRibbonCaptionButton)
+public:
+  // uiCmd: SC_MINIMIZE, SC_MAXIMIZE or SC_CLOSE. hwndMDIChild: the MDI
+  // child the command goes to, or NULL for the frame.
+  CMFCRibbonCaptionButton(UINT uiCmd = 0, HWND hwndMDIChild = NULL);
+  virtual CSize GetRegularSize(CDC* pDC);
+  virtual CSize GetCompactSize(CDC* pDC) { return GetRegularSize(pDC); }
+  virtual void OnDraw(CDC* pDC);
+  virtual void OnClick(CPoint point);
+  virtual CString GetToolTipText() const;
+  virtual BOOL CanBeAddedToQuickAccessToolBar() const { return FALSE; }
+  virtual BOOL IsCaptionButton() const { return TRUE; }
+  // The command, SC_RESTORE for the maximize button of a maximized window.
+  UINT GetCommand() const;
+  HWND GetMDIChild() const { return m_hwndMDIChild; }
+
+protected:
+  UINT m_uiCmd;
+  HWND m_hwndMDIChild;
+};
+
 class CMFCRibbonBar : public CPane {
   DECLARE_DYNAMIC(CMFCRibbonBar)
   friend class CMFCRibbonCategory;
@@ -192,7 +217,13 @@ public:
   BOOL _ProcessKeyTips(MSG* pMsg);
   void EnablePrintPreview(BOOL bEnable = TRUE) { m_bPrintPreview = bEnable; }
   BOOL IsPrintPreviewEnabled() const { return m_bPrintPreview; }
-  BOOL IsReplaceFrameCaption() const { return FALSE; }
+  // TRUE while the ribbon draws the frame's caption: the constructor asked
+  // for it, the visual manager draws captions, and the frame is top level.
+  BOOL IsReplaceFrameCaption() const { return m_bCaptionReplaced; }
+  // Tells the ribbon that the frame's title or state changed; nActive is
+  // 1 or 0 when the frame becomes active or inactive, else -1.
+  void _OnFrameChanged(int nActive = -1);
+  BOOL _IsFrameActive() const { return m_bFrameActive; }
   void SetWindows7Look(BOOL bWindows7Look, BOOL bRecalc = TRUE);
   BOOL IsWindows7Look() const { return m_bWindows7Look; }
   void ToggleMimimizeState();
@@ -203,7 +234,10 @@ public:
   // ----- Layout.
   virtual void RecalcLayout();
   void ForceRecalcLayout();
-  int GetCaptionHeight() const { return 0; }
+  int GetCaptionHeight() const { return m_nCaptionHeight; }
+  CRect _GetCaptionRect() const { return m_rectCaption; }
+  int GetCaptionButtonCount() const { return 3; }
+  CMFCRibbonCaptionButton* GetCaptionButton(int nIndex);
   int GetTabsHeight() const { return m_nTabsHeight; }
   int GetCategoryHeight() const { return m_nCategoryHeight; }
   int _GetRowHeight() const { return m_nRowHeight; }
@@ -238,6 +272,10 @@ protected:
   virtual CMFCRibbonBaseElement* _ElementAt(CPoint point);
   void _SetHot(CMFCRibbonBaseElement* pElem);
   void _ShowCategoryWindows();
+  // Takes the frame's caption when it can, or gives it back.
+  void _UpdateCaption();
+  int _CalcCaptionHeight() const;
+  void _LayoutCaption(CDC* pDC);
 
   afx_msg int OnCreate(LPCREATESTRUCT lpCreateStruct);
   afx_msg void OnDestroy();
@@ -272,6 +310,12 @@ protected:
   int m_nTabsHeight, m_nCategoryHeight, m_nRowHeight;
   BOOL m_bToolTip, m_bToolTipDescr, m_bKeyTips, m_bPrintPreview, m_bQuickAccessToolbarOnTop, m_bWindows7Look;
   BOOL m_bMinimized, m_bTracking, m_bReplaceFrameCaption;
+  // The caption in place of the frame's: its height, its row, the title's
+  // place and the frame's buttons.
+  BOOL m_bCaptionReplaced, m_bFrameActive;
+  int m_nCaptionHeight;
+  CRect m_rectCaption, m_rectCaptionText;
+  CMFCRibbonCaptionButton m_btnSysMin, m_btnSysMax, m_btnSysClose;
   HMENU m_hMenuSaved;
   CToolTipCtrl* m_pToolTip;
   CMFCRibbonBaseElement* m_pToolTipElem;

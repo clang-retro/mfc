@@ -184,6 +184,17 @@ static void _AfxToggleFullScreen(CFrameWnd* pFrame, CDockingManager& manager, BO
 
 IMPLEMENT_DYNCREATE(CFrameWndEx, CFrameWnd)
 
+LRESULT CFrameWndEx::OnSetText(WPARAM, LPARAM) {
+  LRESULT lResult = Default();
+  if (m_pRibbonBar != NULL) m_pRibbonBar->_OnFrameChanged();
+  return lResult;
+}
+
+BOOL CFrameWndEx::OnNcActivate(BOOL bActive) {
+  if (m_pRibbonBar != NULL) m_pRibbonBar->_OnFrameChanged(bActive ? 1 : 0);
+  return CFrameWnd::OnNcActivate(bActive);
+}
+
 BOOL CFrameWndEx::OnEraseBkgnd(CDC* pDC) {
   _AfxFillFrameGaps(this, pDC);
   return TRUE;
@@ -192,6 +203,8 @@ BOOL CFrameWndEx::OnEraseBkgnd(CDC* pDC) {
 BEGIN_MESSAGE_MAP(CFrameWndEx, CFrameWnd)
   ON_WM_CREATE()
   ON_WM_ERASEBKGND()
+  ON_MESSAGE(WM_SETTEXT, OnSetText)
+  ON_WM_NCACTIVATE()
   ON_WM_SIZE()
   ON_WM_CONTEXTMENU()
   ON_WM_DESTROY()
@@ -379,6 +392,17 @@ public:
 
 IMPLEMENT_DYNCREATE(CMDIFrameWndEx, CMDIFrameWnd)
 
+LRESULT CMDIFrameWndEx::OnSetText(WPARAM, LPARAM) {
+  LRESULT lResult = Default();
+  if (m_pRibbonBar != NULL) m_pRibbonBar->_OnFrameChanged();
+  return lResult;
+}
+
+BOOL CMDIFrameWndEx::OnNcActivate(BOOL bActive) {
+  if (m_pRibbonBar != NULL) m_pRibbonBar->_OnFrameChanged(bActive ? 1 : 0);
+  return CMDIFrameWnd::OnNcActivate(bActive);
+}
+
 BOOL CMDIFrameWndEx::OnEraseBkgnd(CDC* pDC) {
   _AfxFillFrameGaps(this, pDC);
   return TRUE;
@@ -387,6 +411,8 @@ BOOL CMDIFrameWndEx::OnEraseBkgnd(CDC* pDC) {
 BEGIN_MESSAGE_MAP(CMDIFrameWndEx, CMDIFrameWnd)
   ON_WM_CREATE()
   ON_WM_ERASEBKGND()
+  ON_MESSAGE(WM_SETTEXT, OnSetText)
+  ON_WM_NCACTIVATE()
   ON_WM_SIZE()
   ON_WM_CONTEXTMENU()
   ON_WM_DESTROY()
