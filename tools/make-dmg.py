@@ -13,9 +13,8 @@ macOS). It does not need hdiutil, a kernel driver or root access.
   can not read zlib-compressed images. The default is zlib compression
   (UDZO).
 
-The image has the block table twice: in a resource fork after the data,
-which Mac OS X 10.0 reads, and in an XML property list, which later
-systems read.
+The block table is in an XML property list. A raw image also has it in a
+resource fork after the data, because Mac OS X 10.0 reads it there.
 
 The volume has a block size of 4096 bytes. Each file has one data fork
 in one extent. The script does not copy resource forks, extended
@@ -365,10 +364,11 @@ def build_udif(vol, raw):
     for s in range(0, sectors, CHUNK_SECTORS):
         n = min(CHUNK_SECTORS, sectors - s)
         part = vol[s * SECTOR:(s + n) * SECTOR]
-        # Mac OS X 10.0 leaves "ignore" chunks out of its checksum, so a
-        # raw image stores every chunk.
+        # Mac OS X 10.0 leaves empty chunks out of its checksum, so a raw
+        # image stores every chunk. macOS 26 refuses "ignore" chunks
+        # (type 2), so an empty chunk is a "zero fill" chunk (type 0).
         if not raw and not part.strip(b"\0"):
-            chunks.append((2, s, n, len(data), 0))
+            chunks.append((0, s, n, len(data), 0))
             continue
         blob = part if raw else zlib.compress(part, 9)
         chunks.append((1 if raw else 0x80000005, s, n, len(data), len(blob)))
@@ -378,20 +378,27 @@ def build_udif(vol, raw):
     mish = (struct.pack(">4sIQQQII", b"mish", 1, 0, sectors, 0, CHUNK_SECTORS + 8, 0)
             + b"\0" * 24 + checksum_field(vol_crc) + struct.pack(">I", len(chunks))
             + b"".join(struct.pack(">IIQQQQ", t, 0, s, n, o, ln) for t, s, n, o, ln in chunks))
-    rsrc = resource_fork([(b"blkx", 0, b"Whole Device (Apple_HFS : 0)", mish),
-                          (b"plst", 0, None, plst_resource(sectors))])
-    plist = plistlib.dumps({"resource-fork": {"blkx": [{
+    # Only Mac OS X 10.0 needs the resource fork. macOS 26 does not open a
+    # compressed image that has one, and wants a "plst" entry in the list.
+    rsrc = b""
+    if raw:
+        rsrc = resource_fork([(b"blkx", 0, b"Whole Device (Apple_HFS : 0)", mish),
+                              (b"plst", 0, None, plst_resource(sectors))])
+    forks = {"blkx": [{
         "Attributes": "0x0050",
         "CFName": "whole disk (Apple_HFS : 0)",
         "Data": mish,
         "ID": "0",
         "Name": "whole disk (Apple_HFS : 0)",
-    }]}})
+    }]}
+    if not raw:
+        forks["plst"] = [{"Attributes": "0x0050", "Data": bytes(1032), "ID": "0", "Name": ""}]
+    plist = plistlib.dumps({"resource-fork": forks})
     data_crc = binascii.crc32(bytes(data)) & 0xFFFFFFFF
     master = binascii.crc32(struct.pack(">I", vol_crc)) & 0xFFFFFFFF
-    # Mac OS X 10.0 reads only an image with flags 3 and variant 2, as its
-    # own hdiutil writes them. Later systems also read these values.
-    flags, variant = (3, 2) if raw else (1, 1)
+    # Mac OS X 10.0 reads only an image with flags 3, as its own hdiutil
+    # writes them. macOS 26 reads only variant 2.
+    flags, variant = (3 if raw else 1), 2
     koly = (struct.pack(">4sIII", b"koly", 4, 512, flags)
             + struct.pack(">QQQQQ", 0, 0, len(data), len(data), len(rsrc))
             + struct.pack(">II", 1, 1) + uuid.uuid4().bytes

@@ -217,14 +217,14 @@ Class* FindClass(const wchar_t* name, HINSTANCE inst) {
   std::wstring n = Lower(NameOf(name));
   Class* global = NULL;
   for (Class* c : Classes()) {
-    if (Lower(c->name) != n) continue;
+    if (c->key != n) continue;
     if (!c->global && (inst == NULL || c->wc.hInstance == inst || c->wc.hInstance == NULL)) return c;
     if (c->global) global = c;
   }
   if (global) return global;
   // A local class of another module of the program is found too.
   for (Class* c : Classes())
-    if (Lower(c->name) == n) return c;
+    if (c->key == n) return c;
   return NULL;
 }
 
@@ -246,13 +246,15 @@ ATOM Register(const WNDCLASSEXW* wc, bool unicode, const std::wstring& menuName,
   }
   UserGuard g(UserLock());
   std::wstring name = NameOf(wc->lpszClassName);
+  std::wstring key = Lower(name);
   for (Class* c : Classes())
-    if (Lower(c->name) == Lower(name) && c->wc.hInstance == wc->hInstance && !c->global) {
+    if (c->key == key && c->wc.hInstance == wc->hInstance && !c->global) {
       SetLastError(ERROR_CLASS_ALREADY_EXISTS);
       return 0;
     }
   Class* c = new Class;
   c->name = name;
+  c->key = key;
   c->wc = *wc;
   c->wc.cbSize = sizeof(WNDCLASSEXW);
   c->unicode = unicode;
@@ -323,7 +325,7 @@ BOOL WINAPI UnregisterClassW(LPCWSTR name, HINSTANCE inst) {
   std::wstring n = Lower(NameOf(name));
   for (size_t i = 0; i < Classes().size(); i++) {
     Class* c = Classes()[i];
-    if (Lower(c->name) == n && !c->global && (inst == NULL || c->wc.hInstance == inst)) {
+    if (c->key == n && !c->global && (inst == NULL || c->wc.hInstance == inst)) {
       Classes().erase(Classes().begin() + i);
       return TRUE;
     }
@@ -978,7 +980,7 @@ HWND WINAPI FindWindowExW(HWND parent, HWND after, LPCWSTR cls, LPCWSTR title) {
       started = w->hwnd == after;
       continue;
     }
-    if (cls && (!w->cls || Lower(w->cls->name) != c)) continue;
+    if (cls && (!w->cls || w->cls->key != c)) continue;
     if (title && w->text != title) continue;
     return w->hwnd;
   }

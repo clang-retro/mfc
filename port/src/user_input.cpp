@@ -218,6 +218,17 @@ void MouseInput(Window* top, UINT msg, int x, int y, WPARAM wParam) {
   Window* target;
   LRESULT hit = HTCLIENT;
   Window* cap = GetWindow(g_capture);
+  if (!cap && (top->style & WS_DISABLED)) {
+    // A disabled top-level window, as under a modal dialog or a message
+    // box, and its children get no mouse input. A click brings the
+    // enabled window that it owns to the front.
+    SendTo(top, WM_SETCURSOR, (WPARAM)top->hwnd, MAKELPARAM(HTERROR, msg));
+    if (IsButtonDown(msg)) {
+      HWND popup = ::GetWindow(top->hwnd, GW_ENABLEDPOPUP);
+      if (popup) SetForegroundWindow(popup);
+    }
+    return;
+  }
   if (cap) {
     target = cap;
   } else {
