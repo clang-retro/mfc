@@ -2134,7 +2134,9 @@ int CMFCMenuBar::_NextMenuItem(int iFrom, int nDir) const {
 LRESULT CALLBACK CMFCMenuBar::_MsgFilterHook(int nCode, WPARAM wParam, LPARAM lParam) {
   CMFCMenuBar* pBar = _afxTrackingMenuBar;
   MSG* pMsg = (MSG*)lParam;
-  if (nCode == MSGF_MENU && pBar != NULL && pMsg != NULL && ::IsWindow(pBar->m_hWnd)) {
+  // Once the menu is ending, the menu loop takes the rest as usual.
+  BOOL bEnding = pBar != NULL && (pBar->m_iNextItem >= 0 || pBar->m_bDblClk);
+  if (nCode == MSGF_MENU && pBar != NULL && !bEnding && pMsg != NULL && ::IsWindow(pBar->m_hWnd)) {
     if (pMsg->message == WM_MOUSEMOVE || pMsg->message == WM_LBUTTONDBLCLK) {
       CPoint pt((short)LOWORD(pMsg->lParam), (short)HIWORD(pMsg->lParam));
       ::ClientToScreen(pMsg->hwnd, &pt);
