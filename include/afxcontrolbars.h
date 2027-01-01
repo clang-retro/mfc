@@ -65,6 +65,11 @@
 #include <afxmenubar.h>
 #include <afxrebar.h>
 #include <afxdropdowntoolbar.h>
+#include <afxwindowsmanagerdialog.h>
+#include <afxkeymapdialog.h>
+#include <afxmousepropertypage.h>
+#include <afximageeditordialog.h>
+#include <afxusertoolsmanager.h>
 #include <afxstatusbar.h>
 #include <afxcommandmanager.h>
 #include <afxpopupmenu.h>
@@ -74,6 +79,11 @@
 #include <afxmdichildwndex.h>
 #include <afxtoolbarscustomizedialog.h>
 #include <afxribbonbar.h>
+#include <afxribbonminitoolbar.h>
+#include <afxribbonkeytip.h>
+#include <afxribboncommandslistbox.h>
+#include <afxribboncustomizedialog.h>
+#include <afxribbonkeyboardcustomizedialog.h>
 #include <afxribbonquickaccesstoolbar.h>
 #include <afxribbonbuttonsgroup.h>
 #include <afxribboncheckbox.h>

@@ -10,7 +10,7 @@ when there is no display. For a Linux or macOS target it builds `core`,
 `autotest`, `srvtest`, `atlwintest`, `atltest`, `conntest`, `ctltest`,
 `wltest`, `dragtest`, `daotest`, `dvtest`, `htmltest`, `atlctltest`,
 `atlutiltest`, `cdlgtest`, `vistatest`, `fptest`, `fpctrltest`, `fpframetest`,
-`fpribbontest`, `fpribbonxmltest`, `fpwidgettest`, `fppanetest`, `win7test`, `rmtest`, `iotest`, `dpitest`, `imetest`, `audiotest`,
+`fpribbontest`, `fpribbonxmltest`, `fpwidgettest`, `fppanetest`, `fpdialogtest`, `win7test`, `rmtest`, `iotest`, `dpitest`, `imetest`, `audiotest`,
 `wtltest`, `sstest` and `hlptest` against
 the portable layer, and `exttest`, `core`, `sditest`,
 `dlgtest` and `dlltest` again with the shared libraries
@@ -450,6 +450,19 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
   its toolbar and to another toolbar, a button dragged off, Escape, a
   command dragged from the Commands tab, the Toolbars tab, and the
   commands running again when the window closes.
+* `fpdialogtest` (Windows, Linux and macOS): the Feature Pack's own
+  dialogs in an MDI frame. User tools: the command IDs, the order, the
+  Tools menu with the tools in place of its dummy item, a tool's
+  command, the settings in the registry, and the Customize window's
+  Tools tab. The Windows dialog: its item in the Window menu, the
+  command that opens it, Activate, and Close with two windows selected.
+  The key map: the categories, the keys and the descriptions, Copy, a
+  sort by a column, and the height of a printed row. The keyboard
+  manager: new keys, the settings, and a reset. The mouse page: the
+  views, the double-click command of a view, and a change to it. The
+  image editor: the pen, fill, the palette, a line, a rectangle, pick,
+  clear, and OK, which writes the image back. The test saves a
+  screenshot of each dialog.
 * `fpwidgettest` (Windows, Linux and macOS): the later widgets.
   CDrawingManager's drawing and color changes; the color bar, color
   button, picker and dialog; the desktop alert (its link, its close
@@ -475,6 +488,14 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
   collapsing in a narrow frame and one dropping down to run a command
   from there, the ribbon minimized with a category dropping down from
   its tab, and the status bar's panes, slider and the frame's prompts.
+  Then the key tips: Alt shows them, a tab's key shows the key tips of
+  its commands, a command's key runs it, Escape goes back a level, and
+  the application button's key opens its menu. Then the mini toolbar: a
+  click on a command runs it and closes the toolbar, and a click in the
+  frame closes it. Then the Customize window: a command added to the
+  quick access toolbar and moved up, the toolbar put below the ribbon,
+  and in the keyboard dialog a new key for a command that the frame then
+  has.
 * `fpribbonxmltest` (Windows, Linux and macOS): the ribbon from the
   ribbon designer's XML. A CMFCRibbonBar and a CMFCRibbonStatusBar load
   an RT_RIBBON_XML resource: the application button, the main category

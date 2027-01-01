@@ -145,3 +145,9 @@ BOOL AFXAPI _AfxCreateDialogBarIndirect(CDialogBar* pBar, CWnd* pParentWnd,
   if (nStyle & WS_VISIBLE) pBar->ShowWindow(SW_SHOWNOACTIVATE);
   return TRUE;
 }
+
+BOOL AFXAPI _AfxInitModalTemplate(CDialog* pDlg, const CAfxDlgTemplate& dt, CByteArray& buffer, CWnd* pParent) {
+  buffer.SetSize(dt.GetSize());
+  memcpy(buffer.GetData(), dt.GetTemplate(), (size_t)dt.GetSize());
+  return pDlg->InitModalIndirect((LPCDLGTEMPLATE)buffer.GetData(), pParent);
+}

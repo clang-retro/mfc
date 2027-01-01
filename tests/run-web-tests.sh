@@ -23,7 +23,7 @@ ALL_WEB_TESTS="core memtest wintest disptest isapitest daotest dlgtest sditest m
   splittest richtest dbtest rvtest dvtest autotest conntest dragtest oletest linktest richsrvtest
   iptest docobtest occtest htmltest ctltest cmntest wltest bindtest atltest atlwintest atlctltest
   atlutiltest cdlgtest vistatest oledbtest atldbtest atlsnaptest atlperftest comdeftest fptest
-  fpctrltest fpframetest fppanetest fpribbontest fpribbonxmltest layouttest win7test rmtest iotest audiotest
+  fpctrltest fpframetest fppanetest fpdialogtest fpribbontest fpribbonxmltest layouttest win7test rmtest iotest audiotest
   odbctest mmctest imetest sstest hlptest gltest"
 TESTS=${WEB_TESTS:-$ALL_WEB_TESTS}
 # WEB_CHANGED_TESTS (from the CI): only those of the changed tests that

@@ -16,6 +16,8 @@
 #include <afxribboncategory.h>
 #include <afxribbonmainpanel.h>
 
+#include <afxribbonkeytip.h>
+
 // The resource type of the ribbon's XML (MFC 10): in the .rc file,
 // IDR_RIBBON RT_RIBBON_XML "ribbon.mfcribbon-ms".
 #ifndef RT_RIBBON
@@ -150,6 +152,10 @@ public:
   void SetQuickAccessToolbarOnTop(BOOL bOnTop);
   int GetQuickAccessElementCount() const { return (int)m_arQAT.GetSize(); }
   CMFCRibbonBaseElement* GetQuickAccessElement(int nIndex) const;
+  const CMFCRibbonQuickAccessToolBarDefaultState& _GetQATDefaultState() const { return m_QATDefaultState; }
+  // The Customize window: the frame gets AFX_WM_ON_RIBBON_CUSTOMIZE first,
+  // and shows its own window when it returns non-zero.
+  virtual void OnCustomizeQAT();
 
   // ----- Finding elements.
   CMFCRibbonBaseElement* FindByID(UINT uiCmdID, BOOL bVisibleOnly = TRUE, BOOL bExcludeQAT = FALSE) const;
@@ -165,6 +171,25 @@ public:
   BOOL IsToolTipDescrEnabled() const { return m_bToolTipDescr; }
   void EnableKeyTips(BOOL bEnable = TRUE) { m_bKeyTips = bEnable; }
   BOOL IsKeyTipEnabled() const { return m_bKeyTips; }
+
+  // ----- Key tips. Alt or F10 shows a label with keys over each tab and
+  // the commands of the top row (level 0). A tab's keys open its
+  // category's commands (level 1); a command's keys run it. Escape goes
+  // back a level. Elements with no keys get keys from their text.
+  BOOL ShowKeyTips();
+  void HideKeyTips();
+  // -1 when no key tips show; else 0 (the top row) or 1 (a category).
+  int GetKeyboardNavigationLevel() const { return m_nKeyTipsLevel; }
+  int GetKeyTipCount() const { return (int)m_arKeyTips.GetSize(); }
+  CMFCRibbonKeyTip* GetKeyTip(int nIndex) const;
+  // The key tip with these keys, or NULL.
+  CMFCRibbonKeyTip* FindKeyTip(LPCTSTR lpszKeys) const;
+  // Takes a typed key while the key tips show.
+  BOOL TranslateChar(UINT nChar);
+  virtual BOOL OnSysKeyDown(CFrameWnd* pFrameWnd, WPARAM wParam, LPARAM lParam);
+  virtual BOOL OnSysKeyUp(CFrameWnd* pFrameWnd, WPARAM wParam, LPARAM lParam);
+  // The frame's messages before they go on: the keys of the key tips.
+  BOOL _ProcessKeyTips(MSG* pMsg);
   void EnablePrintPreview(BOOL bEnable = TRUE) { m_bPrintPreview = bEnable; }
   BOOL IsPrintPreviewEnabled() const { return m_bPrintPreview; }
   BOOL IsReplaceFrameCaption() const { return FALSE; }
@@ -250,6 +275,18 @@ protected:
   HMENU m_hMenuSaved;
   CToolTipCtrl* m_pToolTip;
   CMFCRibbonBaseElement* m_pToolTipElem;
+
+  // The key tips that show, their level, and the keys typed so far.
+  void _ShowKeyTips(int nLevel);
+  void _AddKeyTip(CMFCRibbonBaseElement* pElem, LPCTSTR lpszKeys, CMapStringToPtr& mapUsed);
+  // The keys that are not used yet for an element with text strText.
+  static CString _MakeKeys(const CString& strText, CMapStringToPtr& mapUsed);
+  // Runs the element that its keys chose.
+  void _OnKeyTip(CMFCRibbonKeyTip* pKeyTip);
+  CArray<CMFCRibbonKeyTip*, CMFCRibbonKeyTip*> m_arKeyTips;
+  int m_nKeyTipsLevel;
+  CString m_strKeyTipPrefix;
+  BOOL m_bAltDown;
 };
 
 #endif  // __AFXRIBBONBAR_H__

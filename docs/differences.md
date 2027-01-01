@@ -208,9 +208,16 @@
   short menu, in place of the chevron. The usage counts are not kept in
   the registry between runs; CMFCCmdUsageCount::Serialize keeps them in
   an archive.
-* CMFCToolBarsCustomizeDialog is a dialog with two tabs (Commands and
-  Toolbars), not a property sheet with seven pages. The keyboard, menu,
-  mouse, tools and options pages are not there. The toolbars drag
+* CMFCToolBarsCustomizeDialog is a dialog with tabs (Commands, Toolbars
+  and, with user tools, Tools), not a property sheet with seven pages.
+  The keyboard, menu, mouse and options pages are not there. Use
+  CMFCKeyMapDialog to show the keys and CMFCMousePropertyPage in your
+  own property sheet.
+* The Tools menu shows the user tools in place of its dummy item. When
+  there are no tools, the dummy item stays, disabled. The argument and
+  folder menus (uArgMenuID, uInitDirMenuID) are kept but not shown.
+* CMFCImageEditorDialog edits a copy with 32-bit pixels, whatever the
+  bitmap's format. OK copies the image back into the bitmap. The toolbars drag
   buttons with the mouse capture, not with OLE drag and drop.
 * CMFCTasksPane shows scroll buttons when its groups do not fit. A group
   collapses at once, with no animation.

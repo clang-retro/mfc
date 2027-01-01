@@ -257,7 +257,18 @@
   the customize mode: a click selects a button and runs nothing, and the
   mouse drags a button to another place, to another toolbar, or off the
   toolbars to remove it. A command dragged from the Commands tab goes
-  onto the toolbar where it is dropped. Then the ribbon: CMFCRibbonBar in place of the frame's
+  onto the toolbar where it is dropped. When the application has user
+  tools, a Tools tab adds, removes, renames and moves them, and sets
+  their commands, arguments and folders. The Feature Pack's own dialogs
+  are there too: CMFCWindowsManagerDialog (the Windows dialog of
+  CMDIFrameWndEx, from EnableWindowsDialog), CMFCKeyMapDialog (the keys
+  of the commands, with copy and print), CMFCMousePropertyPage (the
+  double-click command of each view) and CMFCImageEditorDialog (a pixel
+  editor with a pen, fill, line, rectangle, ellipse and pick). CUserTool
+  and CUserToolsManager (from CWinAppEx::EnableUserTools) put the user's
+  tools in the menu and run them, and keep them in the registry. The
+  keyboard manager keeps the frame's keys in the registry and changes
+  them (UpdateAccelTable, ResetAll). Then the ribbon: CMFCRibbonBar in place of the frame's
   menu, with the application button and its menu (commands, recent
   files, buttons at the bottom), categories of panels laid out to the
   width (large elements, then small ones three to a column, shown
@@ -277,8 +288,19 @@
   RT_RIBBON_XML resource, or LoadFromBuffer) and write it back
   (SaveToXMLBuffer, SaveToXMLFile); the designer's helper classes
   (CMFCRibbonInfo, CMFCRibbonCollector, CMFCRibbonConstructor) are not
-  there. Not there yet: key tips, the ribbon drawn in the frame's
-  caption, and customizing the ribbon. Then the later widgets:
+  there. Key tips (CMFCRibbonKeyTip) show when you push and release Alt
+  or F10: on the application button, the tabs and the quick access
+  toolbar first, then on the commands of the tab that you choose.
+  CMFCRibbonMiniToolBar shows copies of ribbon commands near the mouse,
+  alone or above a context menu, and fades as the mouse moves away.
+  The Customize window (CMFCRibbonCustomizeDialog with
+  CMFCRibbonCustomizePropertyPage) sets the commands of the quick access
+  toolbar, their order and the place of the toolbar. It opens from "More
+  Commands..." on the toolbar's menu, after the frame gets
+  AFX_WM_ON_RIBBON_CUSTOMIZE. CMFCRibbonKeyboardCustomizeDialog gives
+  the commands new shortcut keys. Both show the commands in a
+  CMFCRibbonCommandsListBox. Not there yet: the ribbon drawn in the
+  frame's caption. Then the later widgets:
   CDrawingManager (gradients, shadows, highlights and color changes),
   the color controls (CMFCColorBar, CMFCColorMenuButton,
   CMFCColorPickerCtrl and CMFCColorDialog), CMFCCaptionBar (also as a

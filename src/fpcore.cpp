@@ -3,6 +3,7 @@
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#include <afxusertoolsmanager.h>
 #include "afximpl.h"
 #include <afxglobals.h>
 #include <afxsettingsstore.h>
@@ -573,6 +574,7 @@ CWinAppEx::CWinAppEx(BOOL bResourceSmartUpdate)
 CWinAppEx::~CWinAppEx() {}
 
 int CWinAppEx::ExitInstance() {
+  delete afxUserToolsManager;  // it clears afxUserToolsManager
   if (m_bContextMenuManagerAutocreated) {
     delete afxContextMenuManager;
     afxContextMenuManager = NULL;
@@ -795,6 +797,7 @@ BOOL CWinAppEx::LoadState(CFrameWnd* pFrame, LPCTSTR lpszSectionName) {
   PreLoadState();
   if (afxKeyboardManager != NULL) afxKeyboardManager->LoadState(GetRegSectionPath(), pFrame);
   if (afxContextMenuManager != NULL) afxContextMenuManager->LoadState(GetRegSectionPath());
+  if (afxUserToolsManager != NULL) afxUserToolsManager->LoadState(GetRegSectionPath());
   if (pFrame != NULL && m_bLoadWindowPlacement) ReloadWindowPlacement(pFrame);
   LoadCustomState();
   return TRUE;
@@ -808,6 +811,7 @@ BOOL CWinAppEx::SaveState(CFrameWnd* pFrame, LPCTSTR lpszSectionName) {
   WriteInt(_T("MinorVersion"), _MFC_VER & 0xFF);
   if (afxKeyboardManager != NULL) afxKeyboardManager->SaveState(GetRegSectionPath(), pFrame);
   if (afxContextMenuManager != NULL) afxContextMenuManager->SaveState(GetRegSectionPath());
+  if (afxUserToolsManager != NULL) afxUserToolsManager->SaveState(GetRegSectionPath());
   if (pFrame != NULL && pFrame->m_hWnd != NULL) {
     WINDOWPLACEMENT wp;
     memset(&wp, 0, sizeof(wp));
@@ -949,9 +953,80 @@ CString CKeyboardManager::m_strDelimiter = _T("; ");
 
 CKeyboardManager::CKeyboardManager() {}
 CKeyboardManager::~CKeyboardManager() {}
-BOOL CKeyboardManager::LoadState(LPCTSTR, CFrameWnd*) { return TRUE; }
-BOOL CKeyboardManager::SaveState(LPCTSTR, CFrameWnd*) { return TRUE; }
-void CKeyboardManager::ResetAll() {}
+CFrameWnd* CKeyboardManager::_Frame(CFrameWnd* pFrame) {
+  return pFrame != NULL ? pFrame : DYNAMIC_DOWNCAST(CFrameWnd, AfxGetMainWnd());
+}
+
+CString CKeyboardManager::_Path(LPCTSTR lpszProfileName) {
+  CString str;
+  if (lpszProfileName != NULL && *lpszProfileName) {
+    str = lpszProfileName;
+  } else {
+    CWinAppEx* pApp = DYNAMIC_DOWNCAST(CWinAppEx, AfxGetApp());
+    str = pApp != NULL ? pApp->GetRegSectionPath() : AFXGetRegPath(_T(""));
+  }
+  if (str.Right(1) != _T("\\")) str += _T("\\");
+  return str + _T("Keyboard");
+}
+
+BOOL CKeyboardManager::LoadState(LPCTSTR lpszProfileName, CFrameWnd* pDefaultFrame) {
+  CFrameWnd* pFrame = _Frame(pDefaultFrame);
+  if (pFrame == NULL) return FALSE;
+  CSettingsStoreSP sp;
+  CSettingsStore& reg = sp.Create(FALSE, TRUE);
+  LPBYTE pData = NULL;
+  UINT nBytes = 0;
+  if (!reg.Open(_Path(lpszProfileName)) || !reg.Read(_T("Accelerators"), &pData, &nBytes)) return FALSE;
+  BOOL bOK = nBytes >= sizeof(ACCEL) && UpdateAccelTable(NULL, (LPACCEL)pData, (int)(nBytes / sizeof(ACCEL)), pFrame);
+  delete[] pData;
+  return bOK;
+}
+
+BOOL CKeyboardManager::SaveState(LPCTSTR lpszProfileName, CFrameWnd* pDefaultFrame) {
+  CFrameWnd* pFrame = _Frame(pDefaultFrame);
+  if (pFrame == NULL || pFrame->m_hAccelTable == NULL) return FALSE;
+  int n = ::CopyAcceleratorTable(pFrame->m_hAccelTable, NULL, 0);
+  if (n <= 0) return FALSE;
+  ACCEL* p = new ACCEL[n];
+  ::CopyAcceleratorTable(pFrame->m_hAccelTable, p, n);
+  CSettingsStoreSP sp;
+  CSettingsStore& reg = sp.Create(FALSE, FALSE);
+  BOOL bOK = reg.CreateKey(_Path(lpszProfileName)) && reg.Write(_T("Accelerators"), (LPBYTE)p, (UINT)(n * sizeof(ACCEL)));
+  delete[] p;
+  return bOK;
+}
+
+void CKeyboardManager::ResetAll() {
+  // The main frame's keys are the accelerator resource of its ID.
+  CFrameWnd* pFrame = _Frame(NULL);
+  if (pFrame == NULL || pFrame->m_nIDHelp == 0) return;
+  LPCTSTR lpszName = MAKEINTRESOURCE(pFrame->m_nIDHelp);
+  HACCEL hAccel = ::LoadAccelerators(AfxFindResourceHandle(lpszName, RT_ACCELERATOR), lpszName);
+  if (hAccel == NULL) return;
+  if (pFrame->m_hAccelTable != NULL) ::DestroyAcceleratorTable(pFrame->m_hAccelTable);
+  pFrame->m_hAccelTable = hAccel;
+}
+
+BOOL CKeyboardManager::UpdateAccelTable(CMultiDocTemplate* pTemplate, LPACCEL lpAccel, int nSize,
+                                        CFrameWnd* pDefaultFrame) {
+  if (lpAccel == NULL || nSize <= 0) return FALSE;
+  HACCEL hAccel = ::CreateAcceleratorTable(lpAccel, nSize);
+  if (hAccel == NULL) return FALSE;
+  HACCEL* phAccel;
+  if (pTemplate != NULL) {
+    phAccel = &pTemplate->m_hAccelTable;
+  } else {
+    CFrameWnd* pFrame = _Frame(pDefaultFrame);
+    if (pFrame == NULL) {
+      ::DestroyAcceleratorTable(hAccel);
+      return FALSE;
+    }
+    phAccel = &pFrame->m_hAccelTable;
+  }
+  if (*phAccel != NULL) ::DestroyAcceleratorTable(*phAccel);
+  *phAccel = hAccel;
+  return TRUE;
+}
 
 void AFXAPI CKeyboardManager::ShowAllAccelerators(BOOL bShowAll, LPCTSTR lpszDelimiter) {
   m_bAllAccelerators = bShowAll;

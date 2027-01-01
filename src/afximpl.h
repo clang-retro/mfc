@@ -334,6 +334,15 @@ CString AFXAPI _AfxFormatTm(LPCTSTR pszFormat, const struct tm& t);
 UINT AFXAPI _AfxTaskbarButtonCreatedMessage();
 void AFXAPI _AfxAllowTaskbarMessages(HWND hWnd);
 
+// User tools (fpusertools.cpp): a frame's commands of the tools, and the
+// menu item that a menu shows the tools in place of.
+BOOL AFXAPI _AfxUserToolsCmdMsg(CCmdTarget* pTarget, UINT nID, int nCode, void* pExtra,
+                                AFX_CMDHANDLERINFO* pHandlerInfo);
+void AFXAPI _AfxExpandUserToolsMenu(CMenu* pMenu);
+// Copies a built template into buffer and prepares pDlg to show it with
+// DoModal.
+BOOL AFXAPI _AfxInitModalTemplate(CDialog* pDlg, const CAfxDlgTemplate& dt, CByteArray& buffer, CWnd* pParent);
+
 // Rebar bands, for CReBar and CMFCReBar (rebar.cpp).
 BOOL AFXAPI _AfxReBarInsertBand(CWnd* pReBar, CWnd* pBar, REBARBANDINFO* pRBBI, CSize size);
 void AFXAPI _AfxReBarBandInfo(REBARBANDINFO* pRBBI, LPCTSTR pszText, CBitmap* pbmp, DWORD dwStyle);

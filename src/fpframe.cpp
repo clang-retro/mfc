@@ -18,6 +18,9 @@
 #include <afxtoolbar.h>
 #include <afxautohidebar.h>
 #include <afxtoolbarscustomizedialog.h>
+#include <afxusertoolsmanager.h>
+#include <afxwindowsmanagerdialog.h>
+#include <afxvslistbox.h>
 
 enum { kMDITabsID = 0xE9F0 };
 
@@ -295,12 +298,14 @@ void CFrameWndEx::OnUpdateFrameMenu(HMENU hMenuAlt) {
 }
 
 BOOL CFrameWndEx::PreTranslateMessage(MSG* pMsg) {
+  if (m_pRibbonBar != NULL && m_pRibbonBar->_ProcessKeyTips(pMsg)) return TRUE;
   if (_AfxMenuBarKeys(GetMenuBar(), pMsg)) return TRUE;
   return CFrameWnd::PreTranslateMessage(pMsg);
 }
 
 BOOL CFrameWndEx::OnCmdMsg(UINT nID, int nCode, void* pExtra, AFX_CMDHANDLERINFO* pHandlerInfo) {
   if (_AfxPaneCmdMsg(this, m_dockManager, nID, nCode, pExtra, pHandlerInfo)) return TRUE;
+  if (_AfxUserToolsCmdMsg(this, nID, nCode, pExtra, pHandlerInfo)) return TRUE;
   return CFrameWnd::OnCmdMsg(nID, nCode, pExtra, pHandlerInfo);
 }
 
@@ -317,8 +322,10 @@ BOOL CFrameWndEx::OnPaneCheck(UINT nID) {
 }
 
 void CFrameWndEx::OnInitMenuPopup(CMenu* pPopupMenu, UINT nIndex, BOOL bSysMenu) {
-  if (!bSysMenu)
+  if (!bSysMenu) {
     _AfxExpandPaneMenu(m_dockManager, pPopupMenu, m_uiViewToolbarsMenuEntryID, m_bViewMenuShowsToolbarsOnly);
+    _AfxExpandUserToolsMenu(pPopupMenu);
+  }
   CFrameWnd::OnInitMenuPopup(pPopupMenu, nIndex, bSysMenu);
 }
 
@@ -392,7 +399,8 @@ CMDIFrameWndEx::CMDIFrameWndEx()
     : m_bMDITabs(FALSE), m_bMDITabbedGroups(FALSE), m_bInTabUpdate(FALSE), m_bMDITabIcons(FALSE), m_uiFullScreenCmd(0),
       m_uiViewToolbarsMenuEntryID(0), m_uiUserToolbarFirst(0), m_uiUserToolbarLast(0), m_bFullScreen(FALSE),
       m_bFullScreenMainMenu(TRUE), m_bLoadDockState(TRUE), m_rectFullScreenOld(0, 0, 0, 0),
-      m_bViewMenuShowsToolbarsOnly(FALSE), m_pRibbonBar(NULL) {}
+      m_bViewMenuShowsToolbarsOnly(FALSE), m_pRibbonBar(NULL), m_uiWindowsDlgMenuId(0),
+      m_bShowWindowsDlgAlways(FALSE), m_bShowWindowsDlgHelpButton(FALSE) {}
 
 CMDIFrameWndEx::~CMDIFrameWndEx() { _AfxDeleteUserToolbars(m_lstUserToolbars); }
 
@@ -633,12 +641,24 @@ void CMDIFrameWndEx::_UpdateMenuBarMaximize() {
 }
 
 BOOL CMDIFrameWndEx::PreTranslateMessage(MSG* pMsg) {
+  if (m_pRibbonBar != NULL && m_pRibbonBar->_ProcessKeyTips(pMsg)) return TRUE;
   if (_AfxMenuBarKeys(GetMenuBar(), pMsg)) return TRUE;
   return CMDIFrameWnd::PreTranslateMessage(pMsg);
 }
 
 BOOL CMDIFrameWndEx::OnCmdMsg(UINT nID, int nCode, void* pExtra, AFX_CMDHANDLERINFO* pHandlerInfo) {
   if (_AfxPaneCmdMsg(this, m_dockManager, nID, nCode, pExtra, pHandlerInfo)) return TRUE;
+  if (m_uiWindowsDlgMenuId != 0 && nID == m_uiWindowsDlgMenuId) {
+    if (nCode == (int)CN_UPDATE_COMMAND_UI && pExtra != NULL) {
+      ((CCmdUI*)pExtra)->Enable(TRUE);
+      return TRUE;
+    }
+    if (nCode == CN_COMMAND) {
+      if (pHandlerInfo == NULL) ShowWindowsDialog();
+      return TRUE;
+    }
+  }
+  if (_AfxUserToolsCmdMsg(this, nID, nCode, pExtra, pHandlerInfo)) return TRUE;
   return CMDIFrameWnd::OnCmdMsg(nID, nCode, pExtra, pHandlerInfo);
 }
 
@@ -655,8 +675,11 @@ BOOL CMDIFrameWndEx::OnPaneCheck(UINT nID) {
 }
 
 void CMDIFrameWndEx::OnInitMenuPopup(CMenu* pPopupMenu, UINT nIndex, BOOL bSysMenu) {
-  if (!bSysMenu)
+  if (!bSysMenu) {
     _AfxExpandPaneMenu(m_dockManager, pPopupMenu, m_uiViewToolbarsMenuEntryID, m_bViewMenuShowsToolbarsOnly);
+    _AfxExpandUserToolsMenu(pPopupMenu);
+    _AddWindowsDialogItem(pPopupMenu);
+  }
   CMDIFrameWnd::OnInitMenuPopup(pPopupMenu, nIndex, bSysMenu);
 }
 
@@ -668,6 +691,45 @@ void CMDIFrameWndEx::OnContextMenu(CWnd* pWnd, CPoint point) {
 LRESULT CMDIFrameWndEx::OnToolbarCreateNew(WPARAM, LPARAM lParam) {
   return (LRESULT)_AfxCreateUserToolbar(this, m_dockManager, m_lstUserToolbars, m_uiUserToolbarFirst,
                                         m_uiUserToolbarLast, (LPCTSTR)lParam);
+}
+
+void CMDIFrameWndEx::EnableWindowsDialog(UINT uiMenuId, LPCTSTR lpszMenuText, BOOL bShowAllways,
+                                         BOOL bShowHelpButton) {
+  m_uiWindowsDlgMenuId = uiMenuId;
+  m_strWindowsDlgMenuText = lpszMenuText != NULL ? lpszMenuText : _T("&Windows...");
+  m_bShowWindowsDlgAlways = bShowAllways;
+  m_bShowWindowsDlgHelpButton = bShowHelpButton;
+}
+
+void CMDIFrameWndEx::EnableWindowsDialog(UINT uiMenuId, UINT uiMenuTextResId, BOOL bShowAllways,
+                                         BOOL bShowHelpButton) {
+  CString strText;
+  strText.LoadString(uiMenuTextResId);
+  EnableWindowsDialog(uiMenuId, strText, bShowAllways, bShowHelpButton);
+}
+
+void CMDIFrameWndEx::ShowWindowsDialog() {
+  CMFCWindowsManagerDialog dlg(this, m_bShowWindowsDlgHelpButton);
+  dlg.DoModal();
+}
+
+void CMDIFrameWndEx::_AddWindowsDialogItem(CMenu* pMenu) {
+  if (m_uiWindowsDlgMenuId == 0 || pMenu == NULL) return;
+  // The Window menu is the one with the window arrangement commands.
+  BOOL bWindowMenu = FALSE;
+  int nItems = pMenu->GetMenuItemCount();
+  for (int i = 0; i < nItems; i++) {
+    UINT nID = pMenu->GetMenuItemID(i);
+    if (nID == m_uiWindowsDlgMenuId) return;  // there already
+    if (nID >= AFX_IDM_WINDOW_FIRST && nID <= AFX_IDM_WINDOW_LAST) bWindowMenu = TRUE;
+  }
+  if (!bWindowMenu) return;
+  if (!m_bShowWindowsDlgAlways) {
+    int nChildren = 0;
+    for (HWND h = ::GetWindow(m_hWndMDIClient, GW_CHILD); h != NULL; h = ::GetWindow(h, GW_HWNDNEXT)) nChildren++;
+    if (nChildren <= 9) return;
+  }
+  pMenu->AppendMenu(MF_STRING, m_uiWindowsDlgMenuId, m_strWindowsDlgMenuText);
 }
 
 void CMDIFrameWndEx::OnIdleUpdateCmdUI() {
@@ -787,7 +849,15 @@ enum {
   kCommandsLabelID = 112,
   kCommandsID = 113,
   kCommandsHintID = 114,
-  kTabsID = 120
+  kTabsID = 120,
+  kToolsLabelID = 130,
+  kToolsListID = 131,
+  kToolCommandLabelID = 132,
+  kToolCommandID = 133,
+  kToolArgumentsLabelID = 134,
+  kToolArgumentsID = 135,
+  kToolDirLabelID = 136,
+  kToolDirID = 137
 };
 
 // The controls of each tab: Commands, then Toolbars.
@@ -795,6 +865,45 @@ static const UINT _afxCommandsTabIDs[] = {kCategoriesLabelID, kCategoriesID, kCo
                                           kCommandsHintID};
 static const UINT _afxToolbarsTabIDs[] = {kToolbarsLabelID, kListID,  kNewID,   kRenameID,
                                           kDeleteID,        kResetID, kLabelsID};
+static const UINT _afxToolsTabIDs[] = {kToolsLabelID,         kToolsListID,     kToolCommandLabelID, kToolCommandID,
+                                       kToolArgumentsLabelID, kToolArgumentsID, kToolDirLabelID,     kToolDirID};
+
+// The Tools tab's list: it adds, removes, renames and moves the user
+// tools of afxUserToolsManager with its items.
+class CAfxUserToolsList : public CVSListBox {
+public:
+  CAfxUserToolsList(CMFCToolBarsCustomizeDialog* pDlg) : m_pDlg(pDlg) {}
+
+  // The tool of item iItem (its item data).
+  CUserTool* GetTool(int iItem) const { return iItem >= 0 ? (CUserTool*)GetItemData(iItem) : NULL; }
+
+protected:
+  virtual void OnAfterAddItem(int iItem) {
+    CUserTool* pTool = afxUserToolsManager->CreateNewTool();
+    if (pTool == NULL) {  // all the tools' command IDs are in use
+      RemoveItem(iItem);
+      ::MessageBeep((UINT)-1);
+      return;
+    }
+    pTool->m_strLabel = GetItemText(iItem);
+    SetItemData(iItem, (DWORD_PTR)pTool);
+    m_pDlg->_ShowTool();
+  }
+  virtual BOOL OnBeforeRemoveItem(int iItem) {
+    CUserTool* pTool = GetTool(iItem);
+    if (pTool != NULL) afxUserToolsManager->RemoveTool(pTool);
+    return TRUE;
+  }
+  virtual void OnAfterRenameItem(int iItem) {
+    CUserTool* pTool = GetTool(iItem);
+    if (pTool != NULL) pTool->m_strLabel = GetItemText(iItem);
+  }
+  virtual void OnAfterMoveItemUp(int iItem) { afxUserToolsManager->MoveToolUp(GetTool(iItem)); }
+  virtual void OnAfterMoveItemDown(int iItem) { afxUserToolsManager->MoveToolDown(GetTool(iItem)); }
+  virtual void OnSelectionChanged() { m_pDlg->_ShowTool(); }
+
+  CMFCToolBarsCustomizeDialog* m_pDlg;
+};
 
 // The Commands tab's list: the mouse drags a command from it to a toolbar.
 class CAfxCustomizeCommandsList : public CListBox {
@@ -819,7 +928,7 @@ END_MESSAGE_MAP()
 CMFCToolBarsCustomizeDialog::CMFCToolBarsCustomizeDialog(CFrameWnd* pWndParentFrame, BOOL bAutoSetFromMenus,
                                                          UINT uiFlags, CList<CRuntimeClass*, CRuntimeClass*>*)
     : m_pParentFrame(pWndParentFrame), m_bAutoSetFromMenus(bAutoSetFromMenus), m_bUserDefinedToolbars(FALSE),
-      m_uiFlags(uiFlags), m_pList(NULL), m_pCommands(NULL), m_pTabs(NULL) {}
+      m_uiFlags(uiFlags), m_pList(NULL), m_pCommands(NULL), m_pTabs(NULL), m_pTools(NULL), m_bInShowTool(FALSE) {}
 
 CMFCToolBarsCustomizeDialog::~CMFCToolBarsCustomizeDialog() {
   for (POSITION pos = m_mapButtonsByCategory.GetStartPosition(); pos != NULL;) {
@@ -833,6 +942,7 @@ CMFCToolBarsCustomizeDialog::~CMFCToolBarsCustomizeDialog() {
   delete m_pList;
   delete m_pCommands;
   delete m_pTabs;
+  delete m_pTools;
 }
 
 BOOL CMFCToolBarsCustomizeDialog::Create() {
@@ -856,6 +966,14 @@ BOOL CMFCToolBarsCustomizeDialog::Create() {
   dt.AddItem(0x80, BS_PUSHBUTTON | WS_TABSTOP, 170, 70, 65, 14, kDeleteID, L"&Delete");
   dt.AddItem(0x80, BS_PUSHBUTTON | WS_TABSTOP, 170, 88, 65, 14, kResetID, L"&Reset");
   dt.AddItem(0x80, BS_AUTOCHECKBOX | WS_TABSTOP, 170, 108, 68, 10, kLabelsID, L"&Text labels");
+  dt.AddItem(0x82, SS_LEFT, 12, 24, 120, 8, kToolsLabelID, L"Menu &contents:");
+  dt.AddItem(0x82, SS_NOTIFY, 12, 34, 222, 58, kToolsListID, L"");
+  dt.AddItem(0x82, SS_LEFT, 12, 98, 62, 8, kToolCommandLabelID, L"C&ommand:");
+  dt.AddItem(0x81, ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP, 76, 96, 158, 12, kToolCommandID, L"");
+  dt.AddItem(0x82, SS_LEFT, 12, 114, 62, 8, kToolArgumentsLabelID, L"&Arguments:");
+  dt.AddItem(0x81, ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP, 76, 112, 158, 12, kToolArgumentsID, L"");
+  dt.AddItem(0x82, SS_LEFT, 12, 130, 62, 8, kToolDirLabelID, L"&Initial directory:");
+  dt.AddItem(0x81, ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP, 76, 128, 158, 12, kToolDirID, L"");
   dt.AddItem(0x80, BS_DEFPUSHBUTTON | WS_TABSTOP, 174, 155, 65, 14, IDCANCEL, L"Close");
   m_template.SetSize(dt.GetSize());
   memcpy(m_template.GetData(), dt.GetTemplate(), (size_t)dt.GetSize());
@@ -876,6 +994,14 @@ BOOL CMFCToolBarsCustomizeDialog::OnInitDialog() {
   m_pTabs->SetFont(GetFont());
   m_pTabs->InsertItem(0, _T("Commands"));
   m_pTabs->InsertItem(1, _T("Toolbars"));
+  if (_HasToolsTab()) {
+    m_pTabs->InsertItem(2, _T("Tools"));
+    CAfxUserToolsList* pTools = new CAfxUserToolsList(this);
+    m_pTools = pTools;
+    pTools->SubclassDlgItem(kToolsListID, this);
+    pTools->SetStandardButtons();
+    _FillTools();
+  }
   m_pTabs->SetWindowPos(&CWnd::wndBottom, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
   if (!m_bUserDefinedToolbars) {
     GetDlgItem(kNewID)->EnableWindow(FALSE);
@@ -939,17 +1065,56 @@ void CMFCToolBarsCustomizeDialog::_FillCommands() {
 }
 
 void CMFCToolBarsCustomizeDialog::_ShowTab(int iTab) {
-  for (size_t i = 0; i < sizeof(_afxCommandsTabIDs) / sizeof(_afxCommandsTabIDs[0]); i++)
-    GetDlgItem(_afxCommandsTabIDs[i])->ShowWindow(iTab == 0 ? SW_SHOW : SW_HIDE);
-  for (size_t i = 0; i < sizeof(_afxToolbarsTabIDs) / sizeof(_afxToolbarsTabIDs[0]); i++)
-    GetDlgItem(_afxToolbarsTabIDs[i])->ShowWindow(iTab == 1 ? SW_SHOW : SW_HIDE);
+  struct TabIDs {
+    const UINT* pIDs;
+    size_t nIDs;
+  };
+  static const TabIDs tabs[] = {
+      {_afxCommandsTabIDs, sizeof(_afxCommandsTabIDs) / sizeof(UINT)},
+      {_afxToolbarsTabIDs, sizeof(_afxToolbarsTabIDs) / sizeof(UINT)},
+      {_afxToolsTabIDs, sizeof(_afxToolsTabIDs) / sizeof(UINT)},
+  };
+  for (int iPage = 0; iPage < 3; iPage++)
+    for (size_t i = 0; i < tabs[iPage].nIDs; i++)
+      GetDlgItem(tabs[iPage].pIDs[i])->ShowWindow(iTab == iPage ? SW_SHOW : SW_HIDE);
   if (m_pTabs != NULL && m_pTabs->GetCurSel() != iTab) m_pTabs->SetCurSel(iTab);
 }
 
 int CMFCToolBarsCustomizeDialog::GetActiveTab() const { return m_pTabs != NULL ? m_pTabs->GetCurSel() : -1; }
 
 void CMFCToolBarsCustomizeDialog::SetActiveTab(int iTab) {
-  if (m_pTabs != NULL && iTab >= 0 && iTab < 2) _ShowTab(iTab);
+  if (m_pTabs != NULL && iTab >= 0 && iTab < m_pTabs->GetItemCount()) _ShowTab(iTab);
+}
+
+BOOL CMFCToolBarsCustomizeDialog::_HasToolsTab() const {
+  return afxUserToolsManager != NULL && !(m_uiFlags & AFX_CUSTOMIZE_NOTOOLS);
+}
+
+void CMFCToolBarsCustomizeDialog::_FillTools() {
+  CAfxUserToolsList* pTools = (CAfxUserToolsList*)m_pTools;
+  if (pTools == NULL) return;
+  while (pTools->GetCount() > 0) pTools->RemoveItem(0);
+  const CObList& lstTools = afxUserToolsManager->GetUserTools();
+  for (POSITION pos = lstTools.GetHeadPosition(); pos != NULL;) {
+    CUserTool* pTool = (CUserTool*)lstTools.GetNext(pos);
+    pTools->AddItem(pTool->m_strLabel, (DWORD_PTR)pTool);
+  }
+  if (pTools->GetCount() > 0) pTools->SelectItem(0);
+  _ShowTool();
+}
+
+void CMFCToolBarsCustomizeDialog::_ShowTool() {
+  CAfxUserToolsList* pTools = (CAfxUserToolsList*)m_pTools;
+  if (pTools == NULL) return;
+  CUserTool* pTool = pTools->GetTool(pTools->GetSelItem());
+  // The fields' EN_CHANGE must not write the old text to the new tool.
+  m_bInShowTool = TRUE;
+  SetDlgItemText(kToolCommandID, pTool != NULL ? (LPCTSTR)pTool->GetCommand() : _T(""));
+  SetDlgItemText(kToolArgumentsID, pTool != NULL ? (LPCTSTR)pTool->m_strArguments : _T(""));
+  SetDlgItemText(kToolDirID, pTool != NULL ? (LPCTSTR)pTool->m_strInitialDirectory : _T(""));
+  m_bInShowTool = FALSE;
+  static const UINT ids[] = {kToolCommandID, kToolArgumentsID, kToolDirID};
+  for (int i = 0; i < 3; i++) GetDlgItem(ids[i])->EnableWindow(pTool != NULL);
 }
 
 void CMFCToolBarsCustomizeDialog::_FillList() {
@@ -1079,13 +1244,36 @@ BOOL CMFCToolBarsCustomizeDialog::OnCommand(WPARAM wParam, LPARAM lParam) {
     case kLabelsID:
       if (pBar != NULL) pBar->EnableTextLabels(IsDlgButtonChecked(kLabelsID));
       return TRUE;
+    case kToolCommandID:
+    case kToolArgumentsID:
+    case kToolDirID:
+      if (nCode == EN_CHANGE && !m_bInShowTool && m_pTools != NULL) {
+        CAfxUserToolsList* pTools = (CAfxUserToolsList*)m_pTools;
+        CUserTool* pTool = pTools->GetTool(pTools->GetSelItem());
+        if (pTool == NULL) return TRUE;
+        CString strText;
+        GetDlgItemText(nID, strText);
+        OnBeforeChangeTool(pTool);
+        if (nID == kToolCommandID)
+          pTool->SetCommand(strText);
+        else if (nID == kToolArgumentsID)
+          pTool->m_strArguments = strText;
+        else
+          pTool->m_strInitialDirectory = strText;
+        OnAfterChangeTool(pTool);
+      }
+      return TRUE;
   }
   return CDialog::OnCommand(wParam, lParam);
 }
 
-void CMFCToolBarsCustomizeDialog::OnOK() { DestroyWindow(); }
+void CMFCToolBarsCustomizeDialog::OnOK() { OnCancel(); }
 
-void CMFCToolBarsCustomizeDialog::OnCancel() { DestroyWindow(); }
+void CMFCToolBarsCustomizeDialog::OnCancel() {
+  // The program may keep the window open while a tool is not right.
+  if (_HasToolsTab() && !CheckToolsValidity(afxUserToolsManager->GetUserTools())) return;
+  DestroyWindow();
+}
 
 BOOL CMFCToolBarsCustomizeDialog::OnNotify(WPARAM wParam, LPARAM lParam, LRESULT* pResult) {
   NMHDR* pNMHDR = (NMHDR*)lParam;
@@ -1247,6 +1435,53 @@ BOOL CMFCToolBarsCustomizeDialog::SetUserCategory(LPCTSTR lpszCategory) {
 void CMFCToolBarsCustomizeDialog::GetCategoriesList(CStringList& lstCategories) const {
   lstCategories.RemoveAll();
   lstCategories.AddTail(const_cast<CStringList*>(&m_lstCategories));
+}
+
+// Adds the categories to a list box or a combo box, with each one's
+// CObList of buttons as item data.
+template <class TCtrl>
+static void _AfxFillCategories(TCtrl& wnd, const CStringList& lstCategories, const CMapStringToOb& map,
+                               BOOL bAddEmpty) {
+  for (POSITION pos = lstCategories.GetHeadPosition(); pos != NULL;) {
+    const CString& strCategory = lstCategories.GetNext(pos);
+    CObject* pObj = NULL;
+    map.Lookup(strCategory, pObj);
+    CObList* pList = (CObList*)pObj;
+    if (!bAddEmpty && (pList == NULL || pList->IsEmpty())) continue;
+    int i = wnd.AddString(strCategory);
+    wnd.SetItemDataPtr(i, pList);
+  }
+}
+
+void CMFCToolBarsCustomizeDialog::FillCategoriesComboBox(CComboBox& wndCategory, BOOL bAddEmpty) const {
+  _AfxFillCategories(wndCategory, m_lstCategories, m_mapButtonsByCategory, bAddEmpty);
+}
+
+void CMFCToolBarsCustomizeDialog::FillCategoriesListBox(CListBox& wndCategory, BOOL bAddEmpty) const {
+  _AfxFillCategories(wndCategory, m_lstCategories, m_mapButtonsByCategory, bAddEmpty);
+}
+
+void CMFCToolBarsCustomizeDialog::FillAllCommandsList(CListBox& wndListOfCommands) const {
+  wndListOfCommands.ResetContent();
+  CMap<UINT, UINT, BOOL, BOOL> mapSeen;
+  for (POSITION posCat = m_lstCategories.GetHeadPosition(); posCat != NULL;) {
+    CObject* pObj = NULL;
+    m_mapButtonsByCategory.Lookup(m_lstCategories.GetNext(posCat), pObj);
+    CObList* pList = (CObList*)pObj;
+    for (POSITION pos = pList != NULL ? pList->GetHeadPosition() : NULL; pos != NULL;) {
+      CMFCToolBarButton* p = (CMFCToolBarButton*)pList->GetNext(pos);
+      BOOL bSeen;
+      if (p->m_nID == 0 || p->m_nID == (UINT)-1 || mapSeen.Lookup(p->m_nID, bSeen)) continue;
+      mapSeen.SetAt(p->m_nID, TRUE);
+      CString strText = p->m_strText;
+      if (strText.IsEmpty()) GetCommandName(p->m_nID, strText);
+      strText.Remove(_T('&'));
+      int iTab = strText.Find(_T('\t'));
+      if (iTab >= 0) strText = strText.Left(iTab);
+      int i = wndListOfCommands.AddString(strText);
+      wndListOfCommands.SetItemData(i, p->m_nID);
+    }
+  }
 }
 
 int CMFCToolBarsCustomizeDialog::GetCountInCategory(LPCTSTR lpszItemName, const CObList& lstCommands) const {

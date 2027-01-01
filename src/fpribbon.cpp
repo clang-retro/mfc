@@ -16,6 +16,7 @@
 #include <afxglobals.h>
 #include <afxframewndex.h>
 #include <afxmdiframewndex.h>
+#include <afxribboncustomizedialog.h>
 #include "afxribbonimpl.h"
 
 UINT AFX_WM_ON_CHANGE_RIBBON_CATEGORY = ::RegisterWindowMessage(_T("AFX_WM_ON_CHANGE_RIBBON_CATEGORY"));
@@ -68,7 +69,7 @@ CString _AfxRibbonLabel(const CString& strText) {
 }
 
 // The prompt and the tip of a command's string resource.
-static BOOL _AfxCommandStrings(UINT nID, CString& strPrompt, CString& strTip) {
+BOOL _AfxCommandStrings(UINT nID, CString& strPrompt, CString& strTip) {
   strPrompt.Empty();
   strTip.Empty();
   if (nID == 0 || nID == (UINT)-1) return FALSE;
@@ -400,20 +401,7 @@ void _AfxRibbonPopup::OnMouseMove(UINT, CPoint point) {
     }
     return;
   }
-  CMFCRibbonBaseElement* pHit = _HitTest(point);
-  if (pHit != m_pHot) {
-    if (m_pHot != NULL) {
-      m_pHot->m_bIsHighlighted = FALSE;
-      m_pHot->OnHighlight(FALSE);
-      m_pHot->Redraw();
-    }
-    m_pHot = pHit;
-    if (m_pHot != NULL && !m_pHot->IsDisabled()) {
-      m_pHot->m_bIsHighlighted = TRUE;
-      m_pHot->OnHighlight(TRUE);
-      m_pHot->Redraw();
-    }
-  }
+  _AfxRibbonTracker::SetHot(this, m_pHot, _HitTest(point));
   if (m_pPressed != NULL)
     m_pPressed->OnMouseMove(point);
   else if (m_pHot != NULL)
@@ -424,11 +412,7 @@ void _AfxRibbonPopup::OnLButtonDown(UINT, CPoint point) {
   if (m_pGallery != NULL) return;
   CMFCRibbonBaseElement* pHit = _HitTest(point);
   if (pHit == NULL || pHit->IsDisabled()) return;
-  m_pPressed = pHit;
-  pHit->m_bIsPressed = TRUE;
-  SetCapture();
-  pHit->OnLButtonDown(point);
-  pHit->Redraw();
+  _AfxRibbonTracker::Press(this, m_pPressed, pHit, point);
 }
 
 void _AfxRibbonPopup::OnLButtonUp(UINT, CPoint point) {
@@ -448,13 +432,7 @@ void _AfxRibbonPopup::OnLButtonUp(UINT, CPoint point) {
     }
     return;
   }
-  CMFCRibbonBaseElement* p = m_pPressed;
-  m_pPressed = NULL;
-  if (GetCapture() == this) ReleaseCapture();
-  if (p == NULL) return;
-  p->m_bIsPressed = FALSE;
-  p->OnLButtonUp(point);
-  if (::IsWindow(m_hWnd)) p->Redraw();
+  _AfxRibbonTracker::Release(this, m_pPressed, point);
 }
 
 BOOL _AfxRibbonPopup::OnCommand(WPARAM wParam, LPARAM lParam) {
@@ -1105,7 +1083,7 @@ void CMFCRibbonApplicationButton::OnDraw(CDC* pDC) {
   pDC->DrawText(strText, rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 }
 
-void CMFCRibbonApplicationButton::OnLButtonDown(CPoint) {}
+void CMFCRibbonApplicationButton::OnLButtonDown(CPoint) { OnShowPopupMenu(); }
 
 void CMFCRibbonApplicationButton::OnLButtonDblClk(CPoint) {}
 
@@ -1991,43 +1969,6 @@ CString _AfxRibbonSystemButton::GetToolTipText() const {
 }
 
 // ---------------------------------------------------------------------
-// The mouse over the ribbon: what it is over, what it pressed.
-
-class _AfxRibbonTracker {
-public:
-  static void SetHot(CWnd* pWnd, CMFCRibbonBaseElement*& pHot, CMFCRibbonBaseElement* pNew) {
-    if (pNew == pHot) return;
-    if (pHot != NULL) {
-      pHot->m_bIsHighlighted = FALSE;
-      pHot->OnHighlight(FALSE);
-      pHot->Redraw();
-    }
-    pHot = pNew;
-    if (pHot != NULL && !pHot->IsDisabled()) {
-      pHot->m_bIsHighlighted = TRUE;
-      pHot->OnHighlight(TRUE);
-      pHot->Redraw();
-    }
-    (void)pWnd;
-  }
-  static void Press(CWnd* pWnd, CMFCRibbonBaseElement*& pPressed, CMFCRibbonBaseElement* pHit, CPoint point) {
-    pPressed = pHit;
-    pHit->m_bIsPressed = TRUE;
-    pWnd->SetCapture();
-    pHit->OnLButtonDown(point);
-    if (pPressed != NULL) pPressed->Redraw();
-  }
-  static void Release(CWnd* pWnd, CMFCRibbonBaseElement*& pPressed, CPoint point) {
-    CMFCRibbonBaseElement* p = pPressed;
-    pPressed = NULL;
-    if (CWnd::GetCapture() == pWnd) ::ReleaseCapture();
-    if (p == NULL) return;
-    p->m_bIsPressed = FALSE;
-    p->Redraw();
-    p->OnLButtonUp(point);
-  }
-};
-
 // ---------------------------------------------------------------------
 // CMFCRibbonBar
 
@@ -2056,7 +1997,7 @@ CMFCRibbonBar::CMFCRibbonBar(BOOL bReplaceFrameCaption)
       m_nTabsHeight(0), m_nCategoryHeight(0), m_nRowHeight(0), m_bToolTip(TRUE), m_bToolTipDescr(TRUE),
       m_bKeyTips(TRUE), m_bPrintPreview(TRUE), m_bQuickAccessToolbarOnTop(TRUE), m_bWindows7Look(FALSE),
       m_bMinimized(FALSE), m_bTracking(FALSE), m_bReplaceFrameCaption(bReplaceFrameCaption), m_hMenuSaved(NULL),
-      m_pToolTip(NULL), m_pToolTipElem(NULL) {
+      m_pToolTip(NULL), m_pToolTipElem(NULL), m_nKeyTipsLevel(-1), m_bAltDown(FALSE) {
   m_btnQATMenu.SetParentRibbonBar(this);
   m_btnMinimize.SetParentRibbonBar(this);
 }
@@ -2833,7 +2774,7 @@ void CMFCRibbonBar::OnUpdateCmdUI(CFrameWnd* pTarget, BOOL bDisableIfNoHndler) {
 }
 
 BOOL CMFCRibbonBar::OnShowRibbonContextMenu(CWnd* pWnd, int x, int y, CMFCRibbonBaseElement* pHit) {
-  enum { kAdd = 1, kRemove, kBelow, kMinimize };
+  enum { kAdd = 1, kRemove, kBelow, kMinimize, kCustomize };
   HMENU hMenu = ::CreatePopupMenu();
   CMFCRibbonBaseElement* pOriginal = pHit != NULL && pHit->GetOriginal() != NULL ? pHit->GetOriginal() : pHit;
   BOOL bInQAT = pHit != NULL && pHit->IsQATMode();
@@ -2842,6 +2783,7 @@ BOOL CMFCRibbonBar::OnShowRibbonContextMenu(CWnd* pWnd, int x, int y, CMFCRibbon
   else if (pOriginal != NULL && pOriginal->CanBeAddedToQuickAccessToolBar())
     ::AppendMenu(hMenu, MF_STRING | (m_lstQATCommands.Find(pOriginal->GetID()) != NULL ? MF_GRAYED : 0), kAdd,
                  _T("Add to Quick Access Toolbar"));
+  ::AppendMenu(hMenu, MF_STRING, kCustomize, _T("Customize Quick Access Toolbar..."));
   ::AppendMenu(hMenu, MF_STRING, kBelow,
                m_bQuickAccessToolbarOnTop ? _T("Show Quick Access Toolbar Below the Ribbon")
                                           : _T("Show Quick Access Toolbar Above the Ribbon"));
@@ -2868,12 +2810,20 @@ BOOL CMFCRibbonBar::OnShowRibbonContextMenu(CWnd* pWnd, int x, int y, CMFCRibbon
     }
     case kBelow: SetQuickAccessToolbarOnTop(!m_bQuickAccessToolbarOnTop); break;
     case kMinimize: ToggleMimimizeState(); break;
+    case kCustomize: OnCustomizeQAT(); break;
   }
   return TRUE;
 }
 
+void CMFCRibbonBar::OnCustomizeQAT() {
+  CFrameWnd* pFrame = _GetFrame();
+  if (pFrame != NULL && pFrame->SendMessage(AFX_WM_ON_RIBBON_CUSTOMIZE, 0, (LPARAM)this) != 0) return;
+  CMFCRibbonCustomizeDialog dlg(pFrame != NULL ? (CWnd*)pFrame : (CWnd*)this, this);
+  dlg.DoModal();
+}
+
 BOOL CMFCRibbonBar::OnShowRibbonQATMenu(CWnd* pWnd, int x, int y, CMFCRibbonBaseElement*) {
-  enum { kBelow = 1000, kMinimize };
+  enum { kBelow = 1000, kMinimize, kCustomize };
   HMENU hMenu = ::CreatePopupMenu();
   ::AppendMenu(hMenu, MF_STRING | MF_GRAYED, 0, _T("Customize Quick Access Toolbar"));
   for (int i = 0; i < m_QATDefaultState.m_arCommands.GetSize(); i++) {
@@ -2885,6 +2835,7 @@ BOOL CMFCRibbonBar::OnShowRibbonQATMenu(CWnd* pWnd, int x, int y, CMFCRibbonBase
     ::AppendMenu(hMenu, MF_STRING | (m_lstQATCommands.Find(nID) != NULL ? MF_CHECKED : 0), i + 1, strText);
   }
   ::AppendMenu(hMenu, MF_SEPARATOR, 0, NULL);
+  ::AppendMenu(hMenu, MF_STRING, kCustomize, _T("More Commands..."));
   ::AppendMenu(hMenu, MF_STRING, kBelow,
                m_bQuickAccessToolbarOnTop ? _T("Show Below the Ribbon") : _T("Show Above the Ribbon"));
   ::AppendMenu(hMenu, MF_STRING | (m_bMinimized ? MF_CHECKED : 0), kMinimize, _T("Minimize the Ribbon"));
@@ -2915,6 +2866,8 @@ BOOL CMFCRibbonBar::OnShowRibbonQATMenu(CWnd* pWnd, int x, int y, CMFCRibbonBase
     SetQuickAccessToolbarOnTop(!m_bQuickAccessToolbarOnTop);
   } else if (nCmd == kMinimize) {
     ToggleMimimizeState();
+  } else if (nCmd == kCustomize) {
+    OnCustomizeQAT();
   }
   return TRUE;
 }
