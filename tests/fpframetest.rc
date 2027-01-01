@@ -14,6 +14,11 @@ BEGIN
   BEGIN
     MENUITEM "&Toolbar", ID_VIEW_TOOLBAR
     MENUITEM "&Status Bar", ID_VIEW_STATUS_BAR
+    POPUP "&Zoom"
+    BEGIN
+      MENUITEM "&In", ID_VIEW_ZOOM_IN
+      MENUITEM "&Out", ID_VIEW_ZOOM_OUT
+    END
   END
   POPUP "&Window"
   BEGIN

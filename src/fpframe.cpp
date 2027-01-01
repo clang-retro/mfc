@@ -617,7 +617,20 @@ void CMDIFrameWndEx::OnUpdateFrameMenu(HMENU hMenuAlt) {
   _OnChildMenuChanged();
 }
 
-void CMDIFrameWndEx::_OnChildMenuChanged() { _AfxMoveMenuToBar(this, GetMenuBar(), m_hMenuDefault, m_pRibbonBar); }
+void CMDIFrameWndEx::_OnChildMenuChanged() {
+  _AfxMoveMenuToBar(this, GetMenuBar(), m_hMenuDefault, m_pRibbonBar);
+  _UpdateMenuBarMaximize();
+}
+
+void CMDIFrameWndEx::_UpdateMenuBarMaximize() {
+  CMFCMenuBar* pMenuBar = GetMenuBar();
+  if (pMenuBar == NULL || pMenuBar->GetSafeHwnd() == NULL || m_hWndMDIClient == NULL) return;
+  BOOL bMax = FALSE;
+  CMDIChildWnd* pChild = MDIGetActive(&bMax);
+  // With MDI tabs the tabs show the children, so the bar shows no buttons.
+  if (AreMDITabs()) bMax = FALSE;
+  pMenuBar->SetMaximizeMode(bMax && pChild != NULL, pChild);
+}
 
 BOOL CMDIFrameWndEx::PreTranslateMessage(MSG* pMsg) {
   if (_AfxMenuBarKeys(GetMenuBar(), pMsg)) return TRUE;
@@ -661,6 +674,7 @@ void CMDIFrameWndEx::OnIdleUpdateCmdUI() {
   CMDIFrameWnd::OnIdleUpdateCmdUI();
   m_dockManager.SendIdleUpdateToMiniFrames();
   _UpdateMDITabs();
+  _UpdateMenuBarMaximize();
 }
 
 BOOL CMDIFrameWndEx::OnShowPanes(BOOL bShow) {
@@ -685,6 +699,7 @@ BEGIN_MESSAGE_MAP(CMDIChildWndEx, CMDIChildWnd)
   ON_WM_DESTROY()
   ON_WM_MDIACTIVATE()
   ON_MESSAGE(WM_SETTEXT, OnSetText)
+  ON_WM_SIZE()
 END_MESSAGE_MAP()
 
 CMDIChildWndEx::CMDIChildWndEx() {}
@@ -717,6 +732,8 @@ void CMDIChildWndEx::OnDestroy() {
     // Hidden by now, so its tab goes.
     ShowWindow(SW_HIDE);
     pFrame->_UpdateMDITabs();
+    CMFCMenuBar* pMenuBar = pFrame->GetMenuBar();
+    if (pMenuBar != NULL && pMenuBar->GetMaximizedChild() == m_hWnd) pMenuBar->SetMaximizeMode(FALSE);
   }
 }
 
@@ -737,6 +754,13 @@ void CMDIChildWndEx::OnUpdateFrameTitle(BOOL bAddToTitle) {
   CMDIChildWnd::OnUpdateFrameTitle(bAddToTitle);
   CMDIFrameWndEx* pFrame = GetMDIFrameWndEx();
   if (pFrame != NULL) pFrame->_UpdateMDITabs();
+}
+
+void CMDIChildWndEx::OnSize(UINT nType, int cx, int cy) {
+  CMDIChildWnd::OnSize(nType, cx, cy);
+  // A child that is maximized or restored changes the menu bar.
+  CMDIFrameWndEx* pFrame = GetMDIFrameWndEx();
+  if (pFrame != NULL) pFrame->_UpdateMenuBarMaximize();
 }
 
 void CMDIChildWndEx::OnUpdateFrameMenu(BOOL bActive, CWnd* pActivateWnd, HMENU hMenuAlt) {

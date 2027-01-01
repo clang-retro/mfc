@@ -1695,6 +1695,8 @@ void CMFCToolBar::OnLButtonDblClk(UINT nFlags, CPoint point) {
     FloatPane(CRect(rectWnd.TopLeft(), CSize(0, 0)), DM_DBL_CLICK);
     return;
   }
+  CMFCToolBarButton* p = GetButton(HitTest(point));
+  if (p != NULL && !(p->m_nStyle & TBBS_DISABLED) && p->OnDblClk(this)) return;
   OnLButtonDown(nFlags, point);
 }
 
@@ -1877,7 +1879,9 @@ BOOL CMFCMenuBar::m_bRecentlyUsedMenus = FALSE;
 BOOL CMFCMenuBar::m_bHighlightDisabledItems = FALSE;
 BOOL CMFCMenuBar::m_bMenuShadows = FALSE;
 
-CMFCMenuBar::CMFCMenuBar() : m_hMenu(NULL), m_hDefaultMenu(NULL), m_uiDefMenuResId(0) {}
+CMFCMenuBar::CMFCMenuBar()
+    : m_hMenu(NULL), m_hDefaultMenu(NULL), m_uiDefMenuResId(0), m_hWndMaxChild(NULL), m_iOpenItem(-1),
+      m_iNextItem(-1), m_bNextByKey(FALSE), m_bDblClk(FALSE), m_hTopMenu(NULL), m_hMenuSel(NULL), m_uSelFlags(0) {}
 
 CMFCMenuBar::~CMFCMenuBar() {}
 
@@ -1929,6 +1933,8 @@ void CMFCMenuBar::CreateFromMenu(HMENU hMenu, BOOL bDefaultMenu, BOOL bForceUpda
       InsertButton(button);
     }
   }
+  // RemoveAllButtons took the maximized child's buttons too.
+  if (m_hWndMaxChild != NULL && ::IsWindow(m_hWndMaxChild)) _AddMaximizeButtons();
   if (m_hWnd != NULL) {
     AdjustLayout();
     if (m_pDockSite != NULL && m_pDockSite->GetSafeHwnd() != NULL) m_pDockSite->RecalcLayout();
@@ -1962,18 +1968,301 @@ BOOL CMFCMenuBar::TranslateChar(UINT nChar) {
   return FALSE;
 }
 
+// The menu bar whose menu is open now. Menus are modal, so one is enough.
+static CMFCMenuBar* _afxTrackingMenuBar = NULL;
+
+int CMFCMenuBar::_NextMenuItem(int iFrom, int nDir) const {
+  int n = GetCount();
+  for (int k = 1; k <= n; k++) {
+    int i = ((iFrom + nDir * k) % n + n) % n;
+    CMFCToolBarMenuButton* p = DYNAMIC_DOWNCAST(CMFCToolBarMenuButton, GetButton(i));
+    if (p != NULL && p->m_hMenu != NULL && !(p->m_nStyle & TBBS_DISABLED) && !p->IsHidden()) return i;
+  }
+  return -1;
+}
+
+// Moves the open menu along the bar: the mouse over another item, or Left
+// and Right at the edge of the menu, close the menu and name the next one.
+LRESULT CALLBACK CMFCMenuBar::_MsgFilterHook(int nCode, WPARAM wParam, LPARAM lParam) {
+  CMFCMenuBar* pBar = _afxTrackingMenuBar;
+  MSG* pMsg = (MSG*)lParam;
+  if (nCode == MSGF_MENU && pBar != NULL && pMsg != NULL && ::IsWindow(pBar->m_hWnd)) {
+    if (pMsg->message == WM_MOUSEMOVE || pMsg->message == WM_LBUTTONDBLCLK) {
+      CPoint pt((short)LOWORD(pMsg->lParam), (short)HIWORD(pMsg->lParam));
+      ::ClientToScreen(pMsg->hwnd, &pt);
+      pBar->ScreenToClient(&pt);
+      int iHit = pBar->HitTest(pt);
+      if (pMsg->message == WM_LBUTTONDBLCLK && iHit == pBar->m_iOpenItem) {
+        pBar->m_bDblClk = TRUE;
+        ::EndMenu();
+        return TRUE;
+      }
+      CMFCToolBarMenuButton* pHit = DYNAMIC_DOWNCAST(CMFCToolBarMenuButton, pBar->GetButton(iHit));
+      if (pMsg->message == WM_MOUSEMOVE && iHit >= 0 && iHit != pBar->m_iOpenItem && pHit != NULL &&
+          pHit->m_hMenu != NULL && !(pHit->m_nStyle & TBBS_DISABLED)) {
+        pBar->m_iNextItem = iHit;
+        pBar->m_bNextByKey = FALSE;
+        ::EndMenu();
+        return TRUE;
+      }
+    } else if (pMsg->message == WM_KEYDOWN && (pMsg->wParam == VK_LEFT || pMsg->wParam == VK_RIGHT)) {
+      // Left goes back along the bar only from the top menu. Right goes on
+      // unless the selected item opens a submenu.
+      BOOL bLeft = pMsg->wParam == VK_LEFT;
+      BOOL bMove = bLeft ? (pBar->m_hMenuSel == NULL || pBar->m_hMenuSel == pBar->m_hTopMenu)
+                         : (pBar->m_uSelFlags & MF_POPUP) == 0;
+      int iNext = bMove ? pBar->_NextMenuItem(pBar->m_iOpenItem, bLeft ? -1 : 1) : -1;
+      if (iNext >= 0 && iNext != pBar->m_iOpenItem) {
+        pBar->m_iNextItem = iNext;
+        pBar->m_bNextByKey = TRUE;
+        ::EndMenu();
+        return TRUE;
+      }
+    }
+  }
+  return ::CallNextHookEx(NULL, nCode, wParam, lParam);
+}
+
+// Records the menu and the flags of the item the menu selects.
+LRESULT CALLBACK CMFCMenuBar::_CallWndProcHook(int nCode, WPARAM wParam, LPARAM lParam) {
+  CMFCMenuBar* pBar = _afxTrackingMenuBar;
+  CWPSTRUCT* pCwp = (CWPSTRUCT*)lParam;
+  if (nCode == HC_ACTION && pBar != NULL && pCwp != NULL && pCwp->message == WM_MENUSELECT) {
+    UINT uFlags = HIWORD(pCwp->wParam);
+    if (uFlags == 0xFFFF && pCwp->lParam == 0) {
+      pBar->m_hMenuSel = NULL;
+      pBar->m_uSelFlags = 0;
+    } else {
+      pBar->m_hMenuSel = (HMENU)pCwp->lParam;
+      pBar->m_uSelFlags = uFlags;
+    }
+  }
+  return ::CallNextHookEx(NULL, nCode, wParam, lParam);
+}
+
 BOOL CMFCMenuBar::OpenItem(int iItem) {
   CMFCToolBarButton* p = GetButton(iItem);
   if (p == NULL) return FALSE;
   CMFCToolBarMenuButton* pMenu = DYNAMIC_DOWNCAST(CMFCToolBarMenuButton, p);
-  if (pMenu != NULL && pMenu->m_hMenu != NULL) {
-    OnChangeHot(iItem);
-    pMenu->OpenPopupMenu(this);
-    if (::IsWindow(m_hWnd)) OnChangeHot(-1);
+  if (pMenu == NULL || pMenu->m_hMenu == NULL) {
+    _SendCommand(p);
     return TRUE;
   }
-  _SendCommand(p);
+  if (_afxTrackingMenuBar != NULL) return FALSE;
+  HWND hWnd = m_hWnd;
+  DWORD dwThread = ::GetCurrentThreadId();
+  HHOOK hFilter = ::SetWindowsHookEx(WH_MSGFILTER, _MsgFilterHook, NULL, dwThread);
+  HHOOK hCallWnd = ::SetWindowsHookEx(WH_CALLWNDPROC, _CallWndProcHook, NULL, dwThread);
+  _afxTrackingMenuBar = this;
+  m_bNextByKey = FALSE;
+  for (int i = iItem; i >= 0;) {
+    pMenu = DYNAMIC_DOWNCAST(CMFCToolBarMenuButton, GetButton(i));
+    if (pMenu == NULL || pMenu->m_hMenu == NULL) break;
+    m_iOpenItem = i;
+    m_iNextItem = -1;
+    m_bDblClk = FALSE;
+    m_hTopMenu = pMenu->m_hMenu;
+    m_hMenuSel = NULL;
+    m_uSelFlags = 0;
+    OnChangeHot(i);
+    // A menu reached by a key opens with its first item selected.
+    if (m_bNextByKey) PostMessage(WM_KEYDOWN, VK_DOWN, 0);
+    pMenu->OpenPopupMenu(this);
+    if (!::IsWindow(hWnd)) break;
+    if (m_bDblClk) {
+      pMenu->OnDblClk(this);
+      break;
+    }
+    if (pMenu->GetLastCommand() != 0) break;
+    i = m_iNextItem;
+  }
+  _afxTrackingMenuBar = NULL;
+  if (hCallWnd != NULL) ::UnhookWindowsHookEx(hCallWnd);
+  if (hFilter != NULL) ::UnhookWindowsHookEx(hFilter);
+  if (!::IsWindow(hWnd)) return TRUE;
+  m_iOpenItem = -1;
+  OnChangeHot(-1);
   return TRUE;
+}
+
+void CMFCMenuBar::SetMaximizeMode(BOOL bMax, CWnd* pWnd, BOOL bRecalcLayout) {
+  HWND hWndChild = bMax && pWnd != NULL ? pWnd->GetSafeHwnd() : NULL;
+  if (hWndChild == m_hWndMaxChild) return;
+  BOOL bChanged = _RemoveMaximizeButtons();
+  m_hWndMaxChild = hWndChild;
+  if (hWndChild != NULL) {
+    _AddMaximizeButtons();
+    bChanged = TRUE;
+  }
+  if (!bChanged || m_hWnd == NULL) return;
+  AdjustLayout();
+  if (bRecalcLayout && m_pDockSite != NULL && m_pDockSite->GetSafeHwnd() != NULL) m_pDockSite->RecalcLayout();
+}
+
+void CMFCMenuBar::_AddMaximizeButtons() {
+  CWnd* pChild = CWnd::FromHandle(m_hWndMaxChild);
+  // The child's icon: its own, its class's, or the default one.
+  HICON hIcon = (HICON)pChild->SendMessage(WM_GETICON, ICON_SMALL, 0);
+  if (hIcon == NULL) hIcon = (HICON)pChild->SendMessage(WM_GETICON, ICON_BIG, 0);
+  if (hIcon == NULL) hIcon = (HICON)::GetClassLongPtr(m_hWndMaxChild, GCLP_HICONSM);
+  if (hIcon == NULL) hIcon = (HICON)::GetClassLongPtr(m_hWndMaxChild, GCLP_HICON);
+  if (hIcon == NULL) hIcon = ::LoadIcon(NULL, IDI_APPLICATION);
+  CMenu* pSysMenu = pChild->GetSystemMenu(FALSE);
+  CMFCToolBarSystemMenuButton sys(pSysMenu != NULL ? pSysMenu->GetSafeHmenu() : NULL, hIcon);
+  sys.m_hWndChild = m_hWndMaxChild;
+  InsertButton(sys, 0);
+  static const UINT kCommands[] = {SC_MINIMIZE, SC_RESTORE, SC_CLOSE};
+  for (int i = 0; i < 3; i++) {
+    CMFCToolBarMenuButtonsButton button(kCommands[i]);
+    button.m_hWndChild = m_hWndMaxChild;
+    InsertButton(button);
+  }
+}
+
+BOOL CMFCMenuBar::_RemoveMaximizeButtons() {
+  BOOL bRemoved = FALSE;
+  for (int i = GetCount() - 1; i >= 0; i--) {
+    CMFCToolBarButton* p = GetButton(i);
+    if (p->IsKindOf(RUNTIME_CLASS(CMFCToolBarSystemMenuButton)) ||
+        p->IsKindOf(RUNTIME_CLASS(CMFCToolBarMenuButtonsButton))) {
+      RemoveButton(i);
+      bRemoved = TRUE;
+    }
+  }
+  return bRemoved;
+}
+
+CSize CMFCMenuBar::_Layout(BOOL bHorz, BOOL bApply) {
+  CSize size = CMFCToolBar::_Layout(bHorz, bApply);
+  if (!bApply || !bHorz || m_hWndMaxChild == NULL || m_hWnd == NULL) return size;
+  // The child's minimize, restore and close buttons go to the right end.
+  CRect rectClient;
+  GetClientRect(rectClient);
+  int nRight = rectClient.right - m_rectBorders.right;
+  for (int i = GetCount() - 1; i >= 0; i--) {
+    CMFCToolBarButton* p = GetButton(i);
+    if (!p->IsKindOf(RUNTIME_CLASS(CMFCToolBarMenuButtonsButton))) break;
+    CRect r = p->Rect();
+    if (r.right < nRight) r.OffsetRect(nRight - r.right, 0);
+    p->SetRect(r);
+    nRight = r.left;
+  }
+  return size;
+}
+
+BOOL CMFCMenuBar::OnSendCommand(const CMFCToolBarButton* pButton) {
+  const CMFCToolBarMenuButtonsButton* pSys =
+      DYNAMIC_DOWNCAST(CMFCToolBarMenuButtonsButton, const_cast<CMFCToolBarButton*>(pButton));
+  if (pSys == NULL) return CMFCToolBar::OnSendCommand(pButton);
+  if (::IsWindow(pSys->m_hWndChild)) ::PostMessage(pSys->m_hWndChild, WM_SYSCOMMAND, pSys->m_nID, 0);
+  return TRUE;
+}
+
+// ---------------------------------------------------------------------
+// CMFCToolBarSystemMenuButton
+
+IMPLEMENT_SERIAL(CMFCToolBarSystemMenuButton, CMFCToolBarMenuButton, VERSIONABLE_SCHEMA | 1)
+
+CMFCToolBarSystemMenuButton::CMFCToolBarSystemMenuButton()
+    : m_hWndChild(NULL), m_hSysMenuIcon(NULL), m_hSystemMenu(NULL) {
+  m_bMenuMode = TRUE;
+  m_bText = FALSE;
+  m_bImage = FALSE;
+}
+
+CMFCToolBarSystemMenuButton::CMFCToolBarSystemMenuButton(HMENU hSystemMenu, HICON hSystemIcon)
+    : CMFCToolBarSystemMenuButton() {
+  m_hSystemMenu = hSystemMenu;
+  m_hSysMenuIcon = hSystemIcon;
+  // The child's system menu is borrowed; the button never destroys it.
+  m_hMenu = hSystemMenu;
+  m_bOwnMenu = FALSE;
+}
+
+CMFCToolBarSystemMenuButton::~CMFCToolBarSystemMenuButton() {}
+
+void CMFCToolBarSystemMenuButton::CopyFrom(const CMFCToolBarButton& s) {
+  CMFCToolBarMenuButton::CopyFrom(s);
+  const CMFCToolBarSystemMenuButton* pSrc =
+      DYNAMIC_DOWNCAST(CMFCToolBarSystemMenuButton, const_cast<CMFCToolBarButton*>(&s));
+  if (pSrc == NULL) return;
+  m_hSysMenuIcon = pSrc->m_hSysMenuIcon;
+  m_hSystemMenu = pSrc->m_hSystemMenu;
+  m_hWndChild = pSrc->m_hWndChild;
+}
+
+SIZE CMFCToolBarSystemMenuButton::OnCalculateSize(CDC*, const CSize& sizeDefault, BOOL bHorz) {
+  int n = ::GetSystemMetrics(SM_CXSMICON) + 4;
+  return bHorz ? CSize(n, sizeDefault.cy) : CSize(sizeDefault.cx, n);
+}
+
+void CMFCToolBarSystemMenuButton::OnDraw(CDC* pDC, const CRect& rect, CMFCToolBarImages*, BOOL, BOOL, BOOL,
+                                         BOOL, BOOL) {
+  if (m_hSysMenuIcon == NULL) return;
+  int cx = ::GetSystemMetrics(SM_CXSMICON), cy = ::GetSystemMetrics(SM_CYSMICON);
+  ::DrawIconEx(pDC->GetSafeHdc(), rect.left + (rect.Width() - cx) / 2, rect.top + (rect.Height() - cy) / 2,
+               m_hSysMenuIcon, cx, cy, 0, NULL, DI_NORMAL);
+}
+
+BOOL CMFCToolBarSystemMenuButton::OpenPopupMenu(CWnd* pWnd) {
+  if (pWnd == NULL) pWnd = m_pWndParent;
+  if (pWnd == NULL || m_hSystemMenu == NULL || !::IsWindow(m_hWndChild)) return FALSE;
+  CRect rect = m_rect;
+  pWnd->ClientToScreen(rect);
+  m_bDroppedDown = TRUE;
+  // The child owns its system menu, so it updates the items itself.
+  UINT nCmd = (UINT)::TrackPopupMenu(m_hSystemMenu, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RETURNCMD | TPM_LEFTBUTTON,
+                                     rect.left, rect.bottom, 0, m_hWndChild, NULL);
+  m_bDroppedDown = FALSE;
+  m_nLastCommand = nCmd;
+  if (nCmd != 0 && ::IsWindow(m_hWndChild)) ::PostMessage(m_hWndChild, WM_SYSCOMMAND, nCmd, 0);
+  return TRUE;
+}
+
+BOOL CMFCToolBarSystemMenuButton::OnDblClk(CWnd*) {
+  if (::IsWindow(m_hWndChild)) ::PostMessage(m_hWndChild, WM_SYSCOMMAND, SC_CLOSE, 0);
+  return TRUE;
+}
+
+// ---------------------------------------------------------------------
+// CMFCToolBarMenuButtonsButton
+
+IMPLEMENT_SERIAL(CMFCToolBarMenuButtonsButton, CMFCToolBarButton, VERSIONABLE_SCHEMA | 1)
+
+CMFCToolBarMenuButtonsButton::CMFCToolBarMenuButtonsButton() : m_hWndChild(NULL) {
+  m_bText = FALSE;
+  m_bImage = FALSE;
+}
+
+CMFCToolBarMenuButtonsButton::CMFCToolBarMenuButtonsButton(UINT uiCmdId) : CMFCToolBarMenuButtonsButton() {
+  m_nID = uiCmdId;
+}
+
+CMFCToolBarMenuButtonsButton::~CMFCToolBarMenuButtonsButton() {}
+
+void CMFCToolBarMenuButtonsButton::CopyFrom(const CMFCToolBarButton& s) {
+  CMFCToolBarButton::CopyFrom(s);
+  const CMFCToolBarMenuButtonsButton* pSrc =
+      DYNAMIC_DOWNCAST(CMFCToolBarMenuButtonsButton, const_cast<CMFCToolBarButton*>(&s));
+  if (pSrc != NULL) m_hWndChild = pSrc->m_hWndChild;
+}
+
+SIZE CMFCToolBarMenuButtonsButton::OnCalculateSize(CDC*, const CSize& sizeDefault, BOOL bHorz) {
+  CSize size(::GetSystemMetrics(SM_CXMENUSIZE), ::GetSystemMetrics(SM_CYMENUSIZE));
+  if (size.cx <= 0 || size.cx > 24) size = CSize(18, 16);
+  return bHorz ? CSize(size.cx, sizeDefault.cy) : CSize(sizeDefault.cx, size.cx);
+}
+
+void CMFCToolBarMenuButtonsButton::OnDraw(CDC* pDC, const CRect& rect, CMFCToolBarImages*, BOOL, BOOL, BOOL,
+                                          BOOL, BOOL) {
+  UINT uState = m_nID == SC_MINIMIZE ? DFCS_CAPTIONMIN : m_nID == SC_RESTORE ? DFCS_CAPTIONRESTORE : DFCS_CAPTIONCLOSE;
+  if (m_nStyle & TBBS_PRESSED) uState |= DFCS_PUSHED;
+  CRect r = rect;
+  int cy = r.Width() - 2 < r.Height() - 2 ? r.Width() - 2 : r.Height() - 2;
+  r.top += (r.Height() - cy) / 2;
+  r.bottom = r.top + cy;
+  r.DeflateRect(1, 0);
+  pDC->DrawFrameControl(r, DFC_CAPTION, uState);
 }
 
 // ---------------------------------------------------------------------

@@ -132,7 +132,7 @@ static void TestSDI() {
   CHECK(pFrame->m_wndMenuBar.GetHMenu() != NULL);
   CMFCToolBarMenuButton* pView = DYNAMIC_DOWNCAST(CMFCToolBarMenuButton, pFrame->m_wndMenuBar.GetButton(1));
   CHECK(pView != NULL && pView->m_strText == _T("&View"));
-  CHECK(pView != NULL && ::GetMenuItemCount(pView->GetMenu()) == 2);
+  CHECK(pView != NULL && ::GetMenuItemCount(pView->GetMenu()) == 3);
 
   // The toolbar's buttons and separators; the status bar's panes.
   CHECK(pFrame->m_wndToolBar.GetCount() >= 8);
@@ -279,12 +279,21 @@ static void TestSDI() {
 
 class CMDIMainFrame : public CMDIFrameWndEx {
 public:
+  CMDIMainFrame(BOOL bTabs = TRUE) : m_bTabs(bTabs) {}
   CMFCMenuBar m_wndMenuBar;
   CMFCToolBar m_wndToolBar;
+  BOOL m_bTabs;
+  // The popup menus the frame opened, in order.
+  CArray<HMENU, HMENU> m_arOpened;
 
 protected:
+  afx_msg void OnInitMenuPopup(CMenu* pPopupMenu, UINT nIndex, BOOL bSysMenu) {
+    m_arOpened.Add(pPopupMenu->GetSafeHmenu());
+    CMDIFrameWndEx::OnInitMenuPopup(pPopupMenu, nIndex, bSysMenu);
+  }
   afx_msg int OnCreate(LPCREATESTRUCT lpCreateStruct) {
     if (CMDIFrameWndEx::OnCreate(lpCreateStruct) == -1) return -1;
+    if (!m_bTabs) return _CreateBars();
     CMDITabInfo mdiTabParams;
     mdiTabParams.m_style = CMFCTabCtrl::STYLE_3D_ONENOTE;
     mdiTabParams.m_bActiveTabCloseButton = TRUE;
@@ -292,6 +301,9 @@ protected:
     mdiTabParams.m_bAutoColor = TRUE;
     mdiTabParams.m_bDocumentMenu = TRUE;
     EnableMDITabbedGroups(TRUE, mdiTabParams);
+    return _CreateBars();
+  }
+  int _CreateBars() {
     if (!m_wndMenuBar.Create(this)) return -1;
     if (!m_wndToolBar.CreateEx(this, TBSTYLE_FLAT, WS_CHILD | WS_VISIBLE | CBRS_TOP | CBRS_GRIPPER) ||
         !m_wndToolBar.LoadToolBar(IDR_MAINFRAME))
@@ -308,6 +320,7 @@ protected:
 
 BEGIN_MESSAGE_MAP(CMDIMainFrame, CMDIFrameWndEx)
 ON_WM_CREATE()
+ON_WM_INITMENUPOPUP()
 END_MESSAGE_MAP()
 
 static CMDIChildWndEx* NewChild(CMDIMainFrame* pFrame, LPCTSTR lpszTitle) {
@@ -399,6 +412,129 @@ static void TestMDI() {
   TestPump();
 }
 
+// Posts a key to the menu bar; the menu loop reads it.
+static void PostKey(CWnd* pWnd, UINT vk) { pWnd->PostMessage(WM_KEYDOWN, vk, 0); }
+
+// Returns the index of the menu bar item that opens hMenu, or -1.
+static int ItemOfMenu(CMFCMenuBar& bar, HMENU hMenu) {
+  for (int i = 0; i < bar.GetCount(); i++) {
+    CMFCToolBarMenuButton* p = DYNAMIC_DOWNCAST(CMFCToolBarMenuButton, bar.GetButton(i));
+    if (p != NULL && p->GetMenu() == hMenu) return i;
+  }
+  return -1;
+}
+
+static void TestMenuBarTracking() {
+  TestLog("menu bar tracking and the maximized child...");
+  CMDIMainFrame* pFrame = new CMDIMainFrame(FALSE);
+  if (!pFrame->LoadFrame(IDR_MAINFRAME, WS_OVERLAPPEDWINDOW)) {
+    TestLog("LoadFrame failed");
+    g_nFailures++;
+    return;
+  }
+  AfxGetApp()->m_pMainWnd = pFrame;
+  pFrame->SetWindowPos(NULL, 0, 0, 720, 480, SWP_NOZORDER | SWP_NOACTIVATE);
+  pFrame->ShowWindow(SW_SHOW);
+  pFrame->UpdateWindow();
+  TestPump();
+  CMFCMenuBar& bar = pFrame->m_wndMenuBar;
+  CHECK(bar.GetCount() == 3);
+
+  // Right and Left move the open menu along the bar, and wrap at the ends.
+  pFrame->m_arOpened.RemoveAll();
+  PostKey(&bar, VK_RIGHT);
+  PostKey(&bar, VK_RIGHT);
+  PostKey(&bar, VK_RIGHT);
+  PostKey(&bar, VK_LEFT);
+  PostKey(&bar, VK_ESCAPE);
+  bar.OpenItem(0);
+  TestPump();
+  CHECK(pFrame->m_arOpened.GetSize() == 5);
+  if (pFrame->m_arOpened.GetSize() == 5) {
+    CHECK(ItemOfMenu(bar, pFrame->m_arOpened[0]) == 0);
+    CHECK(ItemOfMenu(bar, pFrame->m_arOpened[1]) == 1);
+    CHECK(ItemOfMenu(bar, pFrame->m_arOpened[2]) == 2);
+    CHECK(ItemOfMenu(bar, pFrame->m_arOpened[3]) == 0);
+    CHECK(ItemOfMenu(bar, pFrame->m_arOpened[4]) == 2);
+  }
+
+  // Right on an item with a submenu opens the submenu; Right in the
+  // submenu moves on along the bar.
+  pFrame->m_arOpened.RemoveAll();
+  PostKey(&bar, VK_UP);
+  PostKey(&bar, VK_RIGHT);
+  PostKey(&bar, VK_RIGHT);
+  PostKey(&bar, VK_ESCAPE);
+  bar.OpenItem(1);
+  TestPump();
+  CHECK(pFrame->m_arOpened.GetSize() == 3);
+  if (pFrame->m_arOpened.GetSize() == 3) {
+    CHECK(ItemOfMenu(bar, pFrame->m_arOpened[0]) == 1);
+    CHECK(ItemOfMenu(bar, pFrame->m_arOpened[1]) == -1);
+    CHECK(ItemOfMenu(bar, pFrame->m_arOpened[2]) == 2);
+  }
+
+  // The mouse over another item opens that item's menu.
+  pFrame->m_arOpened.RemoveAll();
+  CPoint pt = bar.GetButton(2)->Rect().CenterPoint();
+  bar.PostMessage(WM_MOUSEMOVE, 0, MAKELPARAM(pt.x, pt.y));
+  PostKey(&bar, VK_ESCAPE);
+  bar.OpenItem(0);
+  TestPump();
+  CHECK(pFrame->m_arOpened.GetSize() == 2);
+  if (pFrame->m_arOpened.GetSize() == 2) CHECK(ItemOfMenu(bar, pFrame->m_arOpened[1]) == 2);
+
+  // A maximized child puts its icon first and its buttons last.
+  CMDIChildWndEx* pChild = NewChild(pFrame, _T("One"));
+  if (pChild == NULL) {
+    pFrame->DestroyWindow();
+    return;
+  }
+  CHECK(bar.GetMaximizedChild() == NULL);
+  pChild->MDIMaximize();
+  TestPump();
+  CHECK(pChild->IsZoomed());
+  CHECK(bar.GetMaximizedChild() == pChild->m_hWnd);
+  CHECK(bar.GetCount() == 7);
+  CHECK(bar.GetButton(0)->IsKindOf(RUNTIME_CLASS(CMFCToolBarSystemMenuButton)));
+  CHECK(bar.GetButton(4)->m_nID == SC_MINIMIZE);
+  CHECK(bar.GetButton(5)->m_nID == SC_RESTORE);
+  CHECK(bar.GetButton(6)->m_nID == SC_CLOSE);
+  CRect rectBar;
+  bar.GetClientRect(rectBar);
+  CRect rectClose = bar.GetButton(6)->Rect();
+  TestLog("bar %d wide, close button %d-%d", rectBar.Width(), rectClose.left, rectClose.right);
+  CHECK(rectClose.right >= rectBar.right - 4);
+  CHECK(bar.GetButton(4)->Rect().left > bar.GetButton(3)->Rect().right);
+  pFrame->RedrawWindow(NULL, NULL, RDW_ALLCHILDREN | RDW_INVALIDATE | RDW_UPDATENOW | RDW_ERASE | RDW_FRAME);
+  TestSaveWindowBitmap(pFrame->m_hWnd, _T("fpframe-maxchild.bmp"));
+
+  // The restore button restores the child, and the buttons go.
+  CPoint ptRestore = bar.GetButton(5)->Rect().CenterPoint();
+  bar.SendMessage(WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(ptRestore.x, ptRestore.y));
+  bar.SendMessage(WM_LBUTTONUP, 0, MAKELPARAM(ptRestore.x, ptRestore.y));
+  TestPump();
+  CHECK(!pChild->IsZoomed());
+  CHECK(bar.GetMaximizedChild() == NULL);
+  CHECK(bar.GetCount() == 3);
+
+  // A double click on the icon, with the system menu open, closes the child.
+  pChild->MDIMaximize();
+  TestPump();
+  CHECK(bar.GetCount() == 7);
+  CPoint ptIcon = bar.GetButton(0)->Rect().CenterPoint();
+  bar.PostMessage(WM_LBUTTONDBLCLK, MK_LBUTTON, MAKELPARAM(ptIcon.x, ptIcon.y));
+  bar.OpenItem(0);
+  TestPump();
+  CHECK(pFrame->MDIGetActive() == NULL);
+  CHECK(bar.GetMaximizedChild() == NULL);
+  CHECK(bar.GetCount() == 3);
+
+  pFrame->DestroyWindow();
+  AfxGetApp()->m_pMainWnd = NULL;
+  TestPump();
+}
+
 // ---------------------------------------------------------------------
 
 class CTestApp : public CWinAppEx {
@@ -409,6 +545,7 @@ public:
     ::InitCommonControls();
     TestSDI();
     TestMDI();
+    TestMenuBarTracking();
     return FALSE;
   }
   virtual int ExitInstance() {

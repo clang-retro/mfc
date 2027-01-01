@@ -9,6 +9,8 @@
 #define __AFXMENUBAR_H__
 
 #include <afxtoolbar.h>
+#include <afxtoolbarmenubuttonsbutton.h>
+#include <afxtoolbarsystemmenubutton.h>
 
 class CMFCMenuBar : public CMFCToolBar {
   DECLARE_SERIAL(CMFCMenuBar)
@@ -30,9 +32,14 @@ public:
   virtual void OnUpdateCmdUI(CFrameWnd* pTarget, BOOL bDisableIfNoHndler);
   // Opens the item whose letter is nChar (Alt+letter); FALSE when none.
   virtual BOOL TranslateChar(UINT nChar);
-  // Opens the menu of item iItem.
+  // Opens the menu of item iItem. While a menu is open, the mouse over
+  // another item, or Left and Right, move the open menu along the bar.
   BOOL OpenItem(int iItem);
-  void SetMaximizeMode(BOOL, CWnd* = NULL, BOOL = TRUE) {}
+  // Shows (bMax) or removes the system menu icon and the minimize, restore
+  // and close buttons of the maximized MDI child pWnd.
+  void SetMaximizeMode(BOOL bMax, CWnd* pWnd = NULL, BOOL bRecalcLayout = TRUE);
+  // The maximized MDI child whose buttons show, or NULL.
+  HWND GetMaximizedChild() const { return m_hWndMaxChild; }
   void SetDefaultMenuResId(UINT uiResId) { m_uiDefMenuResId = uiResId; }
   UINT GetDefaultMenuResId() const { return m_uiDefMenuResId; }
 
@@ -49,8 +56,26 @@ public:
   static BOOL m_bShowAllCommands, m_bRecentlyUsedMenus, m_bHighlightDisabledItems, m_bMenuShadows;
 
 protected:
+  virtual CSize _Layout(BOOL bHorz, BOOL bApply);
+  virtual BOOL OnSendCommand(const CMFCToolBarButton* pButton);
+  // Adds the maximized child's buttons to the items.
+  void _AddMaximizeButtons();
+  // Removes the maximized child's buttons. TRUE when there were any.
+  BOOL _RemoveMaximizeButtons();
+  // The next (nDir 1) or previous (nDir -1) item after iFrom that has a menu.
+  int _NextMenuItem(int iFrom, int nDir) const;
+  static LRESULT CALLBACK _MsgFilterHook(int nCode, WPARAM wParam, LPARAM lParam);
+  static LRESULT CALLBACK _CallWndProcHook(int nCode, WPARAM wParam, LPARAM lParam);
+
   HMENU m_hMenu, m_hDefaultMenu;
   UINT m_uiDefMenuResId;
+  HWND m_hWndMaxChild;
+  // The menu tracking state: the item open now, the item to open next,
+  // the menu that holds the selection, and the selected item's flags.
+  int m_iOpenItem, m_iNextItem;
+  BOOL m_bNextByKey, m_bDblClk;
+  HMENU m_hTopMenu, m_hMenuSel;
+  UINT m_uSelFlags;
 };
 
 #endif  // __AFXMENUBAR_H__
