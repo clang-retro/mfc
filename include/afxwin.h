@@ -24,6 +24,7 @@
 #include <shellapi.h>
 #include <ocidl.h>
 #include <shobjidl.h>
+#include <atlhandler.h>
 #endif
 // The restart manager (MFC 10): what CWinApp::m_dwRestartManagerSupportFlags
 // can hold, and the recovery callback's type (the SDK's, from Vista).
@@ -3159,6 +3160,56 @@ public:
                        onAfterCloseDocument };
   virtual void OnDocumentEvent(DocumentEvent deEvent);
 
+#ifndef _AFX_WIN16
+  // Preview, thumbnail and search handlers (MFC 10). A handler makes
+  // the document, loads it from the shell's stream and asks it for its
+  // preview, its thumbnail or its search chunks through GetAdapter.
+  class CDocumentAdapter;
+  virtual ATL::IDocument* GetAdapter();
+  // Loads the document from a stream: by default OnLoadDocumentFromStream.
+  virtual HRESULT LoadDocumentFromStream(IStream* pStream, DWORD dwGrfMode);
+  // By default reads the stream with Serialize, as OnOpenDocument reads
+  // a file.
+  virtual HRESULT OnLoadDocumentFromStream(IStream* pStream, DWORD grfMode);
+  // The search indexer's chunks: InitializeSearchContent makes them with
+  // SetChunkValue, which takes ownership of each.
+  virtual void InitializeSearchContent();
+  virtual void BeginReadChunks();
+  virtual BOOL ReadNextChunkValue(ATL::IFilterChunkValue** ppValue);
+  virtual BOOL SetChunkValue(ATL::IFilterChunkValue* pValue);
+  virtual POSITION FindChunk(REFCLSID guid, DWORD pid);
+  virtual void RemoveChunk(REFCLSID guid, DWORD pid);
+  virtual void ClearChunkList();
+  // A bitmap of cx by cx pixels that OnDrawThumbnail draws.
+  virtual BOOL GetThumbnail(UINT cx, HBITMAP* phbmp, DWORD* pdwAlpha);
+  virtual void OnDrawThumbnail(CDC& dc, LPRECT lprcBounds);
+  // The preview handler's focus and keys.
+  virtual HRESULT OnPreviewHandlerQueryFocus(HWND* phwnd);
+  virtual HRESULT OnPreviewHandlerTranslateAccelerator(MSG* pmsg);
+  virtual BOOL OnCreatePreviewFrame();
+  // The handler is done with the document. By default it deletes it.
+  virtual void OnUnloadHandler();
+  // The host's colors and font for the rich preview changed.
+  virtual void OnRichPreviewBackColorChanged();
+  virtual void OnRichPreviewTextColorChanged();
+  virtual void OnBeforeRichPreviewFontChanged();
+  virtual void OnRichPreviewFontChanged();
+  virtual void OnRichPreviewSiteChanged();
+  // TRUE when a handler made the document, not the application.
+  BOOL IsSearchAndOrganizeHandler() const {
+    return m_bPreviewHandlerMode || m_bSearchMode || m_bGetThumbnailMode;
+  }
+  BOOL m_bGetThumbnailMode;    // a thumbnail handler made the document
+  BOOL m_bPreviewHandlerMode;  // a preview handler made the document
+  BOOL m_bSearchMode;          // a search filter made the document
+  COLORREF m_clrRichPreviewBackColor;
+  COLORREF m_clrRichPreviewTextColor;
+  CFont m_lfRichPreviewFont;
+  ATL::IDocument* m_pDocumentAdapter;  // made by GetAdapter
+  CPtrList m_lstChunks;                // the IFilterChunkValue objects
+  POSITION m_posReadChunk;
+#endif
+
   CString m_strTitle;
   CString m_strPathName;
   CDocTemplate* m_pDocTemplate;
@@ -3176,6 +3227,90 @@ public:
   friend class CDocTemplate;
   DECLARE_MESSAGE_MAP()
 };
+
+#ifndef _AFX_WIN16
+// A chunk of a document for the search indexer (MFC 10): a text or a
+// property value and the property's key. The Set*Value functions give
+// the value and the key; chunkType is CHUNK_TEXT for text that the
+// indexer reads with IFilter::GetText, CHUNK_VALUE for a value.
+class CMFCFilterChunkValueImpl : public ATL::IFilterChunkValue {
+public:
+  CMFCFilterChunkValueImpl();
+  virtual ~CMFCFilterChunkValueImpl();
+
+  virtual void Clear();
+  virtual BOOL IsValid() const;
+  virtual HRESULT CopyChunk(STAT_CHUNK* pStatChunk);
+  virtual CHUNKSTATE GetChunkType() const { return m_chunk.flags; }
+  virtual REFGUID GetChunkGUID() const { return m_chunk.attribute.guidPropSet; }
+  virtual DWORD GetChunkPID() const { return m_chunk.attribute.psProperty.propid; }
+  virtual CString& GetString() { return m_strValue; }
+  virtual HRESULT GetValue(PROPVARIANT** ppPropVariant);
+  virtual PROPVARIANT GetValueNoAlloc() { return m_propVariant; }
+  virtual void CopyFrom(IFilterChunkValue* pValue);
+
+#define _AFX_CHUNK_ARGS                                                                 \
+  CHUNKSTATE chunkType = CHUNK_VALUE, LCID locale = 0, DWORD cwcLenSource = 0, DWORD cwcStartSource = 0, \
+      CHUNK_BREAKTYPE chunkBreakType = CHUNK_NO_BREAK
+  HRESULT SetBoolValue(REFPROPERTYKEY pkey, BOOL bVal, _AFX_CHUNK_ARGS);
+  HRESULT SetBoolValue(REFPROPERTYKEY pkey, VARIANT_BOOL bVal, _AFX_CHUNK_ARGS);
+  HRESULT SetDwordValue(REFPROPERTYKEY pkey, DWORD dwVal, _AFX_CHUNK_ARGS);
+  HRESULT SetFileTimeValue(REFPROPERTYKEY pkey, FILETIME dtVal, _AFX_CHUNK_ARGS);
+  HRESULT SetInt64Value(REFPROPERTYKEY pkey, __int64 nVal, _AFX_CHUNK_ARGS);
+  HRESULT SetIntValue(REFPROPERTYKEY pkey, int nVal, _AFX_CHUNK_ARGS);
+  HRESULT SetLongValue(REFPROPERTYKEY pkey, long lVal, _AFX_CHUNK_ARGS);
+  HRESULT SetSystemTimeValue(REFPROPERTYKEY pkey, const SYSTEMTIME& systemTime, _AFX_CHUNK_ARGS);
+  HRESULT SetTextValue(REFPROPERTYKEY pkey, LPCTSTR pszValue, _AFX_CHUNK_ARGS);
+
+protected:
+  // Clears the value and sets the chunk's key, type and place.
+  HRESULT SetChunk(REFPROPERTYKEY pkey, _AFX_CHUNK_ARGS);
+#undef _AFX_CHUNK_ARGS
+  STAT_CHUNK m_chunk;
+  PROPVARIANT m_propVariant;
+  CString m_strValue;
+};
+
+// The window of a rich preview (MFC 10) in the preview handler's host.
+// With a CCreateContext whose m_pNewViewClass is set, Create makes that
+// view in it for the document; DoPaint fills the rest with the host's
+// background color. Destroy destroys the window and deletes the object.
+class CMFCPreviewCtrlImpl : public CWnd, public ATL::IPreviewCtrl {
+  DECLARE_DYNAMIC(CMFCPreviewCtrlImpl)
+public:
+  CMFCPreviewCtrlImpl();
+  virtual ~CMFCPreviewCtrlImpl();
+
+  virtual BOOL Create(HWND hWndParent, const RECT* prc);
+  virtual BOOL Create(HWND hWndParent, const RECT* prc, CCreateContext* pContext);
+  virtual void Destroy();
+  virtual void SetHost(HWND hWndParent);
+  virtual void Focus();
+  virtual void Redraw();
+  virtual void SetRect(const RECT* prc, BOOL bRedraw);
+  virtual void SetPreviewVisuals(COLORREF clrBack, COLORREF clrText, const LOGFONTW* plf);
+  virtual void SetDocument(ATL::IDocument* pDocument) { m_pDocument = pDocument; }
+  ATL::IDocument* GetDocument() { return m_pDocument; }
+  // The view that Create made, or NULL.
+  CView* GetView() const { return m_pView; }
+
+protected:
+  virtual void DoPaint(CPaintDC* pDC);
+  virtual void PostNcDestroy();
+  // The CDocument behind m_pDocument, or NULL.
+  CDocument* _GetMFCDocument() const;
+  COLORREF m_clrBackColor;
+  COLORREF m_clrTextColor;
+  CFont m_font;
+  ATL::IDocument* m_pDocument;
+  CView* m_pView;
+
+  afx_msg void OnPaint();
+  afx_msg BOOL OnEraseBkgnd(CDC* pDC);
+  afx_msg void OnSize(UINT nType, int cx, int cy);
+  DECLARE_MESSAGE_MAP()
+};
+#endif
 
 class CDocTemplate : public CCmdTarget {
   DECLARE_DYNAMIC(CDocTemplate)

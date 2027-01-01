@@ -240,3 +240,12 @@
   screen. A program or a test sends them with WinportSendGesture and
   WinportSendTouch. CWnd::OnGestureRotate gets the angle from the
   start of the gesture, as Windows gives it.
+* The preview, thumbnail and search handlers do not have the
+  application wizard's registration and DLL code. A handler class gives
+  its document in CreateDocument and its control in
+  CreatePreviewControl, and lists its interfaces with the
+  ATL_PREVIEW_HANDLER_ENTRIES, ATL_THUMBNAIL_PROVIDER_ENTRIES or
+  ATL_SEARCH_FILTER_ENTRIES macro. ATL::IDocument::OnUnload tells the
+  document that the handler is done; CDocument then deletes itself
+  (OnUnloadHandler). CSearchFilterImpl does not use the attributes
+  that IFilter::Init gives, and BindRegion gives E_NOTIMPL.

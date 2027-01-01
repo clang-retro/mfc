@@ -140,6 +140,26 @@
   to the shell's recent documents under the application ID. Before
   Windows 7 the calls do nothing; so do they without a taskbar, on the
   portable layer.
+* Preview, thumbnail and search handlers (MFC 10): CDocument's
+  GetAdapter (the document as `ATL::IDocument`), LoadDocumentFromStream
+  and OnLoadDocumentFromStream (Serialize reads the shell's stream),
+  the search chunks (InitializeSearchContent, SetChunkValue,
+  BeginReadChunks, ReadNextChunkValue, FindChunk, RemoveChunk and
+  ClearChunkList), GetThumbnail and OnDrawThumbnail, the rich preview's
+  colors and font (m_clrRichPreviewBackColor, m_clrRichPreviewTextColor,
+  m_lfRichPreviewFont and the OnRichPreview*Changed handlers) and
+  OnUnloadHandler; CMFCFilterChunkValueImpl (a text or a property value
+  and its key); and CMFCPreviewCtrlImpl (the preview's window, with the
+  view of a CCreateContext). `atlhandler.h` has the interfaces
+  IDocument, IFilterChunkValue and IPreviewCtrl; `atlhandlerimpl.h` has
+  the COM handlers CPreviewHandlerImpl (IPreviewHandler,
+  IPreviewHandlerVisuals, IOleWindow, IObjectWithSite),
+  CThumbnailProviderImpl (IThumbnailProvider) and CSearchFilterImpl
+  (IFilter), each with IInitializeWithStream, and the
+  ATL_*_ENTRIES macros for their COM maps. The portable layer has the
+  headers that they use: `propidl.h` (PROPVARIANT, PropVariantClear,
+  PropVariantCopy), `filter.h`, `thumbcache.h`, `propkey.h` and the
+  handler interfaces in `shobjidl.h`.
 * Gestures and touch (MFC 10): CGestureConfig (the gestures that a
   window wants and blocks, with the system's defaults);
   CWnd::SetGestureConfig, GetGestureConfig and GetCurrentGestureInfo;

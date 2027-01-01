@@ -17,9 +17,20 @@ CDocument::CDocument() {
   m_bModified = FALSE;
   m_bAutoDelete = TRUE;
   m_bEmbedded = FALSE;
+#ifndef _AFX_WIN16
+  m_bGetThumbnailMode = m_bPreviewHandlerMode = m_bSearchMode = FALSE;
+  m_clrRichPreviewBackColor = ::GetSysColor(COLOR_WINDOW);
+  m_clrRichPreviewTextColor = ::GetSysColor(COLOR_WINDOWTEXT);
+  m_pDocumentAdapter = NULL;
+  m_posReadChunk = NULL;
+#endif
 }
 
 CDocument::~CDocument() {
+#ifndef _AFX_WIN16
+  ClearChunkList();
+  delete m_pDocumentAdapter;
+#endif
   if (m_pDocTemplate != NULL) m_pDocTemplate->RemoveDocument(this);
 }
 

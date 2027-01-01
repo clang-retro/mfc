@@ -10,7 +10,7 @@ when there is no display. For a Linux or macOS target it builds `core`,
 `autotest`, `srvtest`, `atlwintest`, `atltest`, `conntest`, `ctltest`,
 `wltest`, `dragtest`, `daotest`, `dvtest`, `htmltest`, `atlctltest`,
 `atlutiltest`, `cdlgtest`, `vistatest`, `fptest`, `fpctrltest`, `fpframetest`,
-`fpribbontest`, `fpribbonxmltest`, `fpwidgettest`, `fppanetest`, `fpdialogtest`, `win7test`, `rmtest`, `iotest`, `dpitest`, `imetest`, `audiotest`,
+`fpribbontest`, `fpribbonxmltest`, `fpwidgettest`, `fppanetest`, `fpdialogtest`, `win7test`, `handlertest`, `rmtest`, `iotest`, `dpitest`, `imetest`, `audiotest`,
 `wtltest`, `sstest` and `hlptest` against
 the portable layer, and `exttest`, `core`, `sditest`,
 `dlgtest` and `dlltest` again with the shared libraries
@@ -527,6 +527,17 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
   does not come, the zoom delta and the pan points, the rotate angle, a
   gesture that the handler does not take, and touch only after
   RegisterTouchWindow.
+* `handlertest` (Windows, Linux, macOS and Haiku): the shell's handlers.
+  CMFCFilterChunkValueImpl with each type of value; a document's chunks
+  (a value takes the place of the value of its key, RemoveChunk,
+  ClearChunkList, and OnUnload frees the document); a CSearchFilterImpl
+  COM object that loads the document from a stream and gives its text in
+  two parts and its title as a value; a CThumbnailProviderImpl that
+  gives a bitmap that OnDrawThumbnail drew; and a CPreviewHandlerImpl
+  in a host window: the control and its view fill the rectangle, get the
+  host's colors and font, move with SetRect, take the focus, give keys
+  to the host's IPreviewHandlerFrame, and go away with the document on
+  Unload. It saves a picture of the preview.
 * `rmtest` (Windows, Linux and macOS): the restart manager. An MDI
   program with every AFX_RESTART_MANAGER_* flag: the
   `/RestartByRestartManager:<id>` command line, the data recovery
