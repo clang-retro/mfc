@@ -7,6 +7,7 @@
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#include "gdi.h"
 #include "user.h"
 
 #include <commctrl.h>
@@ -90,6 +91,7 @@ bool ReadBitmap(HBITMAP b, int* w, int* h, std::vector<DWORD>* px, bool* alpha) 
   int got = GetDIBits(dc, b, 0, bm.bmHeight, px->data(), &bi, DIB_RGB_COLORS);
   ReleaseDC(NULL, dc);
   if (!got) return false;
+  for (DWORD& p : *px) p = DibPixel(p);
   *alpha = false;
   if (bm.bmBitsPixel == 32)
     for (DWORD p : *px)
@@ -161,7 +163,7 @@ std::vector<DWORD> FromIcon(ImageList* il, HICON icon) {
   const DWORD* onBlack = (const DWORD*)bits[0];
   const DWORD* onWhite = (const DWORD*)bits[1];
   for (int i = 0; i < cx * cy; i++) {
-    DWORD b = onBlack[i], w = onWhite[i];
+    DWORD b = DibPixel(onBlack[i]), w = DibPixel(onWhite[i]);
     int diff = (int)((w >> 8) & 0xFF) - (int)((b >> 8) & 0xFF);
     int a = 255 - std::max(0, diff);
     DWORD c = 0;
@@ -241,7 +243,7 @@ void Blit(ImageList* il, int i, HDC dc, int x, int y, int cx, int cy, int sx, in
       }
       // Premultiplied for AlphaBlend.
       auto pm = [&](int shift) { return (DWORD)(((c >> shift) & 0xFF) * a / 255) << shift; };
-      out[(size_t)yy * cx + xx] = ((DWORD)a << 24) | pm(16) | pm(8) | pm(0);
+      out[(size_t)yy * cx + xx] = DibPixel(((DWORD)a << 24) | pm(16) | pm(8) | pm(0));
     }
   HGDIOBJ old = SelectObject(mem, bm);
   if (style & ILD_ROP) {
@@ -437,7 +439,7 @@ HICON WINAPI ImageList_GetIcon(HIMAGELIST h_, int i, UINT style){
       int a = useAlpha ? (int)(p >> 24) : 255;
       if (blend && a) p = Mix(p, GetSysColor(COLOR_HIGHLIGHT), blend);
       if (a < 128) mask[(size_t)y * stride + x / 8] |= (BYTE)(0x80 >> (x % 8));
-      px[(size_t)y * h->cx + x] = a ? ((p & 0xFFFFFF) | ((DWORD)a << 24)) : 0;
+      px[(size_t)y * h->cx + x] = a ? DibPixel((p & 0xFFFFFF) | ((DWORD)a << 24)) : 0;
     }
   HBITMAP mono = CreateBitmap(h->cx, h->cy, 1, 1, mask.data());
   ICONINFO ii = {TRUE, 0, 0, mono, color};
@@ -549,7 +551,7 @@ BOOL WINAPI ImageList_GetImageInfo(HIMAGELIST h_, int i, IMAGEINFO* info){
         for (int x = 0; x < h->cx; x++) {
           DWORD p = h->images[k][(size_t)y * h->cx + x];
           int sx = k * h->cx + x;
-          ((DWORD*)bits)[(size_t)y * w + sx] = p & 0xFFFFFF;
+          ((DWORD*)bits)[(size_t)y * w + sx] = DibPixel(p & 0xFFFFFF);
           if (h->Masked() && (p >> 24) < 128) mask[(size_t)y * stride + sx / 8] |= (BYTE)(0x80 >> (sx % 8));
         }
   h->infoMask = h->Masked() ? CreateBitmap(w, h->cy, 1, 1, mask.data()) : NULL;
@@ -724,7 +726,7 @@ BOOL WINAPI ImageList_Write(HIMAGELIST il_, LPSTREAM s){
         DWORD p = il->images[k][(size_t)y * il->cx + x];
         int sx = (k % kAcross) * il->cx + x, sy = (k / kAcross) * il->cy + y;
         int row = h - 1 - sy;  // bottom-up
-        px[(size_t)row * w + sx] = p;
+        px[(size_t)row * w + sx] = DibPixel(p);
         if ((p >> 24) >= 128) mask[(size_t)row * stride + sx / 8] &= (BYTE)~(0x80 >> (sx % 8));
       }
   if (!WriteBmp(s, w, h, 32, px.data(), px.size() * 4)) return FALSE;

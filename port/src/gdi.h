@@ -23,6 +23,19 @@ struct Window;
 inline DWORD ToPixel(COLORREF c) { return ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >> 16) & 0xFF); }
 inline COLORREF ToColor(DWORD p) { return ((p & 0xFF) << 16) | (p & 0xFF00) | ((p >> 16) & 0xFF); }
 
+// Converts a 32-bit DIB pixel between its form in memory and the number
+// 0xAARRGGBB. A DIB keeps the bytes in the order blue, green, red, alpha
+// on all processors, so a big-endian processor must swap them.
+//   v: the pixel as a DWORD read from DIB memory, or the number to write there.
+// Returns the other form. The conversion is its own inverse.
+inline DWORD DibPixel(DWORD v) {
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+  return __builtin_bswap32(v);
+#else
+  return v;
+#endif
+}
+
 // A block of 32-bit pixels to draw on.
 struct Pixels {
   DWORD* row0 = NULL;
