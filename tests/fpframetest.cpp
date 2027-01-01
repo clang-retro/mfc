@@ -317,10 +317,12 @@ public:
   BOOL m_bTabs;
   // The popup menus the frame opened, in order.
   CArray<HMENU, HMENU> m_arOpened;
+  CArray<int, int> m_arItemCounts;
 
 protected:
   afx_msg void OnInitMenuPopup(CMenu* pPopupMenu, UINT nIndex, BOOL bSysMenu) {
     m_arOpened.Add(pPopupMenu->GetSafeHmenu());
+    m_arItemCounts.Add(pPopupMenu->GetMenuItemCount());
     CMDIFrameWndEx::OnInitMenuPopup(pPopupMenu, nIndex, bSysMenu);
   }
   afx_msg int OnCreate(LPCREATESTRUCT lpCreateStruct) {
@@ -515,6 +517,68 @@ static void TestMenuBarTracking() {
   TestPump();
   CHECK(pFrame->m_arOpened.GetSize() == 2);
   if (pFrame->m_arOpened.GetSize() == 2) CHECK(ItemOfMenu(bar, pFrame->m_arOpened[1]) == 2);
+
+  // The usage counts, kept in an archive and read back.
+  CMFCToolBar::ResetAllUsageCounts();
+  CHECK(!CMFCToolBar::m_UsageCount.HasEnoughInformation());
+  CHECK(CMFCCmdUsageCount::SetOptions(5, 20));
+  for (int i = 0; i < 9; i++) CMFCToolBar::AddCommandUsage(ID_FILE_NEW);
+  CMFCToolBar::AddCommandUsage(ID_VIEW_TOOLBAR);
+  CMFCToolBar::AddCommandUsage(SC_CLOSE);  // not counted
+  CHECK(CMFCToolBar::m_UsageCount.GetCount(ID_FILE_NEW) == 9);
+  CHECK(CMFCToolBar::m_UsageCount.HasEnoughInformation());
+  CHECK(!CMFCToolBar::IsCommandRarelyUsed(ID_FILE_NEW));
+  CHECK(CMFCToolBar::IsCommandRarelyUsed(ID_APP_EXIT));
+  CHECK(CMFCToolBar::IsCommandRarelyUsed(ID_VIEW_TOOLBAR));
+  {
+    CMemFile file;
+    {
+      CArchive ar(&file, CArchive::store);
+      CMFCToolBar::m_UsageCount.Serialize(ar);
+    }
+    file.SeekToBegin();
+    CMFCCmdUsageCount copy;
+    CArchive ar(&file, CArchive::load);
+    copy.Serialize(ar);
+    CHECK(copy.GetCount(ID_FILE_NEW) == 9 && copy.GetCount(ID_VIEW_TOOLBAR) == 1 && copy.HasEnoughInformation());
+  }
+
+  // Personalized menus: the File menu first shows New and "More
+  // Commands"; that item shows the whole menu.
+  CMFCMenuBar::SetRecentlyUsedMenus(TRUE);
+  pFrame->m_arOpened.RemoveAll();
+  pFrame->m_arItemCounts.RemoveAll();
+  PostKey(&bar, VK_UP);
+  PostKey(&bar, VK_RETURN);
+  PostKey(&bar, VK_ESCAPE);
+  bar.OpenItem(0);
+  TestPump();
+  for (int i = 0; i < pFrame->m_arItemCounts.GetSize(); i++) TestLog("opened %d items", pFrame->m_arItemCounts[i]);
+  CHECK(pFrame->m_arItemCounts.GetSize() == 2);
+  if (pFrame->m_arItemCounts.GetSize() == 2) {
+    CHECK(pFrame->m_arItemCounts[0] == 3);
+    CHECK(pFrame->m_arItemCounts[1] == 2);
+  }
+  // A basic command always shows, and the rare one in a submenu goes.
+  CMFCToolBar::AddBasicCommand(ID_APP_EXIT);
+  pFrame->m_arOpened.RemoveAll();
+  pFrame->m_arItemCounts.RemoveAll();
+  PostKey(&bar, VK_ESCAPE);
+  bar.OpenItem(0);
+  TestPump();
+  CHECK(pFrame->m_arItemCounts.GetSize() == 1 && pFrame->m_arItemCounts[0] == 2);
+  pFrame->m_arItemCounts.RemoveAll();
+  PostKey(&bar, VK_ESCAPE);
+  bar.OpenItem(1);
+  TestPump();
+  // View: each command is rare (Toolbar ran once in ten runs), so only
+  // "More Commands" shows.
+  CHECK(pFrame->m_arItemCounts.GetSize() == 1 && pFrame->m_arItemCounts[0] == 1);
+  CMFCMenuBar::SetRecentlyUsedMenus(FALSE);
+  CList<UINT, UINT> lstNone;
+  CMFCToolBar::SetBasicCommands(lstNone);
+  CMFCToolBar::ResetAllUsageCounts();
+  CMFCCmdUsageCount::SetOptions(0, 5);
 
   // A maximized child puts its icon first and its buttons last.
   CMDIChildWndEx* pChild = NewChild(pFrame, _T("One"));

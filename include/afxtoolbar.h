@@ -16,6 +16,15 @@
 #include <afxtoolbarmenubutton.h>
 #include <afxtoolbarcomboboxbutton.h>
 #include <afxtempl.h>
+#include <afxcmdusagecount.h>
+
+// The resources of a toolbar's images, for LoadToolBarEx.
+class CMFCToolBarInfo {
+public:
+  CMFCToolBarInfo();
+  UINT m_uiColdResID, m_uiHotResID, m_uiLargeColdResID, m_uiLargeHotResID, m_uiLargeDisabledResID;
+  UINT m_uiMenuResID, m_uiMenuDisabledResID, m_uiDisabledResID;
+};
 
 // Sent to the frame for a new user toolbar, and when the user resets one.
 extern UINT AFX_WM_CREATETOOLBAR;
@@ -49,7 +58,7 @@ public:
   // ----- Loading.
   virtual BOOL LoadToolBar(UINT uiResID, UINT uiColdResID = 0, UINT uiMenuResID = 0, BOOL bLocked = FALSE,
                            UINT uiDisabledResID = 0, UINT uiMenuDisabledResID = 0, UINT uiHotResID = 0);
-  virtual BOOL LoadToolBarEx(UINT uiToolbarResID, void* params, BOOL bLocked = FALSE);
+  virtual BOOL LoadToolBarEx(UINT uiToolbarResID, CMFCToolBarInfo& params, BOOL bLocked = FALSE);
   virtual BOOL LoadBitmap(UINT uiResID, UINT uiColdResID = 0, UINT uiMenuResID = 0, BOOL bLocked = FALSE,
                           UINT uiDisabledResID = 0, UINT uiMenuDisabledResID = 0);
   BOOL SetButtons(const UINT* lpIDArray, int nIDCount, BOOL bRemapImages = TRUE);
@@ -156,6 +165,12 @@ public:
   static void AFXAPI SetLargeIcons(BOOL bLargeIcons = TRUE) { m_bLargeIcons = bLargeIcons; }
   static BOOL AFXAPI IsLargeIcons() { return m_bLargeIcons; }
   static BOOL AFXAPI GetDroppedDownMenu(int* = NULL) { return FALSE; }
+  // Counts a run of uiCommand for the personalized menus.
+  static BOOL AFXAPI AddCommandUsage(UINT uiCommand);
+  // TRUE when the counts say uiCmd runs rarely (basic commands never do).
+  static BOOL AFXAPI IsCommandRarelyUsed(UINT uiCmd);
+  static void AFXAPI ResetAllUsageCounts() { m_UsageCount.Reset(); }
+  static CMFCCmdUsageCount m_UsageCount;
 
   static CMFCToolBarImages m_Images, m_ColdImages, m_DisabledImages, m_MenuImages, m_DisabledMenuImages;
   static CMFCToolBarImages* m_pUserImages;

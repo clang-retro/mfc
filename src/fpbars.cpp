@@ -533,6 +533,56 @@ static HMENU _AfxCopyMenu(HMENU hMenu) {
   return hCopy;
 }
 
+// Removes the rarely used commands from a menu, and the separators and
+// submenus that are then empty or doubled. Returns TRUE when any went.
+static BOOL _AfxRemoveRareCommands(HMENU hMenu) {
+  BOOL bRemoved = FALSE;
+  for (int i = ::GetMenuItemCount(hMenu) - 1; i >= 0; i--) {
+    HMENU hSub = ::GetSubMenu(hMenu, i);
+    if (hSub != NULL) {
+      if (_AfxRemoveRareCommands(hSub)) bRemoved = TRUE;
+      if (::GetMenuItemCount(hSub) == 0) ::DeleteMenu(hMenu, i, MF_BYPOSITION);
+      continue;
+    }
+    UINT uID = ::GetMenuItemID(hMenu, i);
+    if (!(::GetMenuState(hMenu, i, MF_BYPOSITION) & MF_SEPARATOR) && CMFCToolBar::IsCommandRarelyUsed(uID)) {
+      ::DeleteMenu(hMenu, i, MF_BYPOSITION);
+      bRemoved = TRUE;
+    }
+  }
+  // No separator first, last, or after another.
+  BOOL bPrevSeparator = TRUE;
+  for (int i = 0; i < ::GetMenuItemCount(hMenu);) {
+    BOOL bSeparator = (::GetMenuState(hMenu, i, MF_BYPOSITION) & MF_SEPARATOR) != 0 && ::GetSubMenu(hMenu, i) == NULL;
+    BOOL bLast = i == ::GetMenuItemCount(hMenu) - 1;
+    if (bSeparator && (bPrevSeparator || bLast)) {
+      ::DeleteMenu(hMenu, i, MF_BYPOSITION);
+      continue;
+    }
+    bPrevSeparator = bSeparator;
+    i++;
+  }
+  return bRemoved;
+}
+
+// The command of the item that shows the whole menu again. The frame's
+// update handlers leave commands from 0xF000 on enabled.
+static const UINT kExpandMenuCmd = 0xFFF0;
+
+// The personalized menu: a copy of hMenu without its rarely used
+// commands, and an item that shows them all. NULL when none is rare.
+static HMENU _AfxPersonalizedMenu(HMENU hMenu) {
+  if (!CMFCMenuBar::IsRecentlyUsedMenus() || !CMFCToolBar::m_UsageCount.HasEnoughInformation()) return NULL;
+  HMENU hCopy = _AfxCopyMenu(hMenu);
+  if (!_AfxRemoveRareCommands(hCopy)) {
+    ::DestroyMenu(hCopy);
+    return NULL;
+  }
+  if (::GetMenuItemCount(hCopy) > 0) ::AppendMenu(hCopy, MF_SEPARATOR, 0, NULL);
+  ::AppendMenu(hCopy, MF_STRING, kExpandMenuCmd, _T("&More Commands"));
+  return hCopy;
+}
+
 CMFCToolBarMenuButton::CMFCToolBarMenuButton()
     : m_bDrawDownArrow(TRUE), m_bMenuMode(FALSE), m_bClickedOnMenu(FALSE), m_bMenuOnly(FALSE), m_hMenu(NULL),
       m_bOwnMenu(FALSE), m_bDroppedDown(FALSE), m_pWndMessage(NULL), m_nLastCommand(0) {}
@@ -593,9 +643,17 @@ BOOL CMFCToolBarMenuButton::OpenPopupMenu(CWnd* pWnd) {
   pWnd->InvalidateRect(m_rect);
   pWnd->UpdateWindow();
   // The frame owns the menu, so its items get their command UI and prompts.
-  UINT nCmd = (UINT)::TrackPopupMenu(m_hMenu, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RETURNCMD | TPM_LEFTBUTTON,
-                                     bHorz ? rect.left : rect.right, bHorz ? rect.bottom : rect.top, 0,
-                                     pTarget->GetSafeHwnd(), NULL);
+  // A menu bar's menu first shows only the commands used often.
+  HMENU hShort = m_bMenuMode ? _AfxPersonalizedMenu(m_hMenu) : NULL;
+  UINT nCmd = 0;
+  for (HMENU hTrack = hShort != NULL ? hShort : m_hMenu; hTrack != NULL;) {
+    nCmd = (UINT)::TrackPopupMenu(hTrack, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RETURNCMD | TPM_LEFTBUTTON,
+                                  bHorz ? rect.left : rect.right, bHorz ? rect.bottom : rect.top, 0,
+                                  pTarget->GetSafeHwnd(), NULL);
+    hTrack = hTrack == hShort && nCmd == kExpandMenuCmd ? m_hMenu : NULL;
+  }
+  if (hShort != NULL) ::DestroyMenu(hShort);
+  if (nCmd != 0) CMFCToolBar::AddCommandUsage(nCmd);
   m_bDroppedDown = FALSE;
   m_nStyle &= ~TBBS_PRESSED;
   m_nLastCommand = nCmd;
@@ -1168,8 +1226,18 @@ BOOL CMFCToolBar::LoadToolBar(UINT uiResID, UINT, UINT, BOOL bLocked, UINT, UINT
   return TRUE;
 }
 
-BOOL CMFCToolBar::LoadToolBarEx(UINT uiToolbarResID, void*, BOOL bLocked) {
-  return LoadToolBar(uiToolbarResID, 0, 0, bLocked);
+CMFCToolBarInfo::CMFCToolBarInfo()
+    : m_uiColdResID(0), m_uiHotResID(0), m_uiLargeColdResID(0), m_uiLargeHotResID(0), m_uiLargeDisabledResID(0),
+      m_uiMenuResID(0), m_uiMenuDisabledResID(0), m_uiDisabledResID(0) {}
+
+BOOL CMFCToolBar::LoadToolBarEx(UINT uiToolbarResID, CMFCToolBarInfo& params, BOOL bLocked) {
+  // With large icons, the large images when there are any.
+  UINT uiHot = m_bLargeIcons && params.m_uiLargeHotResID != 0 ? params.m_uiLargeHotResID : params.m_uiHotResID;
+  UINT uiCold = m_bLargeIcons && params.m_uiLargeColdResID != 0 ? params.m_uiLargeColdResID : params.m_uiColdResID;
+  UINT uiDisabled =
+      m_bLargeIcons && params.m_uiLargeDisabledResID != 0 ? params.m_uiLargeDisabledResID : params.m_uiDisabledResID;
+  return LoadToolBar(uiToolbarResID, uiCold, params.m_uiMenuResID, bLocked, uiDisabled, params.m_uiMenuDisabledResID,
+                     uiHot);
 }
 
 BOOL CMFCToolBar::LoadBitmap(UINT uiResID, UINT, UINT, BOOL bLocked, UINT, UINT) {
@@ -1553,6 +1621,7 @@ void CMFCToolBar::_SendCommand(CMFCToolBarButton* pButton) {
   CWnd* pTarget = m_bRouteCommandsViaFrame ? _AfxBarCommandWnd(this) : GetOwner();
   if (pTarget == NULL) return;
   pTarget->SendMessage(WM_SETMESSAGESTRING, AFX_IDS_IDLEMESSAGE);
+  AddCommandUsage(pButton->m_nID);
   pTarget->SendMessage(WM_COMMAND, MAKEWPARAM(pButton->m_nID, 0), 0);
 }
 
@@ -1843,6 +1912,85 @@ void AFXAPI CMFCToolBar::AddBasicCommand(UINT uiCmd) {
 }
 
 BOOL AFXAPI CMFCToolBar::IsBasicCommand(UINT uiCmd) { return m_lstBasicCommands.Find(uiCmd) != NULL; }
+
+CMFCCmdUsageCount CMFCToolBar::m_UsageCount;
+
+BOOL AFXAPI CMFCToolBar::AddCommandUsage(UINT uiCommand) {
+  m_UsageCount.AddCmd(uiCommand);
+  return TRUE;
+}
+
+BOOL AFXAPI CMFCToolBar::IsCommandRarelyUsed(UINT uiCmd) {
+  if (uiCmd == 0 || uiCmd == (UINT)-1 || IsBasicCommand(uiCmd) || !m_UsageCount.HasEnoughInformation()) return FALSE;
+  return !m_UsageCount.IsFreqeuntlyUsedCmd(uiCmd);
+}
+
+// ---------------------------------------------------------------------
+// CMFCCmdUsageCount
+
+UINT CMFCCmdUsageCount::m_nStartCount = 0;
+UINT CMFCCmdUsageCount::m_nMinUsagePercentage = 5;
+
+CMFCCmdUsageCount::CMFCCmdUsageCount() : m_nTotalUsage(0) {}
+
+CMFCCmdUsageCount::~CMFCCmdUsageCount() {}
+
+void CMFCCmdUsageCount::Serialize(CArchive& ar) {
+  if (ar.IsStoring()) {
+    ar << (DWORD)m_nTotalUsage << (DWORD)m_CmdUsage.GetCount();
+    for (POSITION pos = m_CmdUsage.GetStartPosition(); pos != NULL;) {
+      UINT uiCmd, nCount;
+      m_CmdUsage.GetNextAssoc(pos, uiCmd, nCount);
+      ar << (DWORD)uiCmd << (DWORD)nCount;
+    }
+    return;
+  }
+  Reset();
+  DWORD dwTotal, dwEntries;
+  ar >> dwTotal >> dwEntries;
+  m_nTotalUsage = dwTotal;
+  for (DWORD i = 0; i < dwEntries; i++) {
+    DWORD dwCmd, dwCount;
+    ar >> dwCmd >> dwCount;
+    m_CmdUsage.SetAt(dwCmd, dwCount);
+  }
+}
+
+void CMFCCmdUsageCount::AddCmd(UINT uiCmd) {
+  // Not separators, system commands or the customize mode's clicks.
+  if (uiCmd == 0 || uiCmd == (UINT)-1 || uiCmd >= 0xF000 || CMFCToolBar::IsCustomizeMode()) return;
+  UINT nCount = 0;
+  m_CmdUsage.Lookup(uiCmd, nCount);
+  m_CmdUsage.SetAt(uiCmd, nCount + 1);
+  m_nTotalUsage++;
+}
+
+void CMFCCmdUsageCount::Reset() {
+  m_CmdUsage.RemoveAll();
+  m_nTotalUsage = 0;
+}
+
+UINT CMFCCmdUsageCount::GetCount(UINT uiCmd) const {
+  UINT nCount = 0;
+  m_CmdUsage.Lookup(uiCmd, nCount);
+  return nCount;
+}
+
+BOOL CMFCCmdUsageCount::HasEnoughInformation() const { return m_nTotalUsage > 0 && m_nTotalUsage >= m_nStartCount; }
+
+BOOL CMFCCmdUsageCount::IsFreqeuntlyUsedCmd(UINT uiCmd) const {
+  if (m_nTotalUsage == 0) return FALSE;
+  // Integer math: count / total >= percentage / 100.
+  return (ULONGLONG)GetCount(uiCmd) * 100 >= (ULONGLONG)m_nTotalUsage * m_nMinUsagePercentage &&
+         GetCount(uiCmd) > 0;
+}
+
+BOOL AFXAPI CMFCCmdUsageCount::SetOptions(UINT nStartCount, UINT nMinUsagePercentage) {
+  if (nMinUsagePercentage > 100) return FALSE;
+  m_nStartCount = nStartCount;
+  m_nMinUsagePercentage = nMinUsagePercentage;
+  return TRUE;
+}
 
 void AFXAPI CMFCToolBar::SetNonPermittedCommands(CList<UINT, UINT>& lstCommands) {
   m_lstUnpermittedCommands.RemoveAll();
