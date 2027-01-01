@@ -50,6 +50,11 @@ public:
   virtual void EnableWindow(BOOL bEnable = TRUE);
   virtual BOOL IsWindowVisible() { return FALSE; }
   virtual HWND GetHwnd() { return NULL; }
+  // A notification (CBN_, EN_, DTN_ code) from the button's control; TRUE
+  // sends the button's command.
+  virtual BOOL NotifyCommand(int /*iNotifyCode*/) { return FALSE; }
+  // TRUE when the button's control has the focus.
+  virtual BOOL HasFocus() const;
   virtual void SetACCData(CWnd*, void*) {}
 
   // ----- On the bar.

@@ -377,6 +377,8 @@ public:
   CWnd* GetBuddy() const { return CWnd::FromHandle((HWND)::SendMessage(m_hWnd, UDM_GETBUDDY, 0, 0)); }
   int SetPos(int nPos) { return (int)(short)::SendMessage(m_hWnd, UDM_SETPOS, 0, MAKELPARAM(nPos, 0)); }
   int GetPos() const { return (int)::SendMessage(m_hWnd, UDM_GETPOS, 0, 0); }
+  int SetPos32(int nPos) { return (int)::SendMessage(m_hWnd, UDM_SETPOS32, 0, nPos); }
+  int GetPos32(LPBOOL lpbError = NULL) const { return (int)::SendMessage(m_hWnd, UDM_GETPOS32, 0, (LPARAM)lpbError); }
   void SetRange(short nLower, short nUpper) {
     ::SendMessage(m_hWnd, UDM_SETRANGE, 0, MAKELPARAM(nUpper, nLower));
   }

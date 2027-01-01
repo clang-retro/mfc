@@ -2,7 +2,8 @@
 // the color classes (CMFCColorBar as a control and as the popup of a
 // CMFCColorButton, CMFCColorPickerCtrl, CMFCColorDialog), and the panes,
 // dialogs and views that the other parts of this file test: the caption
-// bar, the desktop alert and the tasks pane.
+// bar, the desktop alert, the tasks pane and the controls of toolbar
+// buttons.
 #include <afxwinappex.h>
 #include <afxcontrolbars.h>
 #include "testutil.h"
@@ -316,9 +317,15 @@ static void TestColorDialog(CHostWnd* pHost) {
 #define ID_TASK_HIDDEN 32812
 #define ID_TASK_LINK 32813
 #define ID_ALERT_LINK 32820
+#define ID_TB_FIND 32830
+#define ID_TB_ZOOM 32831
+#define ID_TB_FONT 32832
+#define ID_TB_SIZE 32833
+#define ID_TB_DATE 32834
 
 class CPaneFrame : public CFrameWndEx {
 public:
+  CMFCToolBar m_wndToolBar;
   CMFCCaptionBar m_wndCaption;
   CMFCTasksPane m_wndTasks;
   CEdit m_wndEmbedded;
@@ -348,7 +355,10 @@ public:
   }
   int OnCreate(LPCREATESTRUCT lpCreateStruct) {
     if (CFrameWndEx::OnCreate(lpCreateStruct) == -1) return -1;
+    if (!m_wndToolBar.Create(this, AFX_DEFAULT_TOOLBAR_STYLE, AFX_IDW_TOOLBAR)) return -1;
+    m_wndToolBar.EnableDocking(CBRS_ALIGN_ANY);
     EnableDocking(CBRS_ALIGN_ANY);
+    DockPane(&m_wndToolBar);
     if (!m_wndCaption.Create(WS_CHILD | WS_VISIBLE | CBRS_TOP, this, IDC_CAPTIONBAR, -1, TRUE)) return -1;
     m_wndCaption.SetButton(_T("Enable"), ID_CAPTION_BUTTON, CMFCCaptionBar::ALIGN_LEFT, FALSE);
     m_wndCaption.SetText(_T("The document is read-only."), CMFCCaptionBar::ALIGN_LEFT);
@@ -534,6 +544,127 @@ static void TestTasksPane(CPaneFrame* pFrame) {
   CHECK(pane.GetGroupCount() == 2);
 }
 
+// The controls of toolbar buttons: edit, spin edit, font, font size, date.
+static void TestToolBarControls(CPaneFrame* pFrame) {
+  CMFCToolBar& bar = pFrame->m_wndToolBar;
+  bar.InsertButton(CMFCToolBarEditBoxButton(ID_TB_FIND, -1, ES_AUTOHSCROLL, 100));
+  CMFCToolBarSpinEditBoxButton spin(ID_TB_ZOOM, -1, ES_AUTOHSCROLL | ES_NUMBER, 60);
+  spin.SetRange(1, 10);
+  bar.InsertButton(spin);
+  bar.InsertButton(CMFCToolBarFontComboBox(ID_TB_FONT, -1, TRUETYPE_FONTTYPE | RASTER_FONTTYPE | DEVICE_FONTTYPE,
+                                           DEFAULT_CHARSET, CBS_DROPDOWN, 140));
+  bar.InsertButton(CMFCToolBarFontSizeComboBox(ID_TB_SIZE, -1, CBS_DROPDOWN, 50));
+  bar.InsertButton(CMFCToolBarDateTimeCtrl(ID_TB_DATE, -1, DTS_SHORTDATEFORMAT, 110));
+  bar.InsertButton(CMFCToolBarEditBoxButton(ID_TB_FIND, -1, ES_AUTOHSCROLL, 80));
+  pFrame->RecalcLayout();
+  TestPump();
+
+  // The edit box: its text sends the command, and the other edit box of
+  // the command follows. Text set by the program sends nothing.
+  CMFCToolBarEditBoxButton* pFind = CMFCToolBarEditBoxButton::GetByCmd(ID_TB_FIND);
+  CHECK(pFind != NULL && pFind->GetEditBox() != NULL && pFind->GetEditBox()->IsWindowVisible());
+  CMFCToolBarEditBoxButton* pFind2 = DYNAMIC_DOWNCAST(CMFCToolBarEditBoxButton, bar.GetButton(bar.GetCount() - 1));
+  CHECK(pFind2 != NULL && pFind2 != pFind);
+  int nCmds = pFrame->m_nCmds;
+  CHECK(CMFCToolBarEditBoxButton::SetContentsAll(ID_TB_FIND, _T("first")));
+  CHECK(pFrame->m_nCmds == nCmds);
+  CString str;
+  pFind2->GetEditBox()->GetWindowText(str);
+  CHECK(str == _T("first"));
+  pFind->GetEditBox()->SetWindowText(_T("typed"));
+  TestLog("edit: %d commands, last %u", pFrame->m_nCmds - nCmds, pFrame->m_nLastCmd);
+  CHECK(pFrame->m_nCmds > nCmds && pFrame->m_nLastCmd == ID_TB_FIND);
+  CHECK(pFind->GetContents() == _T("typed") && pFind2->GetContents() == _T("typed"));
+  CHECK(CMFCToolBarEditBoxButton::GetContentsAll(ID_TB_FIND) == _T("typed"));
+  // Its place: in the button, in the bar.
+  CRect rEdit;
+  pFind->GetEditBox()->GetWindowRect(rEdit);
+  bar.ScreenToClient(rEdit);
+  CHECK(pFind->Rect().PtInRect(rEdit.CenterPoint()));
+
+  // The spin edit: the spin sets the number in the edit.
+  CMFCToolBarSpinEditBoxButton* pSpin =
+      DYNAMIC_DOWNCAST(CMFCToolBarSpinEditBoxButton, bar.GetButton(bar.CommandToIndex(ID_TB_ZOOM)));
+  CHECK(pSpin != NULL && pSpin->GetSpinControl()->GetSafeHwnd() != NULL);
+  int nMin = 0, nMax = 0;
+  pSpin->GetRange(nMin, nMax);
+  CHECK(nMin == 1 && nMax == 10);
+  CHECK(pSpin->GetSpinControl()->IsWindowVisible());
+  CRect rSpin;
+  pSpin->GetSpinControl()->GetWindowRect(rSpin);
+  pSpin->GetEditBox()->GetWindowRect(rEdit);
+  CHECK(rSpin.left >= rEdit.right - 1 && Near(rSpin.top, rEdit.top, 1));
+  nCmds = pFrame->m_nCmds;
+  pSpin->GetSpinControl()->SetPos32(7);
+  pSpin->GetEditBox()->GetWindowText(str);
+  TestLog("spin: text '%s'", (LPCSTR)CStringA(str));
+  CHECK(str == _T("7") && pSpin->GetContents() == _T("7"));
+  CHECK(pFrame->m_nCmds > nCmds && pFrame->m_nLastCmd == ID_TB_ZOOM);
+
+  // The fonts.
+  CMFCToolBarFontComboBox* pFont =
+      DYNAMIC_DOWNCAST(CMFCToolBarFontComboBox, bar.GetButton(bar.CommandToIndex(ID_TB_FONT)));
+  CHECK(pFont != NULL && pFont->GetCount() > 0);
+  CHECK(pFont->GetComboBox() != NULL && pFont->GetComboBox()->GetCount() == pFont->GetCount());
+  CString strFace = pFont->GetFontDesc(0)->m_strName;
+  TestLog("fonts: %d, first '%s'", (int)pFont->GetCount(), (LPCSTR)CStringA(strFace));
+  CHECK(pFont->SetFont(strFace, DEFAULT_CHARSET, TRUE) && pFont->GetCurSel() == 0);
+  CHECK(pFont->SetFont(strFace.Left(2)) && pFont->GetFontDesc()->m_strName.Left(2).CompareNoCase(strFace.Left(2)) == 0);
+  CHECK(!pFont->SetFont(_T("No Such Font Here"), DEFAULT_CHARSET, TRUE));
+  // A pick from the list sends the command.
+  nCmds = pFrame->m_nCmds;
+  int iPick = pFont->GetCount() > 1 ? 1 : 0;
+  pFont->GetComboBox()->SetCurSel(iPick);
+  bar.SendMessage(WM_COMMAND, MAKEWPARAM(ID_TB_FONT, CBN_SELENDOK), (LPARAM)pFont->GetHwnd());
+  CHECK(pFrame->m_nCmds == nCmds + 1 && pFrame->m_nLastCmd == ID_TB_FONT && pFont->GetCurSel() == iPick);
+
+  // The sizes of the font.
+  CMFCToolBarFontSizeComboBox* pSize =
+      DYNAMIC_DOWNCAST(CMFCToolBarFontSizeComboBox, bar.GetButton(bar.CommandToIndex(ID_TB_SIZE)));
+  CHECK(pSize != NULL);
+  pSize->RebuildFontSizes(strFace);
+  TestLog("sizes: %d", (int)pSize->GetCount());
+  CHECK(pSize->GetCount() > 0);
+  pSize->RebuildFontSizes(_T(""));
+  CHECK(pSize->GetCount() == 16 && CString(pSize->GetItem(0)) == _T("8") && CString(pSize->GetItem(15)) == _T("72"));
+  pSize->SetTwipSize(240);
+  CHECK(pSize->GetTwipSize() == 240 && pSize->GetCurSel() == 4);
+  pSize->SetText(_T("10.5"));
+  CHECK(pSize->GetTwipSize() == 210 && pSize->GetCurSel() < 0);
+  pSize->SetText(_T("big"));
+  CHECK(pSize->GetTwipSize() == -1);
+  pSize->SetText(_T(""));
+  CHECK(pSize->GetTwipSize() == -2);
+  pSize->SetTwipSize(240);
+
+  // The date: set and read it; a change in the picker sends the command.
+  CMFCToolBarDateTimeCtrl* pDate = CMFCToolBarDateTimeCtrl::GetByCmd(ID_TB_DATE);
+  CHECK(pDate != NULL && pDate->GetDateTimeCtrl() != NULL);
+  CHECK(pDate->SetTime(COleDateTime(2027, 1, 1, 0, 0, 0)));
+  COleDateTime t = CMFCToolBarDateTimeCtrl::GetTimeAll(ID_TB_DATE);
+  CHECK(t.GetYear() == 2027 && t.GetMonth() == 1 && t.GetDay() == 1);
+  SYSTEMTIME st = {2026, 12, 4, 24, 0, 0, 0, 0};
+  pDate->GetDateTimeCtrl()->SetTime(&st);
+  nCmds = pFrame->m_nCmds;
+  NMDATETIMECHANGE nm;
+  memset(&nm, 0, sizeof(nm));
+  nm.nmhdr.hwndFrom = pDate->GetHwnd();
+  nm.nmhdr.idFrom = ID_TB_DATE;
+  nm.nmhdr.code = DTN_DATETIMECHANGE;
+  nm.st = st;
+  bar.SendMessage(WM_NOTIFY, ID_TB_DATE, (LPARAM)&nm);
+  CHECK(pFrame->m_nCmds == nCmds + 1 && pFrame->m_nLastCmd == ID_TB_DATE);
+  CTime ct;
+  CHECK(pDate->GetTime(ct) == GDT_VALID && ct.GetYear() == 2026 && ct.GetMonth() == 12 && ct.GetDay() == 24);
+
+  // Disabled buttons disable their controls.
+  pFind->EnableWindow(FALSE);
+  CHECK(!pFind->GetEditBox()->IsWindowEnabled());
+  pFind->EnableWindow(TRUE);
+  TestPump();
+  TestSaveWindowBitmap(bar.m_hWnd, _T("fpwidgettest-toolbar.bmp"));
+}
+
 // An alert whose link sends a command to the host.
 static void TestDesktopAlert(CHostWnd* pHost) {
   CMFCDesktopAlertWndInfo info;
@@ -638,6 +769,7 @@ public:
       pFrame->RecalcLayout();
       TestPump();
       TestCaptionBar(pFrame);
+      TestToolBarControls(pFrame);
       TestTasksPane(pFrame);
       pFrame->DestroyWindow();
     }

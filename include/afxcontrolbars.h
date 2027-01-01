@@ -50,6 +50,10 @@
 #include <afxtoolbarbutton.h>
 #include <afxtoolbarmenubutton.h>
 #include <afxtoolbarcomboboxbutton.h>
+#include <afxtoolbareditboxbutton.h>
+#include <afxtoolbarspineditboxbutton.h>
+#include <afxtoolbarfontcombobox.h>
+#include <afxtoolbardatetimectrl.h>
 #include <afxtoolbar.h>
 #include <afxmenubar.h>
 #include <afxstatusbar.h>

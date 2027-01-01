@@ -7,6 +7,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include "afximpl.h"
 #include <afxtoolbar.h>
+#include <afxtoolbareditboxbutton.h>
 #include <afxmenubar.h>
 #include <afxstatusbar.h>
 #include <afxcommandmanager.h>
@@ -39,7 +40,7 @@ static CString _AfxCommandTip(UINT nID) {
 }
 
 // The window the bars' commands go to: their frame, the main one for MDI.
-static CWnd* _AfxBarCommandWnd(CWnd* pBar) {
+CWnd* AFXAPI _AfxBarCommandWnd(CWnd* pBar) {
   CBasePane* pPane = DYNAMIC_DOWNCAST(CBasePane, pBar);
   CFrameWnd* pFrame = pPane != NULL ? pPane->GetDockSiteFrameWnd() : NULL;
   if (pFrame == NULL && pBar != NULL) pFrame = pBar->GetParentFrame();
@@ -442,6 +443,12 @@ void CMFCToolBarButton::EnableWindow(BOOL bEnable) {
     m_nStyle &= ~TBBS_DISABLED;
   else
     m_nStyle |= TBBS_DISABLED;
+}
+
+BOOL CMFCToolBarButton::HasFocus() const {
+  HWND hWnd = const_cast<CMFCToolBarButton*>(this)->GetHwnd();
+  HWND hFocus = ::GetFocus();
+  return hWnd != NULL && hFocus != NULL && (hFocus == hWnd || ::IsChild(hWnd, hFocus));
 }
 
 SIZE CMFCToolBarButton::OnCalculateSize(CDC* pDC, const CSize& sizeDefault, BOOL bHorz) {
@@ -859,20 +866,31 @@ void CMFCToolBarComboBoxButton::OnDraw(CDC* pDC, const CRect& rect, CMFCToolBarI
                             bGrayDisabledButtons);
 }
 
-void CMFCToolBarComboBoxButton::OnMove() {
-  if (m_pWndCombo == NULL || m_pWndCombo->GetSafeHwnd() == NULL) return;
-  CBasePane* pBar = DYNAMIC_DOWNCAST(CBasePane, m_pWndParent);
+/// Puts a toolbar button's control in the button's place, centered or at
+/// the top, and hides it when the bar is vertical or the button hidden.
+/// pButton: the button. pCtrl: its control. cyExtra: height added below
+/// the control (a combo box's list). bCenterVert: center it in the button.
+void AFXAPI _AfxPlaceToolBarCtrl(CMFCToolBarButton* pButton, CWnd* pCtrl, int cyExtra, BOOL bCenterVert) {
+  if (pCtrl == NULL || pCtrl->GetSafeHwnd() == NULL) return;
+  CBasePane* pBar = DYNAMIC_DOWNCAST(CBasePane, pButton->GetParentWnd());
   BOOL bHorz = pBar == NULL || pBar->IsHorizontal();
-  if (!bHorz || m_rect.IsRectEmpty() || IsHidden()) {
-    m_pWndCombo->ShowWindow(SW_HIDE);
+  CRect rect = pButton->Rect();
+  if (!bHorz || rect.IsRectEmpty() || pButton->IsHidden()) {
+    pCtrl->ShowWindow(SW_HIDE);
     return;
   }
-  CRect rectCombo;
-  m_pWndCombo->GetWindowRect(rectCombo);
-  int cy = rectCombo.Height();
-  int y = m_bCenterVert ? m_rect.top + (m_rect.Height() - cy) / 2 : m_rect.top;
-  m_pWndCombo->SetWindowPos(NULL, m_rect.left + 1, y, m_rect.Width() - 2, cy + m_nDropDownHeight,
-                            SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  // A combo box's window rect is its closed height.
+  CRect rectCtrl;
+  pCtrl->GetWindowRect(rectCtrl);
+  int cy = rectCtrl.Height();
+  int y = bCenterVert ? rect.top + (rect.Height() - cy) / 2 : rect.top;
+  pCtrl->SetWindowPos(NULL, rect.left + 1, y, rect.Width() - 2, cy + cyExtra,
+                      SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+}
+
+void CMFCToolBarComboBoxButton::OnMove() {
+  if (m_pWndCombo == NULL || m_pWndCombo->GetSafeHwnd() == NULL) return;
+  _AfxPlaceToolBarCtrl(this, m_pWndCombo, m_nDropDownHeight, m_bCenterVert);
 }
 
 void CMFCToolBarComboBoxButton::OnShow(BOOL bShow) {
@@ -945,9 +963,7 @@ CMFCToolBarComboBoxButton* AFXAPI CMFCToolBarComboBoxButton::GetByCmd(UINT uiCmd
   for (POSITION pos = lst.GetHeadPosition(); pos != NULL;) {
     CMFCToolBarComboBoxButton* p = DYNAMIC_DOWNCAST(CMFCToolBarComboBoxButton, lst.GetNext(pos));
     if (p == NULL) continue;
-    if (!bIsFocus) return p;
-    HWND hFocus = ::GetFocus();
-    if (p->GetHwnd() != NULL && (hFocus == p->GetHwnd() || ::IsChild(p->GetHwnd(), hFocus))) return p;
+    if (!bIsFocus || p->HasFocus()) return p;
   }
   return NULL;
 }
@@ -1483,14 +1499,17 @@ BOOL CMFCToolBar::PreTranslateMessage(MSG* pMsg) {
       pMsg->message >= WM_MOUSEFIRST && pMsg->message <= WM_MOUSELAST)
     m_pToolTip->RelayEvent(pMsg);
   if (pMsg->message == WM_KEYDOWN && (pMsg->wParam == VK_RETURN || pMsg->wParam == VK_ESCAPE)) {
-    // Enter in a combo box's edit runs its command; Esc goes back to the view.
+    // Enter in a combo box's or an edit box's edit runs its command; Esc
+    // goes back to the view.
     for (POSITION pos = m_Buttons.GetHeadPosition(); pos != NULL;) {
-      CMFCToolBarComboBoxButton* p = DYNAMIC_DOWNCAST(CMFCToolBarComboBoxButton, m_Buttons.GetNext(pos));
-      if (p == NULL || p->GetHwnd() == NULL) continue;
+      CMFCToolBarButton* p = (CMFCToolBarButton*)m_Buttons.GetNext(pos);
+      CMFCToolBarComboBoxButton* pCombo = DYNAMIC_DOWNCAST(CMFCToolBarComboBoxButton, p);
+      BOOL bEdit = p->IsKindOf(RUNTIME_CLASS(CMFCToolBarEditBoxButton));
+      if ((pCombo == NULL && !bEdit) || p->GetHwnd() == NULL) continue;
       if (pMsg->hwnd != p->GetHwnd() && !::IsChild(p->GetHwnd(), pMsg->hwnd)) continue;
-      if (::SendMessage(p->GetHwnd(), CB_GETDROPPEDSTATE, 0, 0)) return FALSE;
+      if (pCombo != NULL && ::SendMessage(p->GetHwnd(), CB_GETDROPPEDSTATE, 0, 0)) return FALSE;
       if (pMsg->wParam == VK_RETURN) {
-        p->NotifyCommand(CBN_EDITCHANGE);
+        if (pCombo != NULL) pCombo->NotifyCommand(CBN_EDITCHANGE);
         _SendCommand(p);
       }
       CWnd* pTarget = _AfxBarCommandWnd(this);
@@ -1505,12 +1524,11 @@ BOOL CMFCToolBar::PreTranslateMessage(MSG* pMsg) {
 
 BOOL CMFCToolBar::OnCommand(WPARAM wParam, LPARAM lParam) {
   if (lParam != 0) {
-    // A combo box's notification.
+    // A notification of a button's control.
     for (POSITION pos = m_Buttons.GetHeadPosition(); pos != NULL;) {
       CMFCToolBarButton* p = (CMFCToolBarButton*)m_Buttons.GetNext(pos);
       if (p->GetHwnd() == (HWND)lParam) {
-        CMFCToolBarComboBoxButton* pCombo = DYNAMIC_DOWNCAST(CMFCToolBarComboBoxButton, p);
-        if (pCombo != NULL && pCombo->NotifyCommand(HIWORD(wParam))) _SendCommand(p);
+        if (p->NotifyCommand(HIWORD(wParam))) _SendCommand(p);
         return TRUE;
       }
     }
