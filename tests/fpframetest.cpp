@@ -263,6 +263,38 @@ static void TestSDI() {
   TestSaveWindowBitmap(pFrame->m_hWnd, _T("fpframe-autohide.bmp"));
   pFrame->m_wndOutput.Slide(FALSE, FALSE);
   CHECK(!pFrame->m_wndOutput.IsSlidOut() && !pFrame->m_wndOutput.IsWindowVisible());
+
+  // The mouse over the button lights it and, after a delay, slides the
+  // pane out; the mouse elsewhere slides it back.
+  CMFCAutoHideButton* pButton = pAutoBar->ButtonFromAutoHideWindow(&pFrame->m_wndOutput);
+  CHECK(pButton != NULL && pAutoBar->GetVisibleCount() == 1 && pAutoBar->GetFirstAHWindow() == &pFrame->m_wndOutput);
+  if (pButton != NULL) {
+    CPoint ptButton = pButton->GetRect().CenterPoint();
+    CPoint ptScreen = ptButton;
+    pAutoBar->ClientToScreen(&ptScreen);
+    // A real move, so that the bar also hears when the mouse leaves.
+    ::SetCursorPos(ptScreen.x, ptScreen.y);
+    ::mouse_event(MOUSEEVENTF_MOVE, 0, 0, 0, 0);
+    TestPump();
+    CHECK(pButton->IsHighlighted() && pAutoBar->m_pHighlightedButton == pButton);
+    for (int i = 0; i < 40 && !pFrame->m_wndOutput.IsSlidOut(); i++) {
+      ::Sleep(50);
+      TestPump();
+    }
+    CHECK(pFrame->m_wndOutput.IsSlidOut() && pButton->IsActive());
+    CRect rcView = pFrame->GetDockingManager()->GetClientAreaBounds();
+    CPoint ptAway(rcView.left + 10, rcView.top + 10);
+    pFrame->ClientToScreen(&ptAway);
+    ::SetCursorPos(ptAway.x, ptAway.y);
+    ::mouse_event(MOUSEEVENTF_MOVE, 0, 0, 0, 0);
+    TestPump();
+    CHECK(!pButton->IsHighlighted());
+    for (int i = 0; i < 40 && pFrame->m_wndOutput.IsSlidOut(); i++) {
+      ::Sleep(50);
+      TestPump();
+    }
+    CHECK(!pFrame->m_wndOutput.IsSlidOut());
+  }
   pFrame->m_wndOutput.SetAutoHideMode(FALSE, CBRS_ALIGN_BOTTOM);
   pFrame->RecalcLayout();
   TestPump();

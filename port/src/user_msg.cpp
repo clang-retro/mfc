@@ -678,14 +678,16 @@ bool PeekCore(MSG* out, HWND filter, UINT min, UINT max, UINT flags) {
       }
     }
     if (!got && InRange(WM_TIMER, min, max)) {
+      // The timer that is most overdue goes first, so that a fast timer
+      // does not starve the others.
       ULONGLONG now = Now();
-      for (Timer& t : q->timers) {
-        if (t.due <= now && ForWindow(t.hwnd, filter)) {
-          m = NewMsg(t.hwnd, WM_TIMER, t.id, (LPARAM)t.proc);
-          if (remove) t.due = now + t.elapse;
-          got = true;
-          break;
-        }
+      Timer* pDue = nullptr;
+      for (Timer& t : q->timers)
+        if (t.due <= now && ForWindow(t.hwnd, filter) && (!pDue || t.due < pDue->due)) pDue = &t;
+      if (pDue) {
+        m = NewMsg(pDue->hwnd, WM_TIMER, pDue->id, (LPARAM)pDue->proc);
+        if (remove) pDue->due = now + pDue->elapse;
+        got = true;
       }
     }
     if (got && remove) q->last = m;

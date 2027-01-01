@@ -627,7 +627,7 @@ void CDockingManager::RemovePaneFromDockManager(CBasePane* pWnd, BOOL bDestroy, 
   if (m_pMenuBar == pWnd) m_pMenuBar = NULL;
   CDockablePane* pDockable = DYNAMIC_DOWNCAST(CDockablePane, pWnd);
   if (pDockable != NULL && pDockable->m_pAutoHideBar != NULL) {
-    pDockable->m_pAutoHideBar->RemoveAutoHidePane(pDockable);
+    pDockable->m_pAutoHideBar->RemoveAutoHideWindow(pDockable);
     pDockable->m_pAutoHideBar = NULL;
   }
   if (bDestroy && pWnd->GetSafeHwnd() != NULL) pWnd->DestroyWindow();
@@ -662,7 +662,7 @@ void CDockingManager::_DockPane(CBasePane* pBar, UINT nDockBarID, BOOL bOuterEdg
   }
   if (pDockable != NULL && pDockable->m_pAutoHideBar != NULL) {
     if (pDockable->m_bSlidOut) pDockable->Slide(FALSE, FALSE);
-    pDockable->m_pAutoHideBar->RemoveAutoHidePane(pDockable);
+    pDockable->m_pAutoHideBar->RemoveAutoHideWindow(pDockable);
     pDockable->m_pAutoHideBar = NULL;
     pDockable->ShowWindow(SW_SHOWNOACTIVATE);
   }
@@ -1504,7 +1504,7 @@ void CDockablePane::SetAutoHideMode(BOOL bMode, DWORD dwAlignment, CMFCAutoHideB
     if (pBar == NULL) return;
     pManager->_Remove(this);
     m_pAutoHideBar = pBar;
-    pBar->AddAutoHidePane(this);
+    pBar->AddAutoHideWindow(this, dwAlignment);
     m_bSlidOut = FALSE;
     ShowWindow(SW_HIDE);
     _UpdateNonClient();
@@ -1513,7 +1513,7 @@ void CDockablePane::SetAutoHideMode(BOOL bMode, DWORD dwAlignment, CMFCAutoHideB
     if (m_bSlidOut) Slide(FALSE, FALSE);
     CMFCAutoHideBar* pBar = m_pAutoHideBar;
     m_pAutoHideBar = NULL;
-    if (pBar != NULL) pBar->RemoveAutoHidePane(this);
+    if (pBar != NULL) pBar->RemoveAutoHideWindow(this);
     // Back in the frame, innermost on its side.
     SetPaneAlignment(dwAlignment);
     if (pManager->m_lstPanes.Find(this) == NULL) pManager->m_lstPanes.AddTail(this);
@@ -1993,73 +1993,127 @@ IMPLEMENT_DYNCREATE(CMFCAutoHideBar, CPane)
 
 int CMFCAutoHideBar::m_nShowAHWndDelay = 400;
 
+static const UINT_PTR kShowAHWndTimer = 0xA401;
+
 BEGIN_MESSAGE_MAP(CMFCAutoHideBar, CPane)
   ON_WM_PAINT()
   ON_WM_LBUTTONDOWN()
+  ON_WM_MOUSEMOVE()
+  ON_MESSAGE(WM_MOUSELEAVE, OnMouseLeave)
+  ON_WM_TIMER()
+  ON_WM_DESTROY()
 END_MESSAGE_MAP()
 
-CMFCAutoHideBar::CMFCAutoHideBar() {}
+CMFCAutoHideBar::CMFCAutoHideBar()
+    : m_pHighlightedButton(NULL), m_pAutoHideButtonRTS(RUNTIME_CLASS(CMFCAutoHideButton)), m_bActiveInGroup(FALSE),
+      m_bRecentVisibleState(FALSE), m_bTrackingLeave(FALSE) {}
 
-CMFCAutoHideBar::~CMFCAutoHideBar() {}
+CMFCAutoHideBar::~CMFCAutoHideBar() {
+  for (int i = 0; i < GetCount(); i++) delete m_arButtons[i];
+}
 
 BOOL CMFCAutoHideBar::Create(CWnd* pParentWnd, DWORD dwAlignment) {
   return CPane::CreateEx(0, NULL, WS_CHILD | (dwAlignment & CBRS_ALIGN_ANY), CRect(0, 0, 0, 0), pParentWnd,
                          AFX_IDW_CONTROLBAR_LAST - _AfxAutoHideIndex(dwAlignment), 0);
 }
 
-void CMFCAutoHideBar::AddAutoHidePane(CDockablePane* pPane) {
-  for (int i = 0; i < GetCount(); i++)
-    if (m_arPanes[i] == pPane) return;
-  m_arPanes.Add(pPane);
+CMFCAutoHideButton* CMFCAutoHideBar::AddAutoHideWindow(CDockablePane* pWnd, DWORD dwAlignment) {
+  CMFCAutoHideButton* pButton = ButtonFromAutoHideWindow(pWnd);
+  if (pButton != NULL) return pButton;
+  CRuntimeClass* pClass = m_pAutoHideButtonRTS != NULL ? m_pAutoHideButtonRTS : RUNTIME_CLASS(CMFCAutoHideButton);
+  pButton = DYNAMIC_DOWNCAST(CMFCAutoHideButton, pClass->CreateObject());
+  if (pButton == NULL) return NULL;
+  if (dwAlignment == 0) dwAlignment = GetCurrentAlignment();
+  pButton->Create(this, pWnd, dwAlignment);
+  m_arButtons.Add(pButton);
   _Layout();
+  return pButton;
 }
 
-BOOL CMFCAutoHideBar::RemoveAutoHidePane(CDockablePane* pPane) {
+BOOL CMFCAutoHideBar::RemoveAutoHideWindow(CDockablePane* pWnd) {
   for (int i = 0; i < GetCount(); i++) {
-    if (m_arPanes[i] == pPane) {
-      m_arPanes.RemoveAt(i);
-      _Layout();
-      return TRUE;
-    }
+    if (m_arButtons[i]->m_pAutoHideWindow != pWnd) continue;
+    if (m_pHighlightedButton == m_arButtons[i]) m_pHighlightedButton = NULL;
+    delete m_arButtons[i];
+    m_arButtons.RemoveAt(i);
+    _Layout();
+    return TRUE;
   }
   return FALSE;
 }
 
+BOOL CMFCAutoHideBar::ShowAutoHideWindow(CDockablePane* pWnd, BOOL bShow, BOOL bDelay) {
+  if (ButtonFromAutoHideWindow(pWnd) == NULL) return FALSE;
+  pWnd->Slide(bShow, !bDelay);
+  return TRUE;
+}
+
+void CMFCAutoHideBar::UnSetAutoHideMode(CDockablePane* pFirstBarInGroup) {
+  // Each pane of the bar docks again; the first one given goes first.
+  if (pFirstBarInGroup != NULL && ButtonFromAutoHideWindow(pFirstBarInGroup) != NULL)
+    pFirstBarInGroup->SetAutoHideMode(FALSE, GetCurrentAlignment());
+  while (GetCount() > 0) {
+    int n = GetCount();
+    m_arButtons[0]->m_pAutoHideWindow->SetAutoHideMode(FALSE, GetCurrentAlignment());
+    if (GetCount() == n) break;
+  }
+}
+
+int CMFCAutoHideBar::GetVisibleCount() {
+  int n = 0;
+  for (int i = 0; i < GetCount(); i++)
+    if (m_arButtons[i]->IsVisible()) n++;
+  return n;
+}
+
+CDockablePane* CMFCAutoHideBar::GetFirstAHWindow() { return GetPane(0); }
+
+CMFCAutoHideButton* CMFCAutoHideBar::ButtonFromPoint(CPoint ptClient) {
+  for (int i = 0; i < GetCount(); i++)
+    if (m_arButtons[i]->IsVisible() && m_arButtons[i]->GetRect().PtInRect(ptClient)) return m_arButtons[i];
+  return NULL;
+}
+
+CMFCAutoHideButton* CMFCAutoHideBar::ButtonFromAutoHideWindow(CDockablePane* pWnd) {
+  for (int i = 0; i < GetCount(); i++)
+    if (m_arButtons[i]->m_pAutoHideWindow == pWnd) return m_arButtons[i];
+  return NULL;
+}
+
+CDockablePane* CMFCAutoHideBar::GetPane(int i) const {
+  CMFCAutoHideButton* pButton = GetButton(i);
+  return pButton != NULL ? pButton->m_pAutoHideWindow : NULL;
+}
+
 void CMFCAutoHideBar::_Layout() {
-  m_arRects.SetSize(GetCount());
   if (m_hWnd == NULL) return;
-  BOOL bHorz = IsHorizontal();
-  CClientDC dc(this);
-  CFont* pOld = dc.SelectObject(&afxGlobalData.fontRegular);
-  int nDepth = afxGlobalData.GetTextHeight() + 6;
   int x = afxGlobalData.m_nAutoHideToolBarMargin;
   for (int i = 0; i < GetCount(); i++) {
-    CString strTitle;
-    m_arPanes[i]->GetWindowText(strTitle);
-    int cx = dc.GetTextExtent(strTitle).cx + 12 + (m_arPanes[i]->GetIcon(FALSE) != NULL ? 18 : 0);
-    m_arRects[i] = bHorz ? CRect(x, 1, x + cx, nDepth - 1) : CRect(1, x, nDepth - 1, x + cx);
-    x += cx + afxGlobalData.m_nAutoHideToolBarSpacing;
+    CMFCAutoHideButton* pButton = m_arButtons[i];
+    pButton->m_dwAlignment = GetCurrentAlignment();
+    if (!pButton->IsVisible()) continue;
+    pButton->Move(x);
+    CSize size = pButton->GetSize();
+    x += size.cx + afxGlobalData.m_nAutoHideToolBarSpacing;
   }
-  dc.SelectObject(pOld);
   Invalidate();
 }
 
 CRect CMFCAutoHideBar::GetButtonRect(CDockablePane* pPane) const {
-  for (int i = 0; i < GetCount(); i++)
-    if (m_arPanes[i] == pPane && i < m_arRects.GetSize()) return m_arRects[i];
-  return CRect(0, 0, 0, 0);
+  CMFCAutoHideButton* pButton = const_cast<CMFCAutoHideBar*>(this)->ButtonFromAutoHideWindow(pPane);
+  return pButton != NULL ? pButton->GetRect() : CRect(0, 0, 0, 0);
 }
 
 CDockablePane* CMFCAutoHideBar::HitTest(CPoint ptClient) const {
-  for (int i = 0; i < GetCount() && i < m_arRects.GetSize(); i++)
-    if (m_arRects[i].PtInRect(ptClient)) return m_arPanes[i];
-  return NULL;
+  CMFCAutoHideButton* pButton = const_cast<CMFCAutoHideBar*>(this)->ButtonFromPoint(ptClient);
+  return pButton != NULL ? pButton->m_pAutoHideWindow : NULL;
 }
 
 CSize CMFCAutoHideBar::CalcFixedLayout(BOOL, BOOL bHorz) {
   int nDepth = afxGlobalData.GetTextHeight() + 6;
   int nLength = 0;
-  for (int i = 0; i < m_arRects.GetSize(); i++) nLength += bHorz ? m_arRects[i].Width() : m_arRects[i].Height();
+  for (int i = 0; i < GetCount(); i++)
+    if (m_arButtons[i]->IsVisible()) nLength += m_arButtons[i]->GetSize().cx;
   return bHorz ? CSize(nLength, nDepth) : CSize(nDepth, nLength);
 }
 
@@ -2067,44 +2121,176 @@ void CMFCAutoHideBar::OnPaint() {
   CPaintDC dc(this);
   CRect rectClient;
   GetClientRect(rectClient);
-  CMFCVisualManager* pVM = CMFCVisualManager::GetInstance();
-  pVM->OnFillBarBackground(&dc, this, rectClient, rectClient);
-  BOOL bHorz = IsHorizontal();
-  CFont* pOld = dc.SelectObject(bHorz ? &afxGlobalData.fontRegular : &afxGlobalData.fontVert);
+  CMFCVisualManager::GetInstance()->OnFillBarBackground(&dc, this, rectClient, rectClient);
+  CFont* pOld = dc.SelectObject(IsHorizontal() ? &afxGlobalData.fontRegular : &afxGlobalData.fontVert);
   dc.SetBkMode(TRANSPARENT);
-  for (int i = 0; i < GetCount() && i < m_arRects.GetSize(); i++) {
-    CDockablePane* pPane = m_arPanes[i];
-    CRect r = m_arRects[i];
-    if (pPane->IsSlidOut()) dc.FillSolidRect(r, pVM->GetHighlightColor());
-    pVM->OnDrawAutoHideButtonBorder(&dc, r, CRect(1, 1, 1, 1), this);
-    CString strTitle;
-    pPane->GetWindowText(strTitle);
-    dc.SetTextColor(afxGlobalData.clrBtnText);
-    int nOffset = 6;
-    HICON hIcon = pPane->GetIcon(FALSE);
-    if (hIcon != NULL) {
-      if (bHorz)
-        ::DrawIconEx(dc.GetSafeHdc(), r.left + 4, r.top + (r.Height() - 16) / 2, hIcon, 16, 16, 0, NULL, DI_NORMAL);
-      else
-        ::DrawIconEx(dc.GetSafeHdc(), r.left + (r.Width() - 16) / 2, r.top + 4, hIcon, 16, 16, 0, NULL, DI_NORMAL);
-      nOffset += 18;
-    }
-    if (bHorz) {
-      dc.TextOut(r.left + nOffset, r.top + (r.Height() - afxGlobalData.GetTextHeight() + 2) / 2, strTitle);
-    } else {
-      // The vertical font runs down the button from its right side.
-      dc.TextOut(r.right - (r.Width() - afxGlobalData.GetTextHeight() + 2) / 2, r.top + nOffset, strTitle);
-    }
-  }
+  for (int i = 0; i < GetCount(); i++)
+    if (m_arButtons[i]->IsVisible()) m_arButtons[i]->OnDraw(&dc);
   dc.SelectObject(pOld);
 }
 
 void CMFCAutoHideBar::OnLButtonDown(UINT nFlags, CPoint point) {
   CDockablePane* pPane = HitTest(point);
   if (pPane != NULL) {
+    KillTimer(kShowAHWndTimer);
     pPane->Slide(!pPane->IsSlidOut(), TRUE);
     if (pPane->IsSlidOut()) pPane->SetFocus();
     return;
   }
   CPane::OnLButtonDown(nFlags, point);
+}
+
+void CMFCAutoHideBar::_Highlight(CMFCAutoHideButton* pButton) {
+  if (pButton == m_pHighlightedButton) return;
+  if (m_pHighlightedButton != NULL) m_pHighlightedButton->HighlightButton(FALSE);
+  m_pHighlightedButton = pButton;
+  KillTimer(kShowAHWndTimer);
+  if (pButton == NULL) return;
+  pButton->HighlightButton(TRUE);
+  if (!pButton->IsActive()) SetTimer(kShowAHWndTimer, m_nShowAHWndDelay, NULL);
+}
+
+void CMFCAutoHideBar::OnMouseMove(UINT nFlags, CPoint point) {
+  CPane::OnMouseMove(nFlags, point);
+  if (!m_bTrackingLeave) {
+    TRACKMOUSEEVENT tme = {sizeof(TRACKMOUSEEVENT), TME_LEAVE, m_hWnd, 0};
+    m_bTrackingLeave = ::TrackMouseEvent(&tme);
+  }
+  _Highlight(ButtonFromPoint(point));
+}
+
+LRESULT CMFCAutoHideBar::OnMouseLeave(WPARAM, LPARAM) {
+  m_bTrackingLeave = FALSE;
+  _Highlight(NULL);
+  return 0;
+}
+
+void CMFCAutoHideBar::OnTimer(UINT_PTR nIDEvent) {
+  if (nIDEvent != kShowAHWndTimer) {
+    CPane::OnTimer(nIDEvent);
+    return;
+  }
+  KillTimer(kShowAHWndTimer);
+  // The pane slides out only when the mouse is still on its button.
+  CPoint pt;
+  ::GetCursorPos(&pt);
+  ScreenToClient(&pt);
+  CMFCAutoHideButton* pButton = ButtonFromPoint(pt);
+  if (pButton != NULL && pButton == m_pHighlightedButton && !pButton->IsActive()) pButton->ShowAttachedWindow(TRUE);
+}
+
+void CMFCAutoHideBar::OnDestroy() {
+  KillTimer(kShowAHWndTimer);
+  CPane::OnDestroy();
+}
+
+// ---------------------------------------------------------------------
+// CMFCAutoHideButton
+
+IMPLEMENT_DYNCREATE(CMFCAutoHideButton, CObject)
+
+int CMFCAutoHideButton::m_nBorderSize = 1;
+int CMFCAutoHideButton::m_nMarginSize = 6;
+int CMFCAutoHideButton::m_nTextMargin = 6;
+int CMFCAutoHideButton::m_nTextSizeNoIcon = 0;
+BOOL CMFCAutoHideButton::m_bOverlappingTabs = TRUE;
+
+CMFCAutoHideButton::CMFCAutoHideButton()
+    : m_pParentBar(NULL), m_pAutoHideWindow(NULL), m_dwAlignment(0), m_rect(0, 0, 0, 0), m_bVisible(TRUE),
+      m_bHighlighted(FALSE) {}
+
+CMFCAutoHideButton::~CMFCAutoHideButton() {}
+
+BOOL CMFCAutoHideButton::Create(CMFCAutoHideBar* pParentBar, CDockablePane* pAutoHideWnd, DWORD dwAlignment) {
+  m_pParentBar = pParentBar;
+  m_pAutoHideWindow = pAutoHideWnd;
+  m_dwAlignment = dwAlignment;
+  return pParentBar != NULL && pAutoHideWnd != NULL;
+}
+
+int CMFCAutoHideButton::GetTextSize() const {
+  if (m_pAutoHideWindow == NULL || m_pParentBar == NULL || m_pParentBar->GetSafeHwnd() == NULL) return 0;
+  CString strTitle;
+  m_pAutoHideWindow->GetWindowText(strTitle);
+  CClientDC dc(m_pParentBar);
+  CFont* pOld = dc.SelectObject(&afxGlobalData.fontRegular);
+  int cx = dc.GetTextExtent(strTitle).cx;
+  dc.SelectObject(pOld);
+  return cx;
+}
+
+CSize CMFCAutoHideButton::GetSize() const {
+  int nDepth = afxGlobalData.GetTextHeight() + 6;
+  HICON hIcon = m_pAutoHideWindow != NULL ? m_pAutoHideWindow->GetIcon(FALSE) : NULL;
+  int cx = GetTextSize() + 2 * m_nMarginSize + (hIcon != NULL ? 18 : 0);
+  return CSize(cx, nDepth - 2);
+}
+
+void CMFCAutoHideButton::Move(int nOffset) {
+  CSize size = GetSize();
+  m_rect = IsHorizontal() ? CRect(nOffset, 1, nOffset + size.cx, 1 + size.cy)
+                          : CRect(1, nOffset, 1 + size.cy, nOffset + size.cx);
+}
+
+void CMFCAutoHideButton::OnFillBackground(CDC* pDC, CRect rect) {
+  CMFCVisualManager* pVM = CMFCVisualManager::GetInstance();
+  if (IsActive())
+    pDC->FillSolidRect(rect, pVM->GetHighlightColor());
+  else if (m_bHighlighted)
+    pDC->FillSolidRect(rect, afxGlobalData.clrBtnHilite);
+}
+
+void CMFCAutoHideButton::OnDrawBorder(CDC* pDC, CRect rectBounds, CRect rectBorderSize) {
+  CMFCVisualManager::GetInstance()->OnDrawAutoHideButtonBorder(pDC, rectBounds, rectBorderSize, m_pParentBar);
+}
+
+void CMFCAutoHideButton::OnDraw(CDC* pDC) {
+  if (m_pAutoHideWindow == NULL) return;
+  CRect r = m_rect;
+  OnFillBackground(pDC, r);
+  OnDrawBorder(pDC, r, CRect(m_nBorderSize, m_nBorderSize, m_nBorderSize, m_nBorderSize));
+  CString strTitle;
+  m_pAutoHideWindow->GetWindowText(strTitle);
+  pDC->SetTextColor(afxGlobalData.clrBtnText);
+  int nOffset = m_nMarginSize;
+  HICON hIcon = m_pAutoHideWindow->GetIcon(FALSE);
+  BOOL bHorz = IsHorizontal();
+  if (hIcon != NULL) {
+    if (bHorz)
+      ::DrawIconEx(pDC->GetSafeHdc(), r.left + 4, r.top + (r.Height() - 16) / 2, hIcon, 16, 16, 0, NULL, DI_NORMAL);
+    else
+      ::DrawIconEx(pDC->GetSafeHdc(), r.left + (r.Width() - 16) / 2, r.top + 4, hIcon, 16, 16, 0, NULL, DI_NORMAL);
+    nOffset += 18;
+  }
+  int nText = afxGlobalData.GetTextHeight();
+  if (bHorz)
+    pDC->TextOut(r.left + nOffset, r.top + (r.Height() - nText + 2) / 2, strTitle);
+  else  // the vertical font runs down the button from its right side
+    pDC->TextOut(r.right - (r.Width() - nText + 2) / 2, r.top + nOffset, strTitle);
+}
+
+BOOL CMFCAutoHideButton::IsActive() const { return m_pAutoHideWindow != NULL && m_pAutoHideWindow->IsSlidOut(); }
+
+void CMFCAutoHideButton::ShowAttachedWindow(BOOL bShow) {
+  if (m_pAutoHideWindow != NULL) m_pAutoHideWindow->Slide(bShow, TRUE);
+}
+
+void CMFCAutoHideButton::ShowButton(BOOL bShow) {
+  if (m_bVisible == bShow) return;
+  m_bVisible = bShow;
+  if (m_pParentBar != NULL) m_pParentBar->_Layout();
+}
+
+void CMFCAutoHideButton::HighlightButton(BOOL bHighlight) {
+  m_bHighlighted = bHighlight;
+  if (m_pParentBar != NULL && m_pParentBar->GetSafeHwnd() != NULL) m_pParentBar->InvalidateRect(m_rect);
+}
+
+void CMFCAutoHideButton::UnSetAutoHideMode(CDockablePane*) {
+  if (m_pAutoHideWindow != NULL) m_pAutoHideWindow->SetAutoHideMode(FALSE, m_dwAlignment);
+}
+
+void CMFCAutoHideButton::ReplacePane(CDockablePane* pNewBar) {
+  m_pAutoHideWindow = pNewBar;
+  if (m_pParentBar != NULL) m_pParentBar->_Layout();
 }
