@@ -36,6 +36,16 @@
 
 // An SDK older than Vista does not declare the handler interfaces. The
 // declarations here are the same as the SDK's.
+// The Windows SDK puts the IFilter codes in filterr.h, which some
+// SDKs do not have.
+#ifndef FILTER_E_END_OF_CHUNKS
+#define FILTER_E_END_OF_CHUNKS ((HRESULT)0x80041700L)
+#define FILTER_E_NO_MORE_TEXT ((HRESULT)0x80041701L)
+#define FILTER_E_NO_MORE_VALUES ((HRESULT)0x80041702L)
+#define FILTER_E_NO_TEXT ((HRESULT)0x80041705L)
+#define FILTER_E_NO_VALUES ((HRESULT)0x80041706L)
+#define FILTER_S_LAST_TEXT ((HRESULT)0x00041709L)
+#endif
 #if !defined(_WINPORT) && !defined(__IInitializeWithStream_INTERFACE_DEFINED__)
 #define __IInitializeWithStream_INTERFACE_DEFINED__
 struct IInitializeWithStream : public IUnknown {
