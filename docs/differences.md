@@ -228,3 +228,11 @@
   on each tab and shows the page below the tabs.
 * CVSListBox draws the glyphs of its standard buttons. It does not load
   them from bitmap resources, and its buttons show no tooltips.
+* CMFCRibbonInfo keeps each bar as its XML. It does not have the
+  XElement classes (XRibbonBar, XCategory, XElementButton and the
+  others) that describe each part. To change a ribbon, change the
+  CMFCRibbonBar, then collect it again.
+* The ribbon draws the frame's caption only with a visual manager whose
+  IsOwnerDrawCaption gives TRUE (CMFCVisualManagerOffice2007). It does
+  not use the desktop window manager's glass. The caption has no
+  context category names.

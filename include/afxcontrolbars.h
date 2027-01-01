@@ -84,6 +84,9 @@
 #include <afxribboncommandslistbox.h>
 #include <afxribboncustomizedialog.h>
 #include <afxribbonkeyboardcustomizedialog.h>
+#include <afxribboninfo.h>
+#include <afxribboncollector.h>
+#include <afxribbonconstructor.h>
 #include <afxribbonquickaccesstoolbar.h>
 #include <afxribbonbuttonsgroup.h>
 #include <afxribboncheckbox.h>
