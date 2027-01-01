@@ -250,9 +250,14 @@
   over its children. While a menu of the menu bar is open, the mouse over another
   item, or Left and Right, open the next menu. A maximized MDI child puts
   its icon (CMFCToolBarSystemMenuButton) and its minimize, restore and
-  close buttons (CMFCToolBarMenuButtonsButton) on the menu bar. Not there
-  yet: dragging commands in the Customize window, which only shows and
-  hides, makes, renames, deletes and resets toolbars. Then the ribbon: CMFCRibbonBar in place of the frame's
+  close buttons (CMFCToolBarMenuButtonsButton) on the menu bar. The
+  Customize window has a Commands tab (the commands by category, and All
+  Commands) and a Toolbars tab (show, hide, make, rename, delete and
+  reset toolbars, text labels). While it is open, the toolbars are in
+  the customize mode: a click selects a button and runs nothing, and the
+  mouse drags a button to another place, to another toolbar, or off the
+  toolbars to remove it. A command dragged from the Commands tab goes
+  onto the toolbar where it is dropped. Then the ribbon: CMFCRibbonBar in place of the frame's
   menu, with the application button and its menu (commands, recent
   files, buttons at the bottom), categories of panels laid out to the
   width (large elements, then small ones three to a column, shown

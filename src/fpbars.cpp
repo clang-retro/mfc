@@ -9,6 +9,7 @@
 #include <afxtoolbar.h>
 #include <afxtoolbareditboxbutton.h>
 #include <afxmenubar.h>
+#include <afxrebar.h>
 #include <afxstatusbar.h>
 #include <afxcommandmanager.h>
 #include <afxtooltipctrl.h>
@@ -1126,7 +1127,7 @@ public:
 };
 
 CMFCToolBar::CMFCToolBar()
-    : m_iSelected(-1), m_sizeCurButtonLocked(23, 22), m_sizeCurImageLocked(16, 15), m_iHighlighted(-1),
+    : m_iSelected(-1), m_iDropIndex(-1), m_sizeCurButtonLocked(23, 22), m_sizeCurImageLocked(16, 15), m_iHighlighted(-1),
       m_iButtonCapture(-1), m_bLocked(FALSE), m_bTextLabels(FALSE), m_bCustomizeButton(FALSE),
       m_bRouteCommandsViaFrame(TRUE), m_bUserDefined(FALSE), m_bTracking(FALSE), m_bHorzLayout(TRUE),
       m_ptDragStart(0, 0), m_iCustomizeCmd(0), m_uiOriginalResID(0), m_pToolTip(NULL), m_hFont(NULL) {}
@@ -1500,6 +1501,9 @@ void CMFCToolBar::AdjustLayout() {
   if (m_hWnd == NULL) return;
   m_bHorzLayout = IsHorizontal();
   _Layout(m_bHorzLayout, TRUE);
+  // In a rebar's band, the band takes the toolbar's new size.
+  CMFCReBar* pReBar = DYNAMIC_DOWNCAST(CMFCReBar, GetParent());
+  if (pReBar != NULL) pReBar->_UpdateBandSize(this);
   _UpdateTooltips();
   Invalidate();
   if (m_pMiniFrame != NULL) m_pMiniFrame->OnPaneRecalcLayout();
@@ -1655,6 +1659,7 @@ void CMFCToolBar::OnMouseMove(UINT nFlags, CPoint point) {
     }
     return;
   }
+  if (m_bCustomizeMode) return;
   int iHit = HitTest(point);
   if (m_iButtonCapture >= 0) {
     CMFCToolBarButton* p = GetButton(m_iButtonCapture);
@@ -1707,6 +1712,15 @@ void CMFCToolBar::OnLButtonDown(UINT nFlags, CPoint point) {
   }
   int iHit = HitTest(point);
   CMFCToolBarButton* p = GetButton(iHit);
+  if (m_bCustomizeMode && !IsMenuBar()) {
+    // Select the button, and drag it when the mouse moves.
+    if (m_iSelected != iHit) {
+      m_iSelected = iHit;
+      Invalidate();
+    }
+    if (p != NULL && p->IsEditable()) DragButton(this, *p, this, iHit);
+    return;
+  }
   if (p == NULL || (p->m_nStyle & TBBS_DISABLED)) {
     CMFCBaseToolBar::OnLButtonDown(nFlags, point);
     return;
@@ -1872,6 +1886,20 @@ void CMFCToolBar::DoPaint(CDC* pDCPaint) {
       DrawButton(pDC, p, _ButtonImages(), i == m_iHighlighted, TRUE);
   }
   ::SelectObject(pDC->GetSafeHdc(), hOldFont);
+  if (m_bCustomizeMode) {
+    // The selected button's frame, and the place a dragged button goes.
+    CMFCToolBarButton* pSel = GetButton(m_iSelected);
+    if (pSel != NULL && !pSel->Rect().IsRectEmpty()) {
+      CRect r = pSel->Rect();
+      pDC->Draw3dRect(r, afxGlobalData.clrBtnText, afxGlobalData.clrBtnText);
+      r.DeflateRect(1, 1);
+      pDC->Draw3dRect(r, afxGlobalData.clrBtnText, afxGlobalData.clrBtnText);
+    }
+    if (m_iDropIndex >= 0) {
+      CRect r = _DropMarkRect(m_iDropIndex);
+      pDC->FillSolidRect(r, afxGlobalData.clrBtnText);
+    }
+  }
   CRect rectCustomize = _CustomizeRect();
   if (!rectCustomize.IsRectEmpty()) {
     CRect r = rectCustomize;
@@ -1912,6 +1940,152 @@ void AFXAPI CMFCToolBar::AddBasicCommand(UINT uiCmd) {
 }
 
 BOOL AFXAPI CMFCToolBar::IsBasicCommand(UINT uiCmd) { return m_lstBasicCommands.Find(uiCmd) != NULL; }
+
+BOOL CMFCToolBar::m_bCustomizeMode = FALSE;
+
+BOOL AFXAPI CMFCToolBar::SetCustomizeMode(BOOL bSet) {
+  if (m_bCustomizeMode == bSet) return FALSE;
+  m_bCustomizeMode = bSet;
+  const CObList& lst = GetAllToolbars();
+  for (POSITION pos = lst.GetHeadPosition(); pos != NULL;) {
+    CMFCToolBar* pBar = (CMFCToolBar*)lst.GetNext(pos);
+    pBar->m_iSelected = -1;
+    pBar->m_iDropIndex = -1;
+    if (pBar->GetSafeHwnd() == NULL) continue;
+    pBar->OnChangeHot(-1);
+    pBar->Invalidate();
+  }
+  return TRUE;
+}
+
+int CMFCToolBar::GetDropIndex(CPoint ptClient) const {
+  BOOL bHorz = IsHorizontal();
+  int i = 0;
+  for (POSITION pos = m_Buttons.GetHeadPosition(); pos != NULL; i++) {
+    CMFCToolBarButton* p = (CMFCToolBarButton*)m_Buttons.GetNext(pos);
+    CRect r = p->Rect();
+    if (p->IsHidden() || r.IsRectEmpty()) continue;
+    CPoint ptCenter = r.CenterPoint();
+    if (bHorz ? ptClient.x < ptCenter.x : ptClient.y < ptCenter.y) return i;
+  }
+  return GetCount();
+}
+
+CRect CMFCToolBar::_DropMarkRect(int iIndex) const {
+  BOOL bHorz = IsHorizontal();
+  CRect rectClient;
+  GetClientRect(rectClient);
+  // The line before the button at iIndex, or after the last one.
+  CMFCToolBarButton* p = GetButton(iIndex < GetCount() ? iIndex : GetCount() - 1);
+  CRect r = p != NULL ? p->Rect() : rectClient;
+  int nAt = p == NULL ? (bHorz ? rectClient.left + 2 : rectClient.top + 2)
+                      : (iIndex < GetCount() ? (bHorz ? r.left : r.top) : (bHorz ? r.right : r.bottom));
+  return bHorz ? CRect(nAt - 1, r.top, nAt + 2, r.bottom) : CRect(r.left, nAt - 1, r.right, nAt + 2);
+}
+
+void CMFCToolBar::_SetDropIndex(int iIndex) {
+  if (iIndex == m_iDropIndex) return;
+  if (m_iDropIndex >= 0) InvalidateRect(_DropMarkRect(m_iDropIndex));
+  m_iDropIndex = iIndex;
+  if (m_iDropIndex >= 0) InvalidateRect(_DropMarkRect(m_iDropIndex));
+}
+
+// The toolbar under a point of the screen that takes dropped buttons.
+static CMFCToolBar* _AfxToolBarFromPoint(CPoint ptScreen) {
+  for (HWND hWnd = ::WindowFromPoint(ptScreen); hWnd != NULL; hWnd = ::GetParent(hWnd)) {
+    CMFCToolBar* pBar = DYNAMIC_DOWNCAST(CMFCToolBar, CWnd::FromHandlePermanent(hWnd));
+    if (pBar != NULL) return pBar->IsMenuBar() ? NULL : pBar;
+  }
+  return NULL;
+}
+
+// Lays a toolbar out again after a button came or went, and its frame.
+static void _AfxToolBarChanged(CMFCToolBar* pBar) {
+  if (pBar == NULL || pBar->GetSafeHwnd() == NULL) return;
+  pBar->AdjustLayout();
+  CFrameWnd* pFrame = pBar->GetParentFrame();
+  if (pFrame != NULL && !pFrame->IsKindOf(RUNTIME_CLASS(CMiniFrameWnd))) pFrame->RecalcLayout();
+}
+
+BOOL AFXAPI CMFCToolBar::DragButton(CWnd* pWndFrom, const CMFCToolBarButton& button, CMFCToolBar* pSrcBar,
+                                    int iSrcIndex) {
+  HWND hWndFrom = pWndFrom->GetSafeHwnd();
+  if (hWndFrom == NULL) return FALSE;
+  pWndFrom->SetCapture();
+  CMFCToolBar* pTarget = NULL;
+  int iDrop = -1;
+  BOOL bHaveStart = FALSE, bDragging = FALSE, bDropped = FALSE;
+  CPoint ptStart;
+  for (BOOL bDone = FALSE; !bDone;) {
+    MSG msg;
+    if (!::GetMessage(&msg, NULL, 0, 0)) {
+      ::PostQuitMessage((int)msg.wParam);
+      break;
+    }
+    if (::GetCapture() != hWndFrom) break;  // the capture went: no drop
+    if (msg.message == WM_MOUSEMOVE || msg.message == WM_LBUTTONUP) {
+      CPoint pt((short)LOWORD(msg.lParam), (short)HIWORD(msg.lParam));
+      ::ClientToScreen(msg.hwnd, &pt);
+      if (!bHaveStart) {
+        bHaveStart = TRUE;
+        ptStart = pt;
+      }
+      if (!bDragging && (abs(pt.x - ptStart.x) > ::GetSystemMetrics(SM_CXDRAG) ||
+                         abs(pt.y - ptStart.y) > ::GetSystemMetrics(SM_CYDRAG)))
+        bDragging = TRUE;
+      if (bDragging) {
+        // The drop mark follows the mouse from toolbar to toolbar.
+        CMFCToolBar* pBar = _AfxToolBarFromPoint(pt);
+        if (pBar != pTarget && pTarget != NULL) pTarget->_SetDropIndex(-1);
+        pTarget = pBar;
+        iDrop = -1;
+        if (pTarget != NULL) {
+          CPoint ptClient = pt;
+          pTarget->ScreenToClient(&ptClient);
+          iDrop = pTarget->GetDropIndex(ptClient);
+          pTarget->_SetDropIndex(iDrop);
+          pTarget->UpdateWindow();
+        }
+      }
+      if (msg.message == WM_LBUTTONUP) {
+        bDropped = bDragging;
+        bDone = TRUE;
+      }
+      continue;
+    }
+    if ((msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE) || msg.message == WM_RBUTTONDOWN) break;
+    if (msg.message == WM_KEYDOWN || msg.message == WM_KEYUP || msg.message == WM_CHAR) continue;
+    ::DispatchMessage(&msg);
+  }
+  if (::GetCapture() == hWndFrom) ::ReleaseCapture();
+  if (pTarget != NULL) pTarget->_SetDropIndex(-1);
+  if (!bDropped) return FALSE;
+  if (pTarget != NULL) {
+    if (pTarget == pSrcBar) {
+      // Dropped where it was: nothing changes.
+      if (iDrop == iSrcIndex || iDrop == iSrcIndex + 1) return FALSE;
+      pTarget->InsertButton(button, iDrop);
+      pTarget->RemoveButton(iDrop < iSrcIndex ? iSrcIndex + 1 : iSrcIndex);
+      pTarget->m_iSelected = iDrop < iSrcIndex ? iDrop : iDrop - 1;
+    } else {
+      pTarget->InsertButton(button, iDrop);
+      pTarget->m_iSelected = iDrop;
+      if (pSrcBar != NULL) {
+        pSrcBar->RemoveButton(iSrcIndex);
+        pSrcBar->m_iSelected = -1;
+      }
+    }
+    _AfxToolBarChanged(pTarget);
+    if (pSrcBar != pTarget) _AfxToolBarChanged(pSrcBar);
+    return TRUE;
+  }
+  // Dropped off the toolbars: a button from a toolbar goes.
+  if (pSrcBar == NULL) return FALSE;
+  pSrcBar->RemoveButton(iSrcIndex);
+  pSrcBar->m_iSelected = -1;
+  _AfxToolBarChanged(pSrcBar);
+  return TRUE;
+}
 
 CMFCCmdUsageCount CMFCToolBar::m_UsageCount;
 

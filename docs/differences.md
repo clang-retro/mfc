@@ -208,6 +208,10 @@
   short menu, in place of the chevron. The usage counts are not kept in
   the registry between runs; CMFCCmdUsageCount::Serialize keeps them in
   an archive.
+* CMFCToolBarsCustomizeDialog is a dialog with two tabs (Commands and
+  Toolbars), not a property sheet with seven pages. The keyboard, menu,
+  mouse, tools and options pages are not there. The toolbars drag
+  buttons with the mouse capture, not with OLE drag and drop.
 * CMFCTasksPane shows scroll buttons when its groups do not fit. A group
   collapses at once, with no animation.
 * CMFCOutlookBar changes its page at once, with no animation.

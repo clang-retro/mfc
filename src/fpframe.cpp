@@ -774,12 +774,52 @@ void CMDIChildWndEx::OnUpdateFrameMenu(BOOL bActive, CWnd* pActivateWnd, HMENU h
 
 IMPLEMENT_DYNAMIC(CMFCToolBarsCustomizeDialog, CDialog)
 
-enum { kListID = 100, kNewID = 101, kRenameID = 102, kDeleteID = 103, kResetID = 104, kLabelsID = 105 };
+enum {
+  kListID = 100,
+  kNewID = 101,
+  kRenameID = 102,
+  kDeleteID = 103,
+  kResetID = 104,
+  kLabelsID = 105,
+  kToolbarsLabelID = 106,
+  kCategoriesLabelID = 110,
+  kCategoriesID = 111,
+  kCommandsLabelID = 112,
+  kCommandsID = 113,
+  kCommandsHintID = 114,
+  kTabsID = 120
+};
+
+// The controls of each tab: Commands, then Toolbars.
+static const UINT _afxCommandsTabIDs[] = {kCategoriesLabelID, kCategoriesID, kCommandsLabelID, kCommandsID,
+                                          kCommandsHintID};
+static const UINT _afxToolbarsTabIDs[] = {kToolbarsLabelID, kListID,  kNewID,   kRenameID,
+                                          kDeleteID,        kResetID, kLabelsID};
+
+// The Commands tab's list: the mouse drags a command from it to a toolbar.
+class CAfxCustomizeCommandsList : public CListBox {
+protected:
+  afx_msg void OnLButtonDown(UINT, CPoint point) {
+    BOOL bOutside = TRUE;
+    UINT nItem = ItemFromPoint(point, bOutside);
+    if (bOutside) return;
+    SetCurSel((int)nItem);
+    SetFocus();
+    GetParent()->SendMessage(WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(), LBN_SELCHANGE), (LPARAM)m_hWnd);
+    CMFCToolBarButton* pButton = (CMFCToolBarButton*)GetItemDataPtr((int)nItem);
+    if (pButton != NULL && pButton != (void*)-1) CMFCToolBar::DragButton(this, *pButton, NULL, -1);
+  }
+  DECLARE_MESSAGE_MAP()
+};
+
+BEGIN_MESSAGE_MAP(CAfxCustomizeCommandsList, CListBox)
+  ON_WM_LBUTTONDOWN()
+END_MESSAGE_MAP()
 
 CMFCToolBarsCustomizeDialog::CMFCToolBarsCustomizeDialog(CFrameWnd* pWndParentFrame, BOOL bAutoSetFromMenus,
                                                          UINT uiFlags, CList<CRuntimeClass*, CRuntimeClass*>*)
     : m_pParentFrame(pWndParentFrame), m_bAutoSetFromMenus(bAutoSetFromMenus), m_bUserDefinedToolbars(FALSE),
-      m_uiFlags(uiFlags), m_pList(NULL) {}
+      m_uiFlags(uiFlags), m_pList(NULL), m_pCommands(NULL), m_pTabs(NULL) {}
 
 CMFCToolBarsCustomizeDialog::~CMFCToolBarsCustomizeDialog() {
   for (POSITION pos = m_mapButtonsByCategory.GetStartPosition(); pos != NULL;) {
@@ -791,20 +831,32 @@ CMFCToolBarsCustomizeDialog::~CMFCToolBarsCustomizeDialog() {
     delete pList;
   }
   delete m_pList;
+  delete m_pCommands;
+  delete m_pTabs;
 }
 
 BOOL CMFCToolBarsCustomizeDialog::Create() {
-  CAfxDlgTemplate dt(DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_CENTER, 236, 150, L"Customize");
-  dt.AddItem(0x82, SS_LEFT, 7, 7, 120, 8, (WORD)-1, L"Tool&bars:");
+  // The tabs are made in OnInitDialog; the controls of both are here.
+  CAfxDlgTemplate dt(DS_MODALFRAME | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU | DS_CENTER, 246, 176,
+                     L"Customize");
+  dt.AddItem(0x82, SS_LEFT, 12, 24, 90, 8, kCategoriesLabelID, L"Cate&gories:");
+  dt.AddItem(0x83, LBS_NOTIFY | WS_VSCROLL | WS_BORDER | WS_TABSTOP | LBS_NOINTEGRALHEIGHT, 12, 34, 90, 92,
+             kCategoriesID, L"");
+  dt.AddItem(0x82, SS_LEFT, 110, 24, 124, 8, kCommandsLabelID, L"Comman&ds:");
+  dt.AddItem(0x83, LBS_NOTIFY | WS_VSCROLL | WS_BORDER | WS_TABSTOP | LBS_NOINTEGRALHEIGHT, 110, 34, 124, 92,
+             kCommandsID, L"");
+  dt.AddItem(0x82, SS_LEFT, 12, 129, 222, 16, kCommandsHintID,
+             L"Drag a command to a toolbar. Drag a button off a toolbar to remove it.");
+  dt.AddItem(0x82, SS_LEFT, 12, 24, 120, 8, kToolbarsLabelID, L"Tool&bars:");
   dt.AddItem(0x83,
              LBS_NOTIFY | LBS_HASSTRINGS | LBS_OWNERDRAWFIXED | WS_VSCROLL | WS_BORDER | WS_TABSTOP | LBS_NOINTEGRALHEIGHT,
-             7, 18, 150, 106, kListID, L"");
-  dt.AddItem(0x80, BS_PUSHBUTTON | WS_TABSTOP, 164, 18, 65, 14, kNewID, L"&New...");
-  dt.AddItem(0x80, BS_PUSHBUTTON | WS_TABSTOP, 164, 36, 65, 14, kRenameID, L"Rena&me...");
-  dt.AddItem(0x80, BS_PUSHBUTTON | WS_TABSTOP, 164, 54, 65, 14, kDeleteID, L"&Delete");
-  dt.AddItem(0x80, BS_PUSHBUTTON | WS_TABSTOP, 164, 72, 65, 14, kResetID, L"&Reset");
-  dt.AddItem(0x80, BS_AUTOCHECKBOX | WS_TABSTOP, 164, 92, 68, 10, kLabelsID, L"&Text labels");
-  dt.AddItem(0x80, BS_DEFPUSHBUTTON | WS_TABSTOP, 164, 129, 65, 14, IDCANCEL, L"Close");
+             12, 34, 150, 106, kListID, L"");
+  dt.AddItem(0x80, BS_PUSHBUTTON | WS_TABSTOP, 170, 34, 65, 14, kNewID, L"&New...");
+  dt.AddItem(0x80, BS_PUSHBUTTON | WS_TABSTOP, 170, 52, 65, 14, kRenameID, L"Rena&me...");
+  dt.AddItem(0x80, BS_PUSHBUTTON | WS_TABSTOP, 170, 70, 65, 14, kDeleteID, L"&Delete");
+  dt.AddItem(0x80, BS_PUSHBUTTON | WS_TABSTOP, 170, 88, 65, 14, kResetID, L"&Reset");
+  dt.AddItem(0x80, BS_AUTOCHECKBOX | WS_TABSTOP, 170, 108, 68, 10, kLabelsID, L"&Text labels");
+  dt.AddItem(0x80, BS_DEFPUSHBUTTON | WS_TABSTOP, 174, 155, 65, 14, IDCANCEL, L"Close");
   m_template.SetSize(dt.GetSize());
   memcpy(m_template.GetData(), dt.GetTemplate(), (size_t)dt.GetSize());
   return CreateIndirect((LPCDLGTEMPLATE)m_template.GetData(), m_pParentFrame);
@@ -814,13 +866,90 @@ BOOL CMFCToolBarsCustomizeDialog::OnInitDialog() {
   CDialog::OnInitDialog();
   m_pList = new CCheckListBox;
   m_pList->SubclassDlgItem(kListID, this);
+  m_pCommands = new CAfxCustomizeCommandsList;
+  m_pCommands->SubclassDlgItem(kCommandsID, this);
+  // The tabs, behind the controls of both pages.
+  CRect rectTabs(4, 4, 242, 150);
+  MapDialogRect(rectTabs);
+  m_pTabs = new CTabCtrl;
+  m_pTabs->Create(WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_TABSTOP, rectTabs, this, kTabsID);
+  m_pTabs->SetFont(GetFont());
+  m_pTabs->InsertItem(0, _T("Commands"));
+  m_pTabs->InsertItem(1, _T("Toolbars"));
+  m_pTabs->SetWindowPos(&CWnd::wndBottom, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
   if (!m_bUserDefinedToolbars) {
     GetDlgItem(kNewID)->EnableWindow(FALSE);
     GetDlgItem(kRenameID)->EnableWindow(FALSE);
   }
   if (!(m_uiFlags & AFX_CUSTOMIZE_TEXT_LABELS)) GetDlgItem(kLabelsID)->EnableWindow(FALSE);
+  _AddDefaultCategories();
+  CListBox* pCategories = (CListBox*)GetDlgItem(kCategoriesID);
+  for (POSITION pos = m_lstCategories.GetHeadPosition(); pos != NULL;)
+    pCategories->AddString(m_lstCategories.GetNext(pos));
+  pCategories->SetCurSel(0);
+  _FillCommands();
   _FillList();
+  _ShowTab(0);
+  CMFCToolBar::SetCustomizeMode(TRUE);
   return TRUE;
+}
+
+void CMFCToolBarsCustomizeDialog::_AddDefaultCategories() {
+  if (m_bAutoSetFromMenus && m_pParentFrame != NULL) {
+    CDockingManager* pManager = CBasePane::GetDockingManagerOf(m_pParentFrame);
+    CMFCMenuBar* pMenuBar = pManager != NULL ? pManager->GetMenuBar() : NULL;
+    HMENU hMenu = pMenuBar != NULL ? pMenuBar->GetDefaultMenu() : ::GetMenu(m_pParentFrame->m_hWnd);
+    if (hMenu != NULL) _AddMenuItems(hMenu, NULL);
+  }
+  // All Commands: each command once, in the order the categories give.
+  static const LPCTSTR kAll = _T("All Commands");
+  if (m_lstCategories.IsEmpty() || _Category(kAll, FALSE) != NULL) return;
+  CMap<UINT, UINT, BOOL, BOOL> mapSeen;
+  CObList lstAll;
+  for (POSITION posCat = m_lstCategories.GetHeadPosition(); posCat != NULL;) {
+    CObList* pList = _Category(m_lstCategories.GetNext(posCat), FALSE);
+    for (POSITION pos = pList != NULL ? pList->GetHeadPosition() : NULL; pos != NULL;) {
+      CMFCToolBarButton* p = (CMFCToolBarButton*)pList->GetNext(pos);
+      BOOL bSeen;
+      if (p->m_nID == 0 || mapSeen.Lookup(p->m_nID, bSeen)) continue;
+      mapSeen.SetAt(p->m_nID, TRUE);
+      lstAll.AddTail(p);
+    }
+  }
+  for (POSITION pos = lstAll.GetHeadPosition(); pos != NULL;) AddButton(kAll, *(CMFCToolBarButton*)lstAll.GetNext(pos));
+}
+
+void CMFCToolBarsCustomizeDialog::_FillCommands() {
+  CListBox* pCategories = (CListBox*)GetDlgItem(kCategoriesID);
+  if (m_pCommands == NULL || pCategories == NULL) return;
+  m_pCommands->ResetContent();
+  int iCategory = pCategories->GetCurSel();
+  if (iCategory < 0) return;
+  CString strCategory;
+  pCategories->GetText(iCategory, strCategory);
+  CObList* pList = _Category(strCategory, FALSE);
+  for (POSITION pos = pList != NULL ? pList->GetHeadPosition() : NULL; pos != NULL;) {
+    CMFCToolBarButton* p = (CMFCToolBarButton*)pList->GetNext(pos);
+    CString strText = p->m_strText;
+    if (strText.IsEmpty()) GetCommandName(p->m_nID, strText);
+    if (strText.IsEmpty()) strText.Format(_T("Command %u"), p->m_nID);
+    int i = m_pCommands->AddString(strText);
+    m_pCommands->SetItemDataPtr(i, p);
+  }
+}
+
+void CMFCToolBarsCustomizeDialog::_ShowTab(int iTab) {
+  for (size_t i = 0; i < sizeof(_afxCommandsTabIDs) / sizeof(_afxCommandsTabIDs[0]); i++)
+    GetDlgItem(_afxCommandsTabIDs[i])->ShowWindow(iTab == 0 ? SW_SHOW : SW_HIDE);
+  for (size_t i = 0; i < sizeof(_afxToolbarsTabIDs) / sizeof(_afxToolbarsTabIDs[0]); i++)
+    GetDlgItem(_afxToolbarsTabIDs[i])->ShowWindow(iTab == 1 ? SW_SHOW : SW_HIDE);
+  if (m_pTabs != NULL && m_pTabs->GetCurSel() != iTab) m_pTabs->SetCurSel(iTab);
+}
+
+int CMFCToolBarsCustomizeDialog::GetActiveTab() const { return m_pTabs != NULL ? m_pTabs->GetCurSel() : -1; }
+
+void CMFCToolBarsCustomizeDialog::SetActiveTab(int iTab) {
+  if (m_pTabs != NULL && iTab >= 0 && iTab < 2) _ShowTab(iTab);
 }
 
 void CMFCToolBarsCustomizeDialog::_FillList() {
@@ -895,6 +1024,11 @@ BOOL CMFCToolBarsCustomizeDialog::OnCommand(WPARAM wParam, LPARAM lParam) {
   UINT nCode = HIWORD(wParam);
   CMFCToolBar* pBar = _SelectedToolBar();
   switch (nID) {
+    case kCategoriesID:
+      if (nCode == LBN_SELCHANGE) _FillCommands();
+      return TRUE;
+    case kCommandsID:
+      return TRUE;
     case kListID:
       if (nCode == CLBN_CHKCHANGE && m_pList != NULL) {
         int i = m_pList->GetCurSel();
@@ -953,7 +1087,20 @@ void CMFCToolBarsCustomizeDialog::OnOK() { DestroyWindow(); }
 
 void CMFCToolBarsCustomizeDialog::OnCancel() { DestroyWindow(); }
 
-void CMFCToolBarsCustomizeDialog::PostNcDestroy() { delete this; }
+BOOL CMFCToolBarsCustomizeDialog::OnNotify(WPARAM wParam, LPARAM lParam, LRESULT* pResult) {
+  NMHDR* pNMHDR = (NMHDR*)lParam;
+  if (pNMHDR != NULL && pNMHDR->idFrom == kTabsID && pNMHDR->code == TCN_SELCHANGE) {
+    _ShowTab(m_pTabs->GetCurSel());
+    *pResult = 0;
+    return TRUE;
+  }
+  return CDialog::OnNotify(wParam, lParam, pResult);
+}
+
+void CMFCToolBarsCustomizeDialog::PostNcDestroy() {
+  CMFCToolBar::SetCustomizeMode(FALSE);
+  delete this;
+}
 
 CObList* CMFCToolBarsCustomizeDialog::_Category(LPCTSTR lpszCategory, BOOL bCreate) {
   CObject* pObj = NULL;

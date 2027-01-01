@@ -349,6 +349,114 @@ static void CALLBACK DropDownTimer(HWND, UINT, UINT_PTR nID, DWORD) {
   ClickAt(pBar, pBar->GetButton(g_iDropDownPick)->Rect().CenterPoint());
 }
 
+
+// Drags with the left button in a window that takes the capture: the
+// moves and the release are posted first, then the press is sent, since
+// the drag runs until the release. The points are in the screen.
+static void Drag(CWnd* pWnd, CPoint ptDown, CPoint ptDropScreen, BOOL bEscape = FALSE) {
+  CPoint ptFrom = ptDown, ptTo = ptDropScreen;
+  pWnd->ClientToScreen(&ptFrom);
+  CPoint ptMid((ptFrom.x + ptTo.x) / 2, (ptFrom.y + ptTo.y) / 2);
+  pWnd->ScreenToClient(&ptMid);
+  pWnd->ScreenToClient(&ptTo);
+  pWnd->PostMessage(WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(ptDown.x, ptDown.y));
+  pWnd->PostMessage(WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(ptMid.x, ptMid.y));
+  pWnd->PostMessage(WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(ptTo.x, ptTo.y));
+  if (bEscape) pWnd->PostMessage(WM_KEYDOWN, VK_ESCAPE, 0);
+  pWnd->PostMessage(WM_LBUTTONUP, 0, MAKELPARAM(ptTo.x, ptTo.y));
+  pWnd->SendMessage(WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(ptDown.x, ptDown.y));
+  TestPump();
+}
+
+// A point of a toolbar button, in the screen: dx from its left edge.
+static CPoint ButtonPoint(CMFCToolBar& bar, int i, int dx) {
+  CRect r = bar.GetButton(i)->Rect();
+  CPoint pt(dx >= 0 ? r.left + dx : r.right + dx, r.CenterPoint().y);
+  bar.ClientToScreen(&pt);
+  return pt;
+}
+
+static void TestCustomize(CBarFrame* pFrame) {
+  TestLog("customize...");
+  CMFCToolBar& tools = pFrame->m_wndTools;
+  CMFCToolBar& draw = pFrame->m_wndDraw;
+  CMFCToolBarsCustomizeDialog* pDlg = new CMFCToolBarsCustomizeDialog(pFrame, FALSE);
+  pDlg->AddButton(_T("Edit"), CMFCToolBarButton(ID_TOOL_CUT, -1, _T("Cut")));
+  pDlg->AddButton(_T("Edit"), CMFCToolBarButton(ID_TOOL_PASTE, -1, _T("Paste")));
+  pDlg->AddButton(_T("Shapes"), CMFCToolBarButton(ID_SHAPE_LINE, -1, _T("Line")));
+  pDlg->AddButton(_T("Shapes"), CMFCToolBarButton(ID_SHAPE_RECT, -1, _T("Rect")));
+  if (!pDlg->Create()) {
+    TestLog("customize Create failed");
+    g_nFailures++;
+    return;
+  }
+  // Beside the frame, so that the drops reach the toolbars.
+  CRect rectFrame;
+  pFrame->GetWindowRect(rectFrame);
+  pDlg->SetWindowPos(NULL, rectFrame.right + 8, rectFrame.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
+  TestPump();
+  CHECK(CMFCToolBar::IsCustomizeMode());
+  CHECK(pDlg->GetActiveTab() == 0);
+  CStringList lstCategories;
+  pDlg->GetCategoriesList(lstCategories);
+  CHECK(lstCategories.GetCount() == 3 && lstCategories.GetTail() == _T("All Commands"));
+  // The lists' CWnd objects are temporary: got again after each pump.
+  CHECK(((CListBox*)pDlg->GetDlgItem(113))->GetCount() == 2);
+  TestSaveWindowBitmap(pDlg->m_hWnd, _T("fppanetest-customize.bmp"));
+
+  // A click selects a button and runs nothing.
+  INT_PTR nCommands = pFrame->m_arCommands.GetSize();
+  CPoint ptCopy = tools.GetButton(1)->Rect().CenterPoint();
+  tools.PostMessage(WM_LBUTTONUP, 0, MAKELPARAM(ptCopy.x, ptCopy.y));
+  tools.SendMessage(WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(ptCopy.x, ptCopy.y));
+  CHECK(pFrame->m_arCommands.GetSize() == nCommands && tools.m_iSelected == 1);
+
+  // Copy moves before Cut.
+  Drag(&tools, ptCopy, ButtonPoint(tools, 0, 2));
+  CHECK(tools.GetCount() == 3 && tools.GetItemID(0) == ID_TOOL_COPY && tools.GetItemID(1) == ID_TOOL_CUT);
+  // Paste moves to the end of the other toolbar.
+  Drag(&tools, tools.GetButton(2)->Rect().CenterPoint(), ButtonPoint(draw, 0, -2));
+  CHECK(tools.GetCount() == 2 && draw.GetCount() == 2 && draw.GetItemID(1) == ID_TOOL_PASTE);
+  // Dropped off the toolbars, it goes.
+  CRect rectClient = pFrame->GetDockingManager()->GetClientAreaBounds();
+  CPoint ptOff = rectClient.CenterPoint();
+  pFrame->ClientToScreen(&ptOff);
+  Drag(&draw, draw.GetButton(1)->Rect().CenterPoint(), ptOff);
+  CHECK(draw.GetCount() == 1);
+  // Escape leaves everything where it was.
+  Drag(&tools, tools.GetButton(0)->Rect().CenterPoint(), ButtonPoint(draw, 0, -2), TRUE);
+  CHECK(tools.GetCount() == 2 && draw.GetCount() == 1);
+
+  // A command dragged from the Commands tab goes onto a toolbar.
+  CListBox* pCategories = (CListBox*)pDlg->GetDlgItem(111);
+  CListBox* pCommands = (CListBox*)pDlg->GetDlgItem(113);
+  pCategories->SetCurSel(1);
+  pDlg->SendMessage(WM_COMMAND, MAKEWPARAM(111, LBN_SELCHANGE), (LPARAM)pCategories->m_hWnd);
+  CRect rectItem;
+  pCommands->GetItemRect(1, rectItem);
+  Drag(pCommands, rectItem.CenterPoint(), ButtonPoint(tools, 1, -2));
+  CHECK(tools.GetCount() == 3 && tools.GetItemID(2) == ID_SHAPE_RECT);
+  // The band grew with its toolbar.
+  CRect rectTools;
+  tools.GetClientRect(rectTools);
+  CHECK(rectTools.right >= tools.GetButton(2)->Rect().right);
+  pFrame->RedrawWindow(NULL, NULL, RDW_ALLCHILDREN | RDW_INVALIDATE | RDW_UPDATENOW | RDW_ERASE);
+  TestSaveWindowBitmap(pFrame->m_hWnd, _T("fppanetest-customized.bmp"));
+
+  // The Toolbars tab.
+  pDlg->SetActiveTab(1);
+  CHECK(pDlg->GetActiveTab() == 1 && pDlg->GetDlgItem(100)->IsWindowVisible() &&
+        !pDlg->GetDlgItem(113)->IsWindowVisible());
+  pDlg->SendMessage(WM_COMMAND, IDCANCEL);
+  TestPump();
+  CHECK(!CMFCToolBar::IsCustomizeMode());
+  // Out of the customize mode, a click runs the command again.
+  CPoint ptRect = tools.GetButton(2)->Rect().CenterPoint();
+  tools.SendMessage(WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(ptRect.x, ptRect.y));
+  tools.SendMessage(WM_LBUTTONUP, 0, MAKELPARAM(ptRect.x, ptRect.y));
+  CHECK(pFrame->m_arCommands.GetSize() == nCommands + 1 && pFrame->m_arCommands[nCommands] == ID_SHAPE_RECT);
+}
+
 static void TestReBar() {
   TestLog("rebar...");
   CBarFrame* pFrame = new CBarFrame;
@@ -418,6 +526,8 @@ static void TestReBar() {
     ClickAt(&pFrame->m_wndDraw, CPoint(pDrop->Rect().left + 4, pDrop->Rect().CenterPoint().y));
     CHECK(pFrame->m_arCommands.GetSize() == 4 && pFrame->m_arCommands[3] == ID_SHAPE_ELLIPSE);
   }
+
+  TestCustomize(pFrame);
 
   // On the left, the rebar and its bands go vertical.
   rebar.SetBarAlignment(CBRS_ALIGN_LEFT);

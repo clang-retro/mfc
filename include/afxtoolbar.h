@@ -141,7 +141,18 @@ public:
   static void AFXAPI SetMenuSizes(SIZE sizeButton, SIZE sizeImage);
   static CSize AFXAPI GetMenuImageSize() { return m_sizeMenuImage; }
   static CSize AFXAPI GetMenuButtonSize() { return m_sizeMenuButton; }
-  static BOOL AFXAPI IsCustomizeMode() { return FALSE; }
+  static BOOL AFXAPI IsCustomizeMode() { return m_bCustomizeMode; }
+  // Starts (bSet) or ends the customize mode: the buttons do not run
+  // their commands, and the mouse drags them to other places.
+  static BOOL AFXAPI SetCustomizeMode(BOOL bSet = TRUE);
+  // Drags a copy of button from the window that has the mouse, until the
+  // user drops it. On a toolbar, the copy goes in at the drop point. From
+  // pSrcBar (or NULL), the button moves, or goes when it is dropped off
+  // the toolbars. Returns TRUE when something changed.
+  static BOOL AFXAPI DragButton(CWnd* pWndFrom, const CMFCToolBarButton& button, CMFCToolBar* pSrcBar,
+                                int iSrcIndex);
+  // Where a button dropped at ptClient goes in: an index from 0 to GetCount.
+  int GetDropIndex(CPoint ptClient) const;
   static void AFXAPI EnableQuickCustomization(BOOL bEnable = TRUE) { m_bAltCustomization = bEnable; }
   static void AFXAPI SetBasicCommands(CList<UINT, UINT>& lstCommands);
   static void AFXAPI AddBasicCommand(UINT uiCmd);
@@ -192,6 +203,10 @@ protected:
   CRect _GripperRect() const;
   CRect _CustomizeRect() const;
   void _ShowCustomizeMenu();
+  // The line that marks where a dragged button goes in at iIndex.
+  CRect _DropMarkRect(int iIndex) const;
+  // Shows the drop mark at iIndex (-1 for none).
+  void _SetDropIndex(int iIndex);
 
   virtual BOOL PreTranslateMessage(MSG* pMsg);
   virtual BOOL OnCommand(WPARAM wParam, LPARAM lParam);
@@ -214,6 +229,9 @@ protected:
   CMFCToolBarImages m_ImagesLocked, m_ColdImagesLocked, m_DisabledImagesLocked;
   CSize m_sizeCurButtonLocked, m_sizeCurImageLocked;
   int m_iHighlighted, m_iButtonCapture;
+  // In the customize mode: where a dragged button would go, or -1.
+  int m_iDropIndex;
+  static BOOL m_bCustomizeMode;
   BOOL m_bLocked, m_bTextLabels, m_bCustomizeButton, m_bRouteCommandsViaFrame, m_bUserDefined, m_bTracking;
   BOOL m_bHorzLayout;
   CPoint m_ptDragStart;  // where a drag of the gripper began

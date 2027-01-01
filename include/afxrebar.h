@@ -12,6 +12,8 @@
 
 class CMFCReBar : public CPane {
   DECLARE_DYNAMIC(CMFCReBar)
+  friend class CMFCToolBar;
+
 public:
   CMFCReBar();
   virtual ~CMFCReBar();

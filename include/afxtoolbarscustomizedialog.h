@@ -54,6 +54,9 @@ public:
   BOOL GetCommandName(UINT uiCmd, CString& strCommandName) const;
   CFrameWnd* GetParentFrame() const { return m_pParentFrame; }
   UINT GetFlags() const { return m_uiFlags; }
+  // The tab shown: 0 for Commands, 1 for Toolbars.
+  int GetActiveTab() const;
+  void SetActiveTab(int iTab);
 
   virtual BOOL OnEditToolbarMenuImage(CWnd*, CBitmap&, int) { return FALSE; }
   virtual void OnInitToolsPage() {}
@@ -69,8 +72,15 @@ protected:
   virtual void OnCancel();
   virtual void PostNcDestroy();
   virtual BOOL OnCommand(WPARAM wParam, LPARAM lParam);
+  virtual BOOL OnNotify(WPARAM wParam, LPARAM lParam, LRESULT* pResult);
 
   void _FillList();
+  // Fills the commands list with the buttons of the selected category.
+  void _FillCommands();
+  // Shows the controls of the Commands (0) or the Toolbars (1) tab.
+  void _ShowTab(int iTab);
+  // Adds the "All Commands" category and, when asked, the frame's menus.
+  void _AddDefaultCategories();
   CMFCToolBar* _SelectedToolBar() const;
   CObList* _Category(LPCTSTR lpszCategory, BOOL bCreate);
   void _AddMenuItems(HMENU hMenu, LPCTSTR lpszCategory);
@@ -83,6 +93,8 @@ protected:
   CString m_strUserCategory;
   CObList m_lstShownToolBars;  // in the list's order
   CCheckListBox* m_pList;
+  CListBox* m_pCommands;
+  CTabCtrl* m_pTabs;
   CByteArray m_template;
 };
 

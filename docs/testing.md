@@ -445,7 +445,11 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
   Then CMFCReBar with two toolbars in its bands (the layout, a command
   from a band, the vertical alignment) and CMFCDropDownToolBar (the
   button's command, the toolbar dropped down under its arrow, Escape,
-  and a command picked from it).
+  and a command picked from it). Then the Customize window: its
+  categories, a click that selects and runs nothing, a button moved on
+  its toolbar and to another toolbar, a button dragged off, Escape, a
+  command dragged from the Commands tab, the Toolbars tab, and the
+  commands running again when the window closes.
 * `fpwidgettest` (Windows, Linux and macOS): the later widgets.
   CDrawingManager's drawing and color changes; the color bar, color
   button, picker and dialog; the desktop alert (its link, its close
