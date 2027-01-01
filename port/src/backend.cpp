@@ -167,6 +167,12 @@ Backend* GetBackend() {
 
 // The standard control classes register here as they are written.
 void RegisterSystemClasses() {
+  // Each class lookup calls this. Some of the functions below register
+  // their classes again on each call, so run them only once.
+  UserGuard g(UserLock());
+  static bool done = false;
+  if (done) return;
+  done = true;
   RegisterMenuClass();
   RegisterDialogClass();
   RegisterButtonClasses();
