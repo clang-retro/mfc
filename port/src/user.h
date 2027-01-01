@@ -475,6 +475,7 @@ Backend* GetBackend();
 // The mouse position on the screen.
 POINT& CursorPos();
 Backend* NewHeadlessBackend();
+Backend* NewWebBackend();
 Backend* NewX11Backend();  // NULL when there is no X display
 Backend* NewWaylandBackend();  // NULL when there is no Wayland compositor
 Backend* NewCocoaBackend();  // NULL except on macOS

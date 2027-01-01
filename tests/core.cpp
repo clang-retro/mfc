@@ -365,7 +365,7 @@ static void TestThreads() {
   CHECK(::WaitForSingleObject(h, 5000) == WAIT_OBJECT_0);
   CHECK(::GetExitCodeThread(h, &code) && code == 99);
   ::CloseHandle(h);
-#if !defined(__MSDOS__) && !defined(macintosh)
+#if !defined(__MSDOS__) && !defined(macintosh) && !defined(__EMSCRIPTEN__)
   // Stopped while it runs: the counter stands still, then goes on.
   h = ::CreateThread(NULL, 0, Spin, NULL, 0, NULL);
   while (g_spins < 1000) ::Sleep(1);

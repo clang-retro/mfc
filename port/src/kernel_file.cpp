@@ -20,6 +20,7 @@
 #include <wctype.h>
 
 #include <algorithm>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -146,7 +147,57 @@ void UnixFromFileTime(const FILETIME& ft, long long* sec, long* nsec) {
   *nsec = (long)(r * 100);
 }
 
+#ifdef __EMSCRIPTEN__
+// The web's fcntl keeps no record locks, and the web has one process. The
+// locks of LockFile are kept here instead, by file and by handle, as
+// Windows keeps them: a lock of one handle stops the others.
+namespace {
+struct RangeLock {
+  dev_t dev;
+  ino_t ino;
+  const File* owner;
+  ULONGLONG start, length;
+};
+std::mutex g_rangeLock;
+std::vector<RangeLock> g_ranges;
+
+// Locks or unlocks (unlock true) a range of f's file. FALSE when another
+// handle has a lock on part of the range, or when there is no such lock
+// to unlock.
+bool LockInProcess(const File* f, ULONGLONG start, ULONGLONG length, bool unlock) {
+  struct stat st;
+  if (fstat(f->fd, &st) != 0) return false;
+  std::lock_guard<std::mutex> g(g_rangeLock);
+  for (auto it = g_ranges.begin(); it != g_ranges.end(); ++it) {
+    if (it->dev != st.st_dev || it->ino != st.st_ino) continue;
+    if (unlock) {
+      if (it->owner == f && it->start == start && it->length == length) {
+        g_ranges.erase(it);
+        return true;
+      }
+    } else if (start < it->start + it->length && it->start < start + length) {
+      return false;  // Windows refuses an overlap, even by the same handle
+    }
+  }
+  if (unlock) return false;
+  g_ranges.push_back(RangeLock{st.st_dev, st.st_ino, f, start, length});
+  return true;
+}
+
+// Takes away the locks of a handle that closes.
+void UnlockAll(const File* f) {
+  std::lock_guard<std::mutex> g(g_rangeLock);
+  g_ranges.erase(std::remove_if(g_ranges.begin(), g_ranges.end(),
+                                [f](const RangeLock& r) { return r.owner == f; }),
+                 g_ranges.end());
+}
+}  // namespace
+#endif
+
 File::~File() {
+#ifdef __EMSCRIPTEN__
+  UnlockAll(this);
+#endif
   if (comm) CloseComm(this);
   if (port) Release(FromHandle(port));
   if (fd > 2) close(fd);
@@ -536,6 +587,13 @@ static BOOL Lock(HANDLE h, DWORD offLo, DWORD offHi, DWORD lenLo, DWORD lenHi, s
   fl.l_whence = SEEK_SET;
   fl.l_start = (off_t)(((ULONGLONG)offHi << 32) | offLo);
   fl.l_len = (off_t)(((ULONGLONG)lenHi << 32) | lenLo);
+#ifdef __EMSCRIPTEN__
+  if (!LockInProcess(f, (ULONGLONG)fl.l_start, (ULONGLONG)fl.l_len, type == F_UNLCK)) {
+    SetLastError(type == F_UNLCK ? ERROR_NOT_LOCKED : ERROR_LOCK_VIOLATION);
+    return FALSE;
+  }
+  return TRUE;
+#endif
   // Record locks are per process on POSIX; open file description locks
   // behave like Win32's where the system has them.
 #ifdef F_OFD_SETLK

@@ -165,6 +165,10 @@ void Load() {
   if (g_loaded) return;
   g_loaded = true;
   for (int i = 0; i < kNumHives; i++) g_hives[i].name = kHives[i];
+  // Windows always has the Software keys. Programs open them and do not
+  // create them (CWinApp::GetAppRegistryKey).
+  Walk(&g_hives[1], L"Software", true, NULL);
+  Walk(&g_hives[2], L"Software", true, NULL);
   FILE* f = fopen(RegistryFile().c_str(), "r");
   if (f == NULL) return;
   Key* cur = NULL;

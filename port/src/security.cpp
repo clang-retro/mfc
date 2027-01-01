@@ -167,11 +167,23 @@ std::string ComputerName() {
   return buf;
 }
 
+// The name of the program's own user when the system has no entry for
+// it (the web, or a container): as GetUserName gives it.
+std::string OwnNameWithoutEntry() {
+  const char* u = getenv("USER");
+  if (!u || !*u) u = getenv("LOGNAME");
+  return u && *u ? u : "user";
+}
+
 bool UserName(uid_t uid, std::string* out) {
   passwd pw, *r = NULL;
   char buf[4096];
-  if (getpwuid_r(uid, &pw, buf, sizeof buf, &r) != 0 || !r) return false;
-  *out = pw.pw_name;
+  if (getpwuid_r(uid, &pw, buf, sizeof buf, &r) == 0 && r) {
+    *out = pw.pw_name;
+    return true;
+  }
+  if (uid != geteuid()) return false;
+  *out = OwnNameWithoutEntry();
   return true;
 }
 
@@ -244,6 +256,13 @@ bool SidOf(const std::string& full, Bytes* sid, std::string* domain, SID_NAME_US
   char buf[4096];
   if (getpwnam_r(name.c_str(), &pw, buf, sizeof buf, &pr) == 0 && pr) {
     *sid = UserSid(pw.pw_uid);
+    *domain = computer;
+    *use = SidTypeUser;
+    return true;
+  }
+  std::string own;
+  if (UserName(geteuid(), &own) && EqualNoCase(name, own)) {
+    *sid = UserSid(geteuid());
     *domain = computer;
     *use = SidTypeUser;
     return true;

@@ -2,6 +2,11 @@
 // and the rest, over mmap. A named mapping without a file is POSIX shared
 // memory, so other processes can open it by name.
 //
+// On the web, mmap gives each view a copy of the data, and there are no
+// other processes. There a mapping keeps its data in one block of memory,
+// each view is a part of that block, and a file's mapping writes its
+// changes back to the file when a view is flushed or unmapped.
+//
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include "winport.h"
@@ -9,11 +14,17 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <stdlib.h>
+#include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <map>
 #include <string>
+
+#ifdef __EMSCRIPTEN__
+#define WINPORT_MAPPING_IN_MEMORY 1
+#endif
 
 namespace winport {
 namespace {
@@ -24,6 +35,10 @@ struct Mapping : Object {
   DWORD protect = PAGE_READONLY;
   std::wstring name;     // empty if unnamed
   std::string shmName;   // the shared memory object this process made
+#ifdef WINPORT_MAPPING_IN_MEMORY
+  char* mem = NULL;      // the data, which every view shares
+  bool file = false;     // the data comes from the file fd
+#endif
   Mapping() : Object(kOther) {}
   ~Mapping() override;
 };
@@ -33,6 +48,11 @@ std::map<std::wstring, Mapping*> g_named;  // this process's named mappings
 struct View {
   void* base;
   size_t length;
+#ifdef WINPORT_MAPPING_IN_MEMORY
+  Mapping* mapping;      // held while the view is there
+  ULONGLONG offset;      // of the view in the mapping
+  bool copy;             // a copy of its own (FILE_MAP_COPY)
+#endif
 };
 std::map<char*, View> g_views;  // by the address MapViewOfFile gave
 
@@ -43,6 +63,9 @@ Mapping::~Mapping() {
   pthread_mutex_unlock(&g_lock);
   if (!shmName.empty()) shm_unlink(shmName.c_str());
   if (fd >= 0) close(fd);
+#ifdef WINPORT_MAPPING_IN_MEMORY
+  free(mem);
+#endif
 }
 
 Mapping* GetMapping(HANDLE h) {
@@ -106,6 +129,15 @@ HANDLE Create(HANDLE hFile, LPSECURITY_ATTRIBUTES sa, DWORD protect, DWORD hi, D
       SetLastError(ERROR_INVALID_PARAMETER);
       return NULL;
     }
+#ifdef WINPORT_MAPPING_IN_MEMORY
+    m->mem = (char*)calloc(1, (size_t)size);
+    if (m->mem == NULL) {
+      Release(m);
+      SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+      return NULL;
+    }
+    m->size = size;
+#else
     if (!wname.empty()) {
       std::string sn = ShmName(wname);
       m->fd = shm_open(sn.c_str(), O_RDWR | O_CREAT | O_EXCL, 0600);
@@ -139,6 +171,7 @@ HANDLE Create(HANDLE hFile, LPSECURITY_ATTRIBUTES sa, DWORD protect, DWORD hi, D
       }
       m->size = size;
     }
+#endif
   } else {
     int ffd = FileDescriptor(hFile);
     if (ffd < 0) {
@@ -169,6 +202,16 @@ HANDLE Create(HANDLE hFile, LPSECURITY_ATTRIBUTES sa, DWORD protect, DWORD hi, D
     }
     m->fd = dup(ffd);
     m->size = size;
+#ifdef WINPORT_MAPPING_IN_MEMORY
+    // The file's data, read once; the views share it.
+    m->file = true;
+    m->mem = (char*)calloc(1, (size_t)size);
+    if (m->mem == NULL || pread(m->fd, m->mem, (size_t)size, 0) < 0) {
+      Release(m);
+      SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+      return NULL;
+    }
+#endif
   }
   SetObjectSecurity(m, sa);
   if (!wname.empty()) {
@@ -195,6 +238,11 @@ HANDLE Open(const wchar_t* name) {
     return NewHandle(m);
   }
   pthread_mutex_unlock(&g_lock);
+#ifdef WINPORT_MAPPING_IN_MEMORY
+  // The web has no other processes.
+  SetLastError(ERROR_FILE_NOT_FOUND);
+  return NULL;
+#endif
   // Another process's.
   int fd = shm_open(ShmName(wname).c_str(), O_RDWR, 0600);
   struct stat st;
@@ -213,6 +261,31 @@ HANDLE Open(const wchar_t* name) {
   pthread_mutex_unlock(&g_lock);
   return NewHandle(m);
 }
+
+#ifdef WINPORT_MAPPING_IN_MEMORY
+// Makes a view of bytes at offset of m's data: the data itself, or a copy
+// of its own for a copy-on-write view. NULL when out of memory.
+void* InMemoryView(Mapping* m, ULONGLONG offset, size_t bytes, bool copy) {
+  void* p = m->mem + offset;
+  if (copy) {
+    p = malloc(bytes);
+    if (p == NULL) return NULL;
+    memcpy(p, m->mem + offset, bytes);
+  }
+  m->refs.fetch_add(1);
+  pthread_mutex_lock(&g_lock);
+  g_views[(char*)p] = View{p, bytes, m, offset, copy};
+  pthread_mutex_unlock(&g_lock);
+  return p;
+}
+
+// Writes the part [start, end) of view v back to the mapping's file.
+bool WriteBack(const View& v, const char* start, const char* end) {
+  if (v.copy || !v.mapping->file || !Writable(v.mapping->protect)) return true;
+  off_t at = (off_t)(v.offset + (ULONGLONG)(start - (char*)v.base));
+  return pwrite(v.mapping->fd, start, (size_t)(end - start), at) >= 0;
+}
+#endif
 
 }  // namespace
 }  // namespace winport
@@ -266,6 +339,16 @@ LPVOID WINAPI MapViewOfFileEx(HANDLE h, DWORD access, DWORD hi, DWORD lo, SIZE_T
     flags = MAP_PRIVATE;
   }
   if (access & FILE_MAP_EXECUTE) prot |= PROT_EXEC;
+#ifdef WINPORT_MAPPING_IN_MEMORY
+  // A view goes where its data is; it cannot be put at an address.
+  if (want != NULL && (flags == MAP_PRIVATE || want != m->mem + offset)) {
+    SetLastError(487);  // ERROR_INVALID_ADDRESS
+    return NULL;
+  }
+  void* v = InMemoryView(m, offset, bytes, flags == MAP_PRIVATE);
+  if (v == NULL) SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+  return v;
+#endif
   void* p = mmap(want, bytes, prot, flags | (want ? MAP_FIXED : 0), m->fd, (off_t)offset);
   if (p == MAP_FAILED) {
     SetErrorFromErrno();
@@ -300,7 +383,13 @@ BOOL WINAPI UnmapViewOfFile(LPCVOID addr) {
   View v = it->second;
   g_views.erase(it);
   pthread_mutex_unlock(&g_lock);
+#ifdef WINPORT_MAPPING_IN_MEMORY
+  WriteBack(v, (char*)v.base, (char*)v.base + v.length);
+  if (v.copy) free(v.base);
+  Release(v.mapping);
+#else
   munmap(v.base, v.length);
+#endif
   return TRUE;
 }
 
@@ -319,6 +408,14 @@ BOOL WINAPI FlushViewOfFile(LPCVOID addr, SIZE_T bytes) {
   char* start = (char*)((UINT_PTR)addr & ~(UINT_PTR)(page - 1));
   char* end = bytes ? (char*)addr + bytes : (char*)v.base + v.length;
   if (end > (char*)v.base + v.length) end = (char*)v.base + v.length;
+#ifdef WINPORT_MAPPING_IN_MEMORY
+  if (start < (char*)v.base) start = (char*)v.base;
+  if (!WriteBack(v, start, end)) {
+    SetErrorFromErrno();
+    return FALSE;
+  }
+  return TRUE;
+#endif
   if (msync(start, (size_t)(end - start), MS_SYNC) != 0) {
     SetErrorFromErrno();
     return FALSE;

@@ -17,6 +17,10 @@ the portable layer, and `exttest`, `core`, `sditest`,
 (`SHARED_TESTS`), and runs them directly; `NATIVE_TESTS` names others to
 try.
 
+For the web (`TARGET=wasm32-unknown-emscripten`), `make check` runs the
+tests in Node.js and the showcase sample in headless Chromium. Refer to
+[The web](web.md#tests).
+
 For a macOS target on a host that is not macOS, `make check` builds
 and links the tests but does not run them. The host cannot run macOS
 programs. Set `MFC_TEST_BUILD_ONLY=1` to get this on every host, or

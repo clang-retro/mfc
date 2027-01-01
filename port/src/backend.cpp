@@ -97,6 +97,17 @@ Backend* GetBackend() {
   }();
   return b;
 }
+#elif defined(__EMSCRIPTEN__)
+// The web: one canvas shows the windows (backend_web.cpp), unless
+// WINPORT_BACKEND is "headless".
+Backend* GetBackend() {
+  static Backend* b = [] {
+    const char* name = getenv("WINPORT_BACKEND");
+    if (name && strcmp(name, "headless") == 0) return NewHeadlessBackend();
+    return NewWebBackend();
+  }();
+  return b;
+}
 #elif defined(__HAIKU__)
 // Haiku: app_server shows the windows (backend_haiku.cpp), unless
 // WINPORT_BACKEND is "headless" or there is no app_server.

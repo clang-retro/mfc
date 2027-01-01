@@ -39,6 +39,8 @@
 #elif defined(__MSDOS__)
 #include <dos.h>  // __argc and __argv
 #include <link.h>
+#elif defined(__EMSCRIPTEN__)
+#include <emscripten/em_asm.h>
 #else
 #include <link.h>
 #endif
@@ -46,6 +48,35 @@
 #include <mutex>
 #include <string>
 #include <vector>
+
+#ifdef __EMSCRIPTEN__
+namespace {
+
+// Gives the program's name and arguments, as the page or Node.js gave
+// them to main. The runtime keeps them in JavaScript (thisProgram and
+// programArgs) on the page's thread, not in the C library. callMain puts
+// the name in front of programArgs before main starts.
+std::vector<std::string> WebArgv() {
+  std::vector<char> buf(1024);
+  for (;;) {
+    // The arguments, each ended by a zero byte, into buf; the size needed.
+    int n = MAIN_THREAD_EM_ASM_INT({
+      const a = programArgs[0] === thisProgram ? programArgs : [thisProgram].concat(programArgs);
+      const b = new TextEncoder().encode(a.join("\0") + "\0");
+      if (b.length <= $1) HEAPU8.set(b, $0);
+      return b.length;
+    }, buf.data(), (int)buf.size());
+    if (n <= (int)buf.size()) {
+      std::vector<std::string> v;
+      for (int i = 0; i < n; i += (int)v.back().size() + 1) v.emplace_back(&buf[i]);
+      return v;
+    }
+    buf.resize(n);
+  }
+}
+
+}  // namespace
+#endif
 
 #if defined(__APPLE__) && !defined(macintosh)
 // A bundle or a library cannot use environ, which only the program's
@@ -133,6 +164,18 @@ std::string ExecutablePath() {
     std::string p = __argc > 0 && __argv[0] ? __argv[0] : "";
     for (char& c : p)
       if (c == '\\') c = '/';
+    return p;
+#elif defined(__EMSCRIPTEN__)
+    // The web has no program file. The name that the page gives as
+    // argv[0] (thisProgram), made absolute, stands for it.
+    std::string p = WebArgv()[0];
+    if (p.compare(0, 2, "./") == 0) p.erase(0, 2);
+    if (p.empty() || p[0] != '/') {
+      char dir[PATH_MAX];
+      std::string d = getcwd(dir, sizeof dir) ? dir : "/";
+      if (d.back() != '/') d += '/';
+      p = d + p;
+    }
     return p;
 #else
     char buf[PATH_MAX];
@@ -608,7 +651,7 @@ static void DetachLinkedLibraries() {
   }
 }
 
-#ifndef __APPLE__
+#if !defined(__APPLE__) && !defined(__EMSCRIPTEN__)
 static int AddLibrary(struct dl_phdr_info* info, size_t, void* data) {
   if (info->dlpi_name && info->dlpi_name[0]) ((std::vector<std::string>*)data)->push_back(info->dlpi_name);
   return 0;
@@ -622,7 +665,8 @@ void WINAPI _WinportAttachLinkedLibraries() {
   std::vector<std::string> paths;
 #ifdef __APPLE__
   for (uint32_t i = 1; i < _dyld_image_count(); i++) paths.push_back(_dyld_get_image_name(i));
-#else
+#elif !defined(__EMSCRIPTEN__)
+  // (The web has no shared libraries.)
   dl_iterate_phdr(AddLibrary, &paths);
 #endif
   // Loaded in the order the program names them, each before those it
@@ -843,6 +887,8 @@ std::vector<std::string> Argv() {
     if (i == 0 || strncmp(argv[i], "-psn_", 5) != 0) v.push_back(argv[i]);
 #elif defined(__MSDOS__)
   for (int i = 0; i < __argc; i++) v.push_back(__argv[i]);
+#elif defined(__EMSCRIPTEN__)
+  v = WebArgv();
 #elif defined(__HAIKU__)
   // libroot keeps the arguments that main got.
   for (int i = 0; i < __libc_argc; i++) v.push_back(__libc_argv[i]);

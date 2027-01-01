@@ -71,7 +71,9 @@ struct TaskMalloc : IMalloc {
   STDMETHODIMP_(void) Free(void* pv) override { CoTaskMemFree(pv); }
   STDMETHODIMP_(SIZE_T) GetSize(void* pv) override {
     if (!pv) return (SIZE_T)-1;
-#ifdef __APPLE__
+#if defined(__EMSCRIPTEN__)
+    return (SIZE_T)-1;
+#elif defined(__APPLE__)
     return malloc_size(pv);
 #else
     return malloc_usable_size(pv);

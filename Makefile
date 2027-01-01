@@ -6,6 +6,9 @@
 # With CFG, the clang config file gives the target, sysroot and libraries
 # (as win32-sdk's config files do), and the output goes to build/<name>.
 #
+# TARGET=wasm32-unknown-emscripten builds for web browsers with em++ (the
+# emsdk on the PATH), and a font package; see docs/web.md.
+#
 # Produces the static libraries $(OUT)/libmfc.a (ANSI) and
 # $(OUT)/libmfcu.a (Unicode), and the shared library for programs built
 # with _AFXDLL: $(OUT)/mfc.dll and mfcu.dll, their import libraries
@@ -18,6 +21,9 @@
 # and the pkg-config (libmfc, libmfcu, libmfc-shared, libmfcu-shared)
 # and CMake (libmfc) packages to dir/lib. `make check` builds and runs the tests (needs Wine
 # for the GUI tests; see tests/run-tests.sh).
+
+# `make` with no goal builds everything (a rule above `all` must not become the default).
+.DEFAULT_GOAL := all
 
 BIN ?=
 CFG ?=
@@ -73,6 +79,29 @@ endif
 # docs/macosx-10.4.md. For 10.0 to 10.3 (TARGET=powerpc-apple-macosx10.0),
 # SDK is a 10.0 sysroot made with dos-sdk's scripts (fix-macosx-10.0-
 # headers.sh, then build-c99-macosx.sh), and programs link with -lc99.
+# The web (make TARGET=wasm32-unknown-emscripten): Emscripten's em++,
+# emcc and emar from the path, and threads, so that the program can wait
+# on a worker (see docs/web.md). Static libraries only.
+ifneq ($(findstring emscripten,$(TARGET)),)
+PORTABLE = 1
+WEB = 1
+CXXFLAGS ?= -O2
+STDLIB =
+WEB_FLAGS = -pthread -fexceptions -D_GNU_SOURCE
+# The link options of every web program; the pkg-config and CMake files
+# give them too. GLOBAL_BASE keeps all data above 64 KB, where
+# IS_INTRESOURCE cannot take a pointer for a resource number. Each thread
+# gets a stack of 1 MB, as on Windows (Emscripten's default is 64 KB).
+WEB_LDFLAGS = -pthread -sPROXY_TO_PTHREAD -sGLOBAL_BASE=65536 -sALLOW_MEMORY_GROWTH \
+  -sSTACK_SIZE=1MB -sDEFAULT_PTHREAD_STACK_SIZE=1MB \
+  -sFORCE_FILESYSTEM -sEXPORTED_FUNCTIONS=_main,_malloc \
+  -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP32,ENV,UTF8ToString
+# The fonts of the font package (web-fonts): TrueType files with a license
+# that lets us give them out, by default Liberation (SIL Open Font License).
+WEB_FONT_DIR ?= /usr/share/fonts/truetype/liberation
+WEB_FONTS ?= LiberationSans-Regular.ttf LiberationSans-Bold.ttf LiberationSans-Italic.ttf \
+  LiberationSans-BoldItalic.ttf LiberationSerif-Regular.ttf LiberationMono-Regular.ttf
+endif
 MACOSX_OLD_TARGETS = $(foreach v,0 1 2 3,%-apple-macosx10.$(v))
 ifneq ($(filter $(MACOSX_OLD_TARGETS) %-apple-macosx10.4 %-apple-macosx10.5 %-apple-darwin8 %-apple-darwin9,$(TARGET)),)
 MACOSX_LEGACY = 1
@@ -88,7 +117,7 @@ OUT ?= build/$(basename $(notdir $(CFG)))
 TARGET_FLAGS = --config=$(CFG)
 else
 OUT ?= build/$(TARGET)
-TARGET_FLAGS = --target=$(TARGET) $(if $(SYSROOT),--sysroot=$(SYSROOT),)
+TARGET_FLAGS = $(if $(WEB),,--target=$(TARGET) $(if $(SYSROOT),--sysroot=$(SYSROOT),))
 endif
 # Haiku (make TARGET=x86_64-unknown-haiku SYSROOT=...): its BSD
 # functions (timegm, dl_iterate_phdr) need _DEFAULT_SOURCE and libbsd.
@@ -104,7 +133,11 @@ DESTDIR ?=
 
 CXX = $(if $(BIN),$(BIN)/,)clang++
 # Without BIN, llvm-ar and llvm-nm from the path, or else the system's.
-ifneq ($(BIN),)
+ifeq ($(WEB),1)
+CXX = em++
+AR = emar
+NM = $(dir $(shell command -v em++ 2>/dev/null))../bin/llvm-nm
+else ifneq ($(BIN),)
 AR = $(BIN)/llvm-ar
 NM = $(BIN)/llvm-nm
 else
@@ -138,16 +171,18 @@ ifneq ($(MACOS_CLASSIC),1)
 PORT_OBJS += $(patsubst port/src/%.mm,$(OUT)/port/%.mm.o,$(wildcard port/src/*.mm))
 endif
 endif
-ifneq ($(MACOS_CLASSIC)$(DOS32),)
-# The classic Mac OS and DOS have no services and no window system that
-# these files use. mac-sdk's C library has the sockets (over MacTCP) that
+ifneq ($(MACOS_CLASSIC)$(DOS32)$(WEB),)
+# The classic Mac OS, DOS and the web have no services and no window
+# system that these files use. mac-sdk's C library has the sockets (over MacTCP) that
 # Winsock, WinInet, CAsyncSocket and the internet classes use; on DOS
 # they fail (compat_dos.cpp).
-CLASSIC_SKIP = service com_remote com_proxy com_ole \
+# The web keeps COM between programs and the services: they build, and
+# fail at run time as a browser has no other processes.
+CLASSIC_SKIP = $(if $(WEB),,service com_remote com_proxy com_ole) \
   backend_x11 backend_wayland backend_cocoa
 PORT_SRCS := $(filter-out $(patsubst %,port/src/%.cpp,$(CLASSIC_SKIP)),$(PORT_SRCS))
 PORT_OBJS = $(patsubst port/src/%.cpp,$(OUT)/port/%.o,$(PORT_SRCS))
-ALL_CXXFLAGS += -Iport/include $(CLASSIC_FLAGS) $(DOS32_FLAGS)
+ALL_CXXFLAGS += -Iport/include $(CLASSIC_FLAGS) $(DOS32_FLAGS) $(WEB_FLAGS)
 else
 ALL_CXXFLAGS += -Iport/include -fPIC
 endif
@@ -177,7 +212,7 @@ ifeq ($(wildcard port/softgl/src/sgl.h),)
 $(error port/softgl is empty. Run: git submodule update --init)
 endif
 SCRNSAVE_LIBS += $(OUT)/libglaux.a
-CC = $(if $(BIN),$(BIN)/,)clang
+CC = $(if $(WEB),emcc,$(if $(BIN),$(BIN)/,)clang)
 SOFTGL_SRCS = $(wildcard port/softgl/src/*.c)
 # On 32-bit DOS, the Glide back end of softgl and its drivers for the 3D
 # cards (3dfx Voodoo, S3 ViRGE, Matrox and others) draw a full-screen
@@ -193,7 +228,7 @@ SOFTGL_OBJS = $(patsubst port/softgl/%.c,$(OUT)/softgl/%.o,$(SOFTGL_SRCS) $(SOFT
 PORT_OBJS += $(SOFTGL_OBJS)
 SOFTGL_CFLAGS = $(TARGET_FLAGS) $(CXXFLAGS) -DSGL_LAYER_FLUSH -Iport/softgl/include \
   $(if $(MACOS_CLASSIC),$(if $(findstring m68k,$(TARGET)),-mcmodel=large) -ffunction-sections -fdata-sections \
-  -isystem $(MACSDK_LIB)/include -I$(MACSDK)/include,$(if $(DOS32),$(DOS32_FLAGS) -isystem port/compat/dos,-fPIC))
+  -isystem $(MACSDK_LIB)/include -I$(MACSDK)/include,$(if $(DOS32),$(DOS32_FLAGS) -isystem port/compat/dos,$(if $(WEB),$(WEB_FLAGS),-fPIC)))
 ALL_CXXFLAGS += -Iport/softgl/include
 # The names of the entries of softgl's dispatch table, in order, for the
 # table that points at the system's OpenGL on Linux (opengl_egl.cpp).
@@ -269,6 +304,9 @@ else ifeq ($(HAIKU),1)
 SHLIB_EXT = so
 SHLIB_SYSLIBS = -lbe -lmedia -ltranslation -lnetwork -lbsd
 SHLIB_FLAGS = -shared -Wl,-soname,$(notdir $@)
+else ifeq ($(WEB),1)
+# (No shared libraries: these are the pkg-config file's link options.)
+SHLIB_SYSLIBS = $(WEB_LDFLAGS)
 else
 SHLIB_EXT = so
 SHLIB_SYSLIBS = -ldl -lpthread
@@ -284,14 +322,30 @@ ifeq ($(WIN16),1)
 STATIC_LIBS = $(OUT)/libmfc.a
 SHARED_LIBS =
 endif
-ifneq ($(MACOS_CLASSIC)$(DOS32),)
+ifneq ($(MACOS_CLASSIC)$(DOS32)$(WEB),)
 STATIC_LIBS = $(OUT)/libmfc.a $(OUT)/libmfcu.a $(PORT_LIB) $(SCRNSAVE_LIBS)
 SHARED_LIBS =
 endif
 
-all: $(STATIC_LIBS) $(SHARED_LIBS)
+all: $(STATIC_LIBS) $(SHARED_LIBS) $(if $(WEB),web-fonts)
 static: $(STATIC_LIBS)
 shared: $(SHARED_LIBS)
+
+# The web's font package: $(OUT)/web/fonts.data, with fonts.js, which
+# loads it into /fonts in the program's file system, and the fonts'
+# license. A page loads fonts.js before the program (port/web/shell.html).
+ifeq ($(WEB),1)
+WEB_FONT_FILES = $(addprefix $(WEB_FONT_DIR)/,$(WEB_FONTS))
+FILE_PACKAGER = $(dir $(realpath $(shell command -v em++ 2>/dev/null)))tools/file_packager.py
+web-fonts: $(OUT)/web/fonts.data
+$(OUT)/web/fonts.data: $(WEB_FONT_FILES)
+	@mkdir -p $(OUT)/web/fonts
+	cp $^ $(OUT)/web/fonts/
+	cd $(OUT)/web && python3 $(FILE_PACKAGER) fonts.data --preload fonts@/fonts --js-output=fonts.js
+	rm -rf $(OUT)/web/fonts
+	for f in $(WEB_FONT_DIR)/OFL.txt $(WEB_FONT_DIR)/LICENSE /usr/share/doc/fonts-liberation/copyright; do \
+	  if [ -f $$f ]; then cp $$f $(OUT)/web/fonts-LICENSE.txt; break; fi; done
+endif
 
 $(PORT_LIB): $(PORT_OBJS)
 	rm -f $@
@@ -408,7 +462,7 @@ PKG_VERSION = 6.0
 # $(call pcfile,name,u or nothing,static or shared,description)
 pcfile = sed -e 's|@NAME@|$(1)|g' -e 's|@DESC@|$(4)|g' -e 's|@VERSION@|$(PKG_VERSION)|' \
   -e 's|@DEFS@|$(if $(2), -DUNICODE -D_UNICODE)$(if $(filter shared,$(3)), -D_AFXDLL)|' \
-  -e 's|@LIBS@|$(PC_LIBS_$(3))|' -e 's|@LIB@|mfc$(2)|g' -e 's|@SYSLIBS@|$(SHLIB_SYSLIBS)|' \
+  -e 's|@CFLAGS@|$(if $(WEB), $(WEB_FLAGS))|' -e 's|@LIBS@|$(PC_LIBS_$(3))|' -e 's|@LIB@|mfc$(2)|g' -e 's|@SYSLIBS@|$(SHLIB_SYSLIBS)|' \
   port/pkg/libmfc.pc.in > $(DEST)/lib/pkgconfig/$(1).pc
 PC_LIBS_static = -L$${libdir} -l@LIB@ -lwinport
 # The program's own part (main among it) from libmfcs.a, then the shared libraries.
@@ -421,6 +475,19 @@ ifeq ($(WIN16),1)
 	cp include/win16/*.h $(DEST)/include/mfc/win16/
 	cp port/include/*.h $(DEST)/include/mfc/winport/
 	cp $(OUT)/libmfc.a $(DEST)/lib/
+else ifeq ($(WEB),1)
+	mkdir -p $(DEST)/include/libmfc/winport $(DEST)/lib/pkgconfig $(DEST)/lib/cmake/libmfc $(DEST)/share/libmfc/web
+	cp include/*.h include/*.rc include/*.cpp $(DEST)/include/libmfc/
+	cp port/include/*.h $(DEST)/include/libmfc/winport/
+	cp $(STATIC_LIBS) $(DEST)/lib/
+	cp port/tools/res2cpp.py $(DEST)/share/libmfc/
+	cp port/web/shell.html $(OUT)/web/fonts.data $(OUT)/web/fonts.js $(DEST)/share/libmfc/web/
+	-cp $(OUT)/web/fonts-LICENSE.txt $(DEST)/share/libmfc/web/
+	$(call pcfile,libmfc,,static,the ANSI static library)
+	$(call pcfile,libmfcu,u,static,the Unicode static library)
+	cp port/pkg/libmfcConfig.cmake $(DEST)/lib/cmake/libmfc/
+	sed -e 's|@VERSION@|$(PKG_VERSION)|' port/pkg/libmfcConfigVersion.cmake.in \
+	  > $(DEST)/lib/cmake/libmfc/libmfcConfigVersion.cmake
 else ifneq ($(MACOS_CLASSIC)$(DOS32),)
 	mkdir -p $(DEST)/include/libmfc/winport $(DEST)/include/libmfc/compat $(DEST)/lib
 	cp include/*.h include/*.rc include/*.cpp $(DEST)/include/libmfc/
@@ -459,6 +526,8 @@ else ifeq ($(WIN16),1)
 	BIN=$(BIN) SYSROOT=$(SYSROOT) OUT=$(OUT) sh tests/run-win16-tests.sh
 else ifeq ($(HAIKU),1)
 	BIN=$(BIN) SYSROOT=$(SYSROOT) TARGET=$(TARGET) OUT=$(OUT) sh tests/run-haiku-tests.sh
+else ifeq ($(WEB),1)
+	OUT=$(OUT) WEB_LDFLAGS="$(WEB_LDFLAGS)" sh tests/run-web-tests.sh
 else
 	BIN=$(BIN) STDLIB="$(STDLIB)" RC="$(TEST_RC)" LDFLAGS="$(LDFLAGS)" CFG=$(CFG) SYSROOT=$(SYSROOT) TARGET=$(TARGET) OUT=$(OUT) sh tests/run-tests.sh
 endif
@@ -480,4 +549,4 @@ endif
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all static shared install check clean apps
+.PHONY: all static shared install check clean apps web-fonts

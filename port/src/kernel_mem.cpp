@@ -307,7 +307,7 @@ size_t PageSize() {
 extern "C" {
 
 BOOL WINAPI FlushInstructionCache(HANDLE, LPCVOID addr, SIZE_T size) {
-#if !defined(__i386__) && !defined(__x86_64__)
+#if !defined(__i386__) && !defined(__x86_64__) && !defined(__wasm__)
   if (addr) __builtin___clear_cache((char*)addr, (char*)addr + size);
 #else
   (void)addr;
