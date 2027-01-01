@@ -11,6 +11,7 @@
 #include "winport.h"
 
 #include <oleauto.h>
+#include <propidl.h>
 #include <ctype.h>
 #include <math.h>
 #include <stdio.h>
@@ -1117,6 +1118,88 @@ HRESULT WINAPI VarCmp(LPVARIANT left, LPVARIANT right, LCID lcid, ULONG flags) {
   VariantClear(&l);
   VariantClear(&r);
   return hr;
+}
+
+}  // extern "C"
+
+// ---------------------------------------------------------------------
+// Property values (PROPVARIANT). The types that a VARIANT also has are
+// freed and copied as VariantClear and VariantCopy do; the property-set
+// types own their strings, GUID and blob through CoTaskMemAlloc.
+
+extern "C" {
+
+HRESULT WINAPI PropVariantClear(PROPVARIANT* pvar) {
+  if (pvar == NULL) return E_INVALIDARG;
+  switch (pvar->vt) {
+    case VT_LPSTR: CoTaskMemFree(pvar->pszVal); break;
+    case VT_LPWSTR: CoTaskMemFree(pvar->pwszVal); break;
+    case VT_CLSID: CoTaskMemFree(pvar->puuid); break;
+    case VT_BLOB: CoTaskMemFree(pvar->blob.pBlobData); break;
+    case VT_I8:
+    case VT_UI8:
+    case VT_FILETIME:
+    case VT_UI1:
+    case VT_I1:
+    case VT_I2:
+    case VT_UI2:
+    case VT_I4:
+    case VT_UI4:
+    case VT_INT:
+    case VT_UINT:
+    case VT_R4:
+    case VT_R8:
+    case VT_BOOL:
+    case VT_ERROR:
+    case VT_CY:
+    case VT_DATE:
+    case VT_EMPTY:
+    case VT_NULL: break;
+    default: {
+      HRESULT hr = VariantClear((VARIANTARG*)pvar);
+      if (FAILED(hr)) return hr;
+    }
+  }
+  memset(pvar, 0, sizeof(PROPVARIANT));
+  return S_OK;
+}
+
+/// Copies n bytes into new task memory; NULL when p is NULL.
+static void* PropDup(const void* p, size_t n) {
+  if (p == NULL) return NULL;
+  void* q = CoTaskMemAlloc(n);
+  if (q != NULL) memcpy(q, p, n);
+  return q;
+}
+
+HRESULT WINAPI PropVariantCopy(PROPVARIANT* pvarDest, const PROPVARIANT* pvarSrc) {
+  if (pvarDest == NULL || pvarSrc == NULL) return E_INVALIDARG;
+  PROPVARIANT v = *pvarSrc;
+  switch (pvarSrc->vt) {
+    case VT_LPSTR: v.pszVal = (LPSTR)PropDup(pvarSrc->pszVal, pvarSrc->pszVal ? strlen(pvarSrc->pszVal) + 1 : 0); break;
+    case VT_LPWSTR:
+      v.pwszVal = (LPWSTR)PropDup(pvarSrc->pwszVal,
+                                  pvarSrc->pwszVal ? (wcslen(pvarSrc->pwszVal) + 1) * sizeof(WCHAR) : 0);
+      break;
+    case VT_CLSID: v.puuid = (CLSID*)PropDup(pvarSrc->puuid, sizeof(CLSID)); break;
+    case VT_BLOB: v.blob.pBlobData = (BYTE*)PropDup(pvarSrc->blob.pBlobData, pvarSrc->blob.cbSize); break;
+    case VT_I8:
+    case VT_UI8:
+    case VT_FILETIME: break;
+    default: {
+      memset(&v, 0, sizeof(v));
+      HRESULT hr = VariantCopy((VARIANTARG*)&v, (const VARIANTARG*)pvarSrc);
+      if (FAILED(hr)) return hr;
+    }
+  }
+  *pvarDest = v;
+  return S_OK;
+}
+
+HRESULT WINAPI FreePropVariantArray(ULONG cVariants, PROPVARIANT* rgvars) {
+  if (rgvars == NULL) return E_INVALIDARG;
+  for (ULONG i = 0; i < cVariants; i++) PropVariantClear(&rgvars[i]);
+  return S_OK;
 }
 
 }  // extern "C"

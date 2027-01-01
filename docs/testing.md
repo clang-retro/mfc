@@ -10,7 +10,7 @@ when there is no display. For a Linux or macOS target it builds `core`,
 `autotest`, `srvtest`, `atlwintest`, `atltest`, `conntest`, `ctltest`,
 `wltest`, `dragtest`, `daotest`, `dvtest`, `htmltest`, `atlctltest`,
 `atlutiltest`, `cdlgtest`, `vistatest`, `fptest`, `fpctrltest`, `fpframetest`,
-`fpribbontest`, `fpribbonxmltest`, `fpwidgettest`, `fppanetest`, `fpdialogtest`, `win7test`, `rmtest`, `iotest`, `dpitest`, `imetest`, `audiotest`,
+`fpribbontest`, `fpribbonxmltest`, `fpwidgettest`, `fppanetest`, `fpdialogtest`, `win7test`, `handlertest`, `rmtest`, `iotest`, `dpitest`, `imetest`, `audiotest`,
 `wtltest`, `sstest` and `hlptest` against
 the portable layer, and `exttest`, `core`, `sditest`,
 `dlgtest` and `dlltest` again with the shared libraries
@@ -482,7 +482,11 @@ Refer to [Byte order](byte-order.md) for the rules that the tests check.
   and docking at a drop: the smart docking markers (an outer edge, the
   center of a pane to make tabs, an arm of the center guide, a real drag
   with the move messages) and, without the markers, a drop near an edge.
-  Then CMFCReBar with two toolbars in its bands (the layout, a command
+  Then the dock sites and rows (the side of each pane, the row's offset,
+  depth and panes, a pane at a point), and the layout in the registry:
+  the test saves it, moves the panes, loads it, and checks that each
+  pane is on its side again with its size, and that a floating pane
+  floats at the same place. Then CMFCReBar with two toolbars in its bands (the layout, a command
   from a band, the vertical alignment) and CMFCDropDownToolBar (the
   button's command, the toolbar dropped down under its arrow, Escape,
   and a command picked from it). Then the Customize window: its
@@ -508,11 +512,13 @@ Refer to [Byte order](byte-order.md) for the rules that the tests check.
   button, picker and dialog; the desktop alert (its link, its close
   button, the last position, fading and closing); the caption bar as a
   message bar; the toolbar's edit, spin, font, font size and date
-  buttons; the tasks pane (groups, links, update handlers, scrolling);
-  the Outlook bar in both layouts (page buttons, pages, scrolling, the
-  2003 splitter and small buttons); CMFCPropertySheet in each look (where
+  buttons; the tasks pane (groups, links, update handlers, scrolling,
+  a group that closes and opens a step at a time, and at once without
+  animation); the Outlook bar in both layouts (page buttons, pages,
+  scrolling, the sliding buttons and OnBeforeAnimation, the 2003
+  splitter and small buttons); CMFCPropertySheet in each look (where
   the page goes, the navigation and the page kept in step); CVSListBox
-  (its buttons and keys, a new item, a rename, a canceled edit, the
+  (its buttons, their tooltips and keys, a new item, a rename, a canceled edit, the
   browse button); CTabView in a frame with a document (the active
   view, a tab click, a view added and removed). The test saves a
   screenshot of each widget.
@@ -561,7 +567,23 @@ Refer to [Byte order](byte-order.md) for the rules that the tests check.
   with tasks, a separator, the known categories and a category of its
   own, less the item the user removed, committed by CommitList or by the
   destructor, or aborted. On the portable layer it checks that the calls
-  do nothing.
+  do nothing. Then the test checks CGestureConfig and, on the portable
+  layer, sends gestures and touches to a window
+  (WinportSendGesture, WinportSendTouch): a zoom that the window blocks
+  does not come, the zoom delta and the pan points, the rotate angle, a
+  gesture that the handler does not take, and touch only after
+  RegisterTouchWindow.
+* `handlertest` (Windows, Linux, macOS and Haiku): the shell's handlers.
+  CMFCFilterChunkValueImpl with each type of value; a document's chunks
+  (a value takes the place of the value of its key, RemoveChunk,
+  ClearChunkList, and OnUnload frees the document); a CSearchFilterImpl
+  COM object that loads the document from a stream and gives its text in
+  two parts and its title as a value; a CThumbnailProviderImpl that
+  gives a bitmap that OnDrawThumbnail drew; and a CPreviewHandlerImpl
+  in a host window: the control and its view fill the rectangle, get the
+  host's colors and font, move with SetRect, take the focus, give keys
+  to the host's IPreviewHandlerFrame, and go away with the document on
+  Unload. It saves a picture of the preview.
 * `rmtest` (Windows, Linux and macOS): the restart manager. An MDI
   program with every AFX_RESTART_MANAGER_* flag: the
   `/RestartByRestartManager:<id>` command line, the data recovery

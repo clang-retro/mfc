@@ -248,6 +248,8 @@ Queue* CurrentQueue();
 void QueueInput(Window* w, UINT msg, WPARAM wParam, LPARAM lParam);
 // Drops a destroyed window's timers and waiting messages.
 void ForgetWindowMessages(Window* w);
+// Drops a destroyed window's gesture configuration and touch registration.
+void ForgetWindowGestures(HWND hWnd);
 void WakeQueue(Queue* q);  // call with the lock held
 void WakeAllQueues();      // takes the lock
 // The look: a number that changes whenever it does (for fonts made from

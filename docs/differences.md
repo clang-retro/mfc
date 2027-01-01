@@ -194,8 +194,26 @@
 * CMFCColorBar derives from CPane, not from CMFCPopupMenuBar. It is a
   pane in a frame, or the content of the color button's popup.
 * The docking manager keeps the docked panes in one list, with a flag
-  that puts a pane on the row of the pane before it. It does not make
-  CDockSite, CDockingPanesRow or CPaneContainer objects.
+  that puts a pane on the row of the pane before it. At each layout it
+  makes a CDockSite for each side and a CDockingPanesRow for each row
+  from that list. These objects tell where the panes are, but they are
+  not windows, and a change to them does not move a pane. Keep a row
+  only until the next layout.
+* A pane's divider is its own resizing edge, in its nonclient area.
+  There is no CPaneDivider window, and there are no CPaneContainer or
+  CPaneContainerManager objects. Panes docked beside each other share
+  their row; a pane docked on another pane goes in a row of its own, or
+  on a tab (CTabbedPane).
+* A CPaneFrameWnd holds one pane. CMultiPaneFrameWnd is the same class:
+  to float panes together, put them on the tabs of a CTabbedPane.
+* CDockingManager::SaveState and LoadState keep the layout in one
+  binary registry value, PanesLayout, under the key
+  DockingManager-ID of the profile. For each pane with an ID the
+  value holds its side, its row, its size, where it floats, whether it
+  is auto-hidden, and whether it shows. A tab of a tabbed pane keeps its
+  place. A pane that the program no longer makes is not restored, and a
+  new pane stays where the program put it. The value is not the same as
+  the MFC value, so the two do not read each other's layout.
 * The smart docking markers are drawn shapes, not bitmaps. The
   highlighter is a layered translucent window, or a frame of the target
   shape where layered windows are not there.
@@ -219,15 +237,15 @@
 * CMFCImageEditorDialog edits a copy with 32-bit pixels, whatever the
   bitmap's format. OK copies the image back into the bitmap. The toolbars drag
   buttons with the mouse capture, not with OLE drag and drop.
-* CMFCTasksPane shows scroll buttons when its groups do not fit. A group
-  collapses at once, with no animation.
-* CMFCOutlookBar changes its page at once, with no animation.
+* CMFCTasksPane shows scroll buttons when its groups do not fit.
+* CMFCOutlookBar animates its page buttons only in the classic look. In
+  the Office 2003 look the page changes at once.
 * CMFCPropertySheet moves the property sheet's pages to the side of its
   list, tree or Outlook bar. Each CMFCPropertyPage keeps itself at that
   place when the sheet moves it. The OneNote look puts an empty window
   on each tab and shows the page below the tabs.
 * CVSListBox draws the glyphs of its standard buttons. It does not load
-  them from bitmap resources, and its buttons show no tooltips.
+  them from bitmap resources.
 * CMFCRibbonInfo keeps each bar as its XML. It does not have the
   XElement classes (XRibbonBar, XCategory, XElementButton and the
   others) that describe each part. To change a ribbon, change the
@@ -236,3 +254,16 @@
   IsOwnerDrawCaption gives TRUE (CMFCVisualManagerOffice2007). It does
   not use the desktop window manager's glass. The caption has no
   context category names.
+* The portable layer does not make gestures or touches from a touch
+  screen. A program or a test sends them with WinportSendGesture and
+  WinportSendTouch. CWnd::OnGestureRotate gets the angle from the
+  start of the gesture, as Windows gives it.
+* The preview, thumbnail and search handlers do not have the
+  application wizard's registration and DLL code. A handler class gives
+  its document in CreateDocument and its control in
+  CreatePreviewControl, and lists its interfaces with the
+  ATL_PREVIEW_HANDLER_ENTRIES, ATL_THUMBNAIL_PROVIDER_ENTRIES or
+  ATL_SEARCH_FILTER_ENTRIES macro. ATL::IDocument::OnUnload tells the
+  document that the handler is done; CDocument then deletes itself
+  (OnUnloadHandler). CSearchFilterImpl does not use the attributes
+  that IFilter::Init gives, and BindRegion gives E_NOTIMPL.

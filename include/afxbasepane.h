@@ -39,6 +39,9 @@ enum AFX_DOCK_TYPE { DT_UNDEFINED = 0, DT_IMMEDIATE = 1, DT_STANDARD = 2, DT_SMA
 enum AFX_SMARTDOCK_THEME { AFX_SDT_DEFAULT = 0, AFX_SDT_VS2005 = 1, AFX_SDT_VS2008 = 2 };
 enum AFX_DOCK_METHOD { DM_UNKNOWN, DM_MOUSE, DM_DBL_CLICK, DM_SHOW, DM_RECT, DM_STANDARD };
 
+class CDockSite;
+class CDockingPanesRow;
+
 class CBasePane : public CWnd {
   DECLARE_DYNAMIC(CBasePane)
   friend class CDockingManager;
@@ -90,6 +93,8 @@ public:
   virtual CFrameWnd* GetDockSiteFrameWnd() const { return m_pDockSite; }
   CPaneFrameWnd* GetParentMiniFrame(BOOL /*bNoAssert*/ = FALSE) const { return m_pMiniFrame; }
   CDockingManager* GetDockingManager() const;
+  // The dock site of the side the pane is docked on, or NULL.
+  CDockSite* GetParentDockSite() const;
   // The docking manager of a CFrameWndEx-family frame (NULL for others).
   static CDockingManager* AFXAPI GetDockingManagerOf(CWnd* pFrame);
   virtual int GetCaptionHeight() const { return 0; }

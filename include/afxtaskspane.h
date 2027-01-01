@@ -67,6 +67,10 @@ public:
   CRect m_rect;         // the whole group, in client coordinates
   CRect m_rectGroup;    // its tasks' area
   COLORREF m_clrText, m_clrTextHot;
+  // While the group opens or closes: the height of its tasks' area now
+  // (-1 when it does not move), and the height when it is open.
+  int m_nAnimHeight;
+  int m_nOpenHeight;
 };
 
 class CMFCTasksPane : public CDockablePane {
@@ -188,6 +192,15 @@ protected:
   int _PageIndex(CMFCTasksPanePropertyPage* pPage) const;
   int _NavigationHeight() const;
   void _RebuildMRU();
+
+public:
+  // TRUE while a group opens or closes with animation.
+  BOOL _IsAnimating() const;
+
+protected:
+  // Starts a group's animation from its height now.
+  void _StartAnimation(CMFCTasksPaneTaskGroup* pGroup);
+  afx_msg void OnTimer(UINT_PTR nIDEvent);
 
   afx_msg int OnCreate(LPCREATESTRUCT lpCreateStruct);
   afx_msg void OnPaint();

@@ -22,10 +22,18 @@ const TCHAR _afxWndMDIFrame[] = AFX_WNDMDIFRAME;
 const TCHAR _afxWndFrameOrView[] = AFX_WNDFRAMEORVIEW;
 
 CWnd::CWnd()
-    : m_hWnd(NULL), m_pDropTarget(NULL), m_pCtrlCont(NULL), m_pCtrlSite(NULL), m_pOccDialogInfo(NULL), m_pRenderTarget(NULL), m_pDynamicLayout(NULL), m_pfnSuper(NULL), m_hWndOwner(NULL), m_nFlags(0), m_nModalResult(0) {}
+    : m_hWnd(NULL), m_pDropTarget(NULL), m_pCtrlCont(NULL), m_pCtrlSite(NULL), m_pOccDialogInfo(NULL), m_pRenderTarget(NULL), m_pDynamicLayout(NULL),
+#ifndef _AFX_WIN16
+      m_pGestureState(NULL),
+#endif
+      m_pfnSuper(NULL), m_hWndOwner(NULL), m_nFlags(0), m_nModalResult(0) {}
 
 CWnd::CWnd(HWND hWnd)
-    : m_hWnd(hWnd), m_pDropTarget(NULL), m_pCtrlCont(NULL), m_pCtrlSite(NULL), m_pOccDialogInfo(NULL), m_pRenderTarget(NULL), m_pDynamicLayout(NULL), m_pfnSuper(NULL), m_hWndOwner(NULL), m_nFlags(0), m_nModalResult(0) {}
+    : m_hWnd(hWnd), m_pDropTarget(NULL), m_pCtrlCont(NULL), m_pCtrlSite(NULL), m_pOccDialogInfo(NULL), m_pRenderTarget(NULL), m_pDynamicLayout(NULL),
+#ifndef _AFX_WIN16
+      m_pGestureState(NULL),
+#endif
+      m_pfnSuper(NULL), m_hWndOwner(NULL), m_nFlags(0), m_nModalResult(0) {}
 
 CWnd::~CWnd() {
   // A hosted control's window object takes the control with it.
@@ -34,6 +42,7 @@ CWnd::~CWnd() {
 #ifndef _AFX_WIN16
   delete m_pDynamicLayout;
   m_pDynamicLayout = NULL;
+  _AfxDeleteGestureState(m_pGestureState);
 #endif
   if (m_hWnd != NULL && this != &wndTop && this != &wndBottom && this != &wndTopMost &&
       this != &wndNoTopMost) {
@@ -416,6 +425,24 @@ BOOL CWnd::OnWndMsg(UINT message, WPARAM wParam, LPARAM lParam, LRESULT* pResult
       return FALSE;
     goto LReturnTrue;
   }
+
+#ifndef _AFX_WIN16
+  // Gestures and touch go to their virtual handlers.
+  if (message == WM_GESTURE) {
+    if (!_AfxOnGesture(wParam, lParam, &lResult)) return FALSE;
+    goto LReturnTrue;
+  }
+  if (message == WM_TOUCH) {
+    if (!_AfxOnTouch(wParam, lParam, &lResult)) return FALSE;
+    goto LReturnTrue;
+  }
+  if (message == WM_TABLET_QUERYSYSTEMGESTURESTATUS) {
+    CPoint pt((short)LOWORD(lParam), (short)HIWORD(lParam));
+    ScreenToClient(&pt);
+    lResult = (LRESULT)GetGestureStatus(pt);
+    goto LReturnTrue;
+  }
+#endif
 
   // A drag list box's notification goes back to the list box first.
   if (message >= 0xC000) {

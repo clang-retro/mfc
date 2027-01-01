@@ -422,10 +422,12 @@ CDockingManager::CDockingManager()
       m_bPaneContextMenuToolbarsOnly(FALSE), m_bDisableRestoreDockState(FALSE), m_bIsPrintPreviewMode(FALSE),
       m_bLockUpdate(FALSE), m_bInLayout(FALSE), m_uiCustomizeCmd(0), m_pSDManager(NULL) {
   for (int i = 0; i < 4; i++) m_pAutoHideBars[i] = NULL;
+  for (int i = 0; i < 4; i++) m_pDockSites[i] = NULL;
 }
 
 CDockingManager::~CDockingManager() {
   for (int i = 0; i < 4; i++) delete m_pAutoHideBars[i];
+  for (int i = 0; i < 4; i++) delete m_pDockSites[i];
   delete m_pSDManager;
 }
 
@@ -569,6 +571,7 @@ void CDockingManager::_Remove(CBasePane* pBar) {
   }
   m_lstDocked.RemoveAt(pos);
   pBar->m_bSameRowAsPrev = FALSE;
+  _UpdateDockSites();  // no row keeps the pane
 }
 
 BOOL CDockingManager::_InsertDocked(CBasePane* pBar, CBasePane* pTarget, BOOL bSameRow, BOOL bBefore) {
@@ -912,6 +915,7 @@ void CDockingManager::AdjustDockingLayout(HDWP) {
     for (int j = 0; j < pBar->GetCount(); j++)
       if (pBar->GetPane(j)->IsSlidOut()) pBar->GetPane(j)->_PlaceSlidOut();
   }
+  _UpdateDockSites();
   m_bInLayout = FALSE;
 }
 

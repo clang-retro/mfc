@@ -1472,8 +1472,11 @@ struct X11Backend : Backend {
             x.XTranslateCoordinates(dpy, n->xid, root, 0, 0, &rx, &ry, &child);
           }
         }
+        // Only a window manager sizes a window. An override-redirect
+        // window's events only repeat our own requests, and a late one
+        // would undo a newer size.
         RECT r = w->rect;
-        if (cw != r.right - r.left || ch != r.bottom - r.top) {
+        if (n->managed && (cw != r.right - r.left || ch != r.bottom - r.top)) {
           n->width = cw;
           n->height = ch;
           ResizeRequested(w, cw, ch);

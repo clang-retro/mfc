@@ -539,6 +539,88 @@ static void TestReBar() {
 }
 
 // ---------------------------------------------------------------------
+// Docking state in the registry
+
+static const TCHAR kStateKey[] = _T("Software\\clang-retro\\fppanetest");
+
+/// Saves the pane layout, changes it, and loads it again: each pane
+/// goes back to its side and size, and a floating pane to its place.
+/// pFrame: the frame that holds the panes.
+static void TestDockState(CMainFrame* pFrame) {
+  TestLog("docking state...");
+  CDockingManager* pManager = pFrame->GetDockingManager();
+  CDockablePane& search = pFrame->m_wndSearch;
+  CDockablePane& files = pFrame->m_wndFiles;
+  pFrame->RecalcLayout();
+  TestPump();
+  CRect rSearch0;
+  search.GetWindowRect(rSearch0);
+  CHECK(search.GetCurrentAlignment() == CBRS_ALIGN_LEFT && files.GetCurrentAlignment() == CBRS_ALIGN_RIGHT);
+  // The dock sites and their rows.
+  CDockSite* pLeft = pManager->FindDockSite(CBRS_ALIGN_LEFT);
+  CHECK(pLeft != NULL && search.GetParentDockSite() == pLeft && files.GetParentDockSite() != pLeft);
+  CDockingPanesRow* pRow = search.GetPaneRow();
+  CHECK(pRow != NULL && pRow->GetDockSite() == pLeft && pRow->GetPaneList().Find(&search) != NULL);
+  if (pRow != NULL) {
+    CRect rRow;
+    pRow->GetWindowRect(rRow);
+    TestLog("left row: offset %d, height %d, %d panes", pRow->GetRowOffset(), pRow->GetRowHeight(),
+            pRow->GetPaneCount());
+    CHECK(pRow->GetRowOffset() == 0 && pRow->GetRowHeight() == rSearch0.Width() && rRow == rSearch0);
+    CHECK(pLeft->FindRowIndex(pRow) == 0 && pLeft->IsLastRow(pRow) && pRow->IsVisible());
+    CHECK(pLeft->PaneFromPoint(rSearch0.CenterPoint()) == &search);
+  }
+  CDockSite* pRight = pManager->FindDockSite(CBRS_ALIGN_RIGHT);
+  CHECK(pRight != NULL && files.GetParentDockSite() == pRight && pRight->FindRow(&files) != NULL);
+  CObList lstSites;
+  pManager->GetDockSiteList(lstSites);
+  CHECK(lstSites.GetCount() == 4);
+
+  CHECK(pManager->SaveState(kStateKey, 1));
+
+  Float(&files, CPoint(300, 200));
+  search.DockToFrameWindow(CBRS_ALIGN_TOP);
+  pFrame->RecalcLayout();
+  TestPump();
+  CHECK(files.IsFloating() && search.GetCurrentAlignment() == CBRS_ALIGN_TOP);
+
+  CHECK(pManager->LoadState(kStateKey, 1));
+  TestPump();
+  CRect rSearch;
+  search.GetWindowRect(rSearch);
+  TestLog("restored: search %d wide (was %d)", rSearch.Width(), rSearch0.Width());
+  CHECK(files.IsDocked() && files.GetCurrentAlignment() == CBRS_ALIGN_RIGHT);
+  CHECK(search.IsDocked() && search.GetCurrentAlignment() == CBRS_ALIGN_LEFT);
+  CHECK(Near(rSearch.Width(), rSearch0.Width()));
+
+  // A floating pane keeps its place.
+  CWnd* pMini = Float(&files, CPoint(300, 200));
+  CHECK(pMini != NULL);
+  CRect rMini0;
+  if (pMini != NULL) pMini->GetWindowRect(rMini0);
+  CHECK(pManager->SaveState(kStateKey, 2));
+  files.DockToFrameWindow(CBRS_ALIGN_RIGHT);
+  pFrame->RecalcLayout();
+  CHECK(files.IsDocked());
+  CHECK(pManager->LoadState(kStateKey, 2));
+  TestPump();
+  CHECK(files.IsFloating() && files.GetParentDockSite() == NULL && files.GetPaneRow() == NULL);
+  if (files.IsFloating()) {
+    CRect rMini;
+    ((CWnd*)files.GetParentMiniFrame())->GetWindowRect(rMini);
+    TestLog("floating at %d,%d (was %d,%d)", rMini.left, rMini.top, rMini0.left, rMini0.top);
+    CHECK(rMini == rMini0);
+  }
+
+  // A key with no layout changes nothing.
+  CHECK(!pManager->LoadState(_T("Software\\clang-retro\\fppanetest-none"), 3));
+  files.DockToFrameWindow(CBRS_ALIGN_RIGHT);
+  pFrame->RecalcLayout();
+  TestPump();
+  TestSaveWindowBitmap(pFrame->m_hWnd, _T("fppanetest-dockstate.bmp"));
+}
+
+// ---------------------------------------------------------------------
 
 class CTestApp : public CWinAppEx {
 public:
@@ -560,6 +642,7 @@ public:
 
     TestPaneDialog(pFrame);
     TestSmartDocking(pFrame);
+    TestDockState(pFrame);
     TestReBar();
 
     pFrame->DestroyWindow();

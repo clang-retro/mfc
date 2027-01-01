@@ -78,6 +78,14 @@ extern "C" {
 extern const IID IID_IShellItem, IID_IShellItemArray, IID_IModalWindow, IID_IFileDialog, IID_IFileOpenDialog,
     IID_IFileSaveDialog, IID_IFileDialogEvents, IID_IFileDialogCustomize, IID_IFileDialogControlEvents;
 extern const CLSID CLSID_FileOpenDialog, CLSID_FileSaveDialog;
+extern const IID IID_IInitializeWithStream, IID_IInitializeWithFile, IID_IPreviewHandler, IID_IPreviewHandlerFrame,
+    IID_IPreviewHandlerVisuals;
+
+// The accelerators of the window that shows a preview handler.
+typedef struct PREVIEWHANDLERFRAMEINFO {
+  HACCEL haccel;
+  UINT cAccelEntries;
+} PREVIEWHANDLERFRAMEINFO;
 
 #ifndef __WINPORT_SFGAOF_DEFINED
 #define __WINPORT_SFGAOF_DEFINED
@@ -326,6 +334,49 @@ interface IFileDialogControlEvents : public IUnknown {
 typedef struct IFileDialogControlEvents IFileDialogControlEvents;
 #endif
 
+// Shell handlers (preview, thumbnail, search) are given their document
+// as a stream or a path.
+#ifdef __cplusplus
+interface IInitializeWithStream : public IUnknown {
+  STDMETHOD(Initialize)(IStream * pstream, DWORD grfMode) = 0;
+};
+interface IInitializeWithFile : public IUnknown {
+  STDMETHOD(Initialize)(LPCWSTR pszFilePath, DWORD grfMode) = 0;
+};
+// A preview handler draws a document in a window of the host.
+interface IPreviewHandler : public IUnknown {
+  STDMETHOD(SetWindow)(HWND hwnd, const RECT* prc) = 0;
+  STDMETHOD(SetRect)(const RECT* prc) = 0;
+  STDMETHOD(DoPreview)() = 0;
+  STDMETHOD(Unload)() = 0;
+  STDMETHOD(SetFocus)() = 0;
+  STDMETHOD(QueryFocus)(HWND * phwnd) = 0;
+  STDMETHOD(TranslateAccelerator)(MSG * pmsg) = 0;
+};
+// The host's side: its accelerators and the keys it takes.
+interface IPreviewHandlerFrame : public IUnknown {
+  STDMETHOD(GetWindowContext)(PREVIEWHANDLERFRAMEINFO * pinfo) = 0;
+  STDMETHOD(TranslateAccelerator)(MSG * pmsg) = 0;
+};
+// The host's colors and font for the preview.
+interface IPreviewHandlerVisuals : public IUnknown {
+  STDMETHOD(SetBackgroundColor)(COLORREF color) = 0;
+  STDMETHOD(SetFont)(const LOGFONTW* plf) = 0;
+  STDMETHOD(SetTextColor)(COLORREF color) = 0;
+};
+#else
+typedef struct IInitializeWithStream IInitializeWithStream;
+typedef struct IInitializeWithFile IInitializeWithFile;
+typedef struct IPreviewHandler IPreviewHandler;
+typedef struct IPreviewHandlerFrame IPreviewHandlerFrame;
+typedef struct IPreviewHandlerVisuals IPreviewHandlerVisuals;
+#endif
+
+WINPORT_UUIDOF(IInitializeWithStream)
+WINPORT_UUIDOF(IInitializeWithFile)
+WINPORT_UUIDOF(IPreviewHandler)
+WINPORT_UUIDOF(IPreviewHandlerFrame)
+WINPORT_UUIDOF(IPreviewHandlerVisuals)
 WINPORT_UUIDOF(IShellItem)
 WINPORT_UUIDOF(IShellItemArray)
 WINPORT_UUIDOF(IModalWindow)

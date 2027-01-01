@@ -138,7 +138,8 @@ CMFCTasksPaneTaskGroup::CMFCTasksPaneTaskGroup(LPCTSTR lpszName, BOOL bIsBottom,
                                                CMFCTasksPanePropertyPage* pPage, HICON hIcon)
     : m_pPage(pPage), m_strName(lpszName != NULL ? lpszName : _T("")), m_bIsBottom(bIsBottom),
       m_bIsCollapsed(bIsCollapsed), m_bIsSpecial(bIsSpecial), m_hIcon(hIcon), m_sizeIcon(0, 0), m_rect(0, 0, 0, 0),
-      m_rectGroup(0, 0, 0, 0), m_clrText((COLORREF)-1), m_clrTextHot((COLORREF)-1) {
+      m_rectGroup(0, 0, 0, 0), m_clrText((COLORREF)-1), m_clrTextHot((COLORREF)-1), m_nAnimHeight(-1),
+      m_nOpenHeight(0) {
   if (hIcon != NULL) m_sizeIcon = CSize(::GetSystemMetrics(SM_CXICON), ::GetSystemMetrics(SM_CYICON));
 }
 
@@ -179,12 +180,17 @@ BEGIN_MESSAGE_MAP(CMFCTasksPane, CDockablePane)
   ON_WM_SETCURSOR()
   ON_WM_MOUSEWHEEL()
   ON_WM_DESTROY()
+  ON_WM_TIMER()
   ON_MESSAGE(WM_MOUSELEAVE, OnMouseLeave)
 END_MESSAGE_MAP()
 
+// The animation: a timer moves each moving group's height a step at a
+// time to 0 (closed) or to its open height.
+enum { kTasksAnimTimer = 0x7A5C, kTasksAnimElapse = 15, kTasksAnimSteps = 8 };
+
 CMFCTasksPane::CMFCTasksPane()
     : m_iActivePage(0), m_iCurrentPage(0), m_sizeIcon(0, 0), m_bUseNavigationToolbar(FALSE),
-      m_bUseScrollButtons(TRUE), m_bHistoryMenuButtons(FALSE), m_bAnimationEnabled(FALSE),
+      m_bUseScrollButtons(TRUE), m_bHistoryMenuButtons(FALSE), m_bAnimationEnabled(TRUE),
       m_bOffsetCustomControls(TRUE), m_bWrapTasks(FALSE), m_bWrapLabels(TRUE), m_nHorzMargin(-1), m_nVertMargin(-1),
       m_nGroupVertOffset(-1), m_nGroupCaptionHeight(-1), m_nGroupCaptionHorzOffset(-1), m_nGroupCaptionVertOffset(-1),
       m_nTasksHorzOffset(-1), m_nTasksIconHorzOffset(-1), m_nTasksIconVertOffset(-1), m_nScrollOffset(0),
@@ -209,6 +215,7 @@ int CMFCTasksPane::OnCreate(LPCREATESTRUCT lpCreateStruct) {
 }
 
 void CMFCTasksPane::OnDestroy() {
+  KillTimer(kTasksAnimTimer);
   // The windows the pane owns go with it.
   for (POSITION pos = m_lstTaskGroups.GetHeadPosition(); pos != NULL;) {
     CMFCTasksPaneTaskGroup* pGroup = (CMFCTasksPaneTaskGroup*)m_lstTaskGroups.GetNext(pos);
@@ -399,8 +406,55 @@ BOOL CMFCTasksPane::CollapseGroup(CMFCTasksPaneTaskGroup* pGroup, BOOL bCollapse
   if (pGroup == NULL || pGroup->m_strName.IsEmpty()) return FALSE;
   if (pGroup->m_bIsCollapsed == bCollapse) return TRUE;
   pGroup->m_bIsCollapsed = bCollapse;
+  _StartAnimation(pGroup);
   RecalcLayout();
   return TRUE;
+}
+
+/// Starts the animation of a group whose state changed, when the pane
+/// shows it and animation is on.
+/// @param pGroup the group; its m_bIsCollapsed is the new state.
+void CMFCTasksPane::_StartAnimation(CMFCTasksPaneTaskGroup* pGroup) {
+  if (!m_bAnimationEnabled || m_hWnd == NULL || !IsWindowVisible() || pGroup->m_pPage != _Page(m_iActivePage)) {
+    pGroup->m_nAnimHeight = -1;
+    return;
+  }
+  if (pGroup->m_nAnimHeight < 0)
+    pGroup->m_nAnimHeight = pGroup->m_bIsCollapsed ? pGroup->m_rectGroup.Height() : 0;
+  SetTimer(kTasksAnimTimer, kTasksAnimElapse, NULL);
+}
+
+BOOL CMFCTasksPane::_IsAnimating() const {
+  for (POSITION pos = m_lstTaskGroups.GetHeadPosition(); pos != NULL;)
+    if (((CMFCTasksPaneTaskGroup*)m_lstTaskGroups.GetNext(pos))->m_nAnimHeight >= 0) return TRUE;
+  return FALSE;
+}
+
+void CMFCTasksPane::OnTimer(UINT_PTR nIDEvent) {
+  if (nIDEvent != kTasksAnimTimer) {
+    CDockablePane::OnTimer(nIDEvent);
+    return;
+  }
+  CMFCTasksPanePropertyPage* pPage = _Page(m_iActivePage);
+  BOOL bMoving = FALSE;
+  for (POSITION pos = m_lstTaskGroups.GetHeadPosition(); pos != NULL;) {
+    CMFCTasksPaneTaskGroup* pGroup = (CMFCTasksPaneTaskGroup*)m_lstTaskGroups.GetNext(pos);
+    if (pGroup->m_nAnimHeight < 0) continue;
+    int nTarget = pGroup->m_bIsCollapsed ? 0 : pGroup->m_nOpenHeight;
+    int nStep = max(2, pGroup->m_nOpenHeight / kTasksAnimSteps);
+    int nNew = pGroup->m_nAnimHeight < nTarget ? min(nTarget, pGroup->m_nAnimHeight + nStep)
+                                               : max(nTarget, pGroup->m_nAnimHeight - nStep);
+    // A group of another page stops at once.
+    if (nNew == nTarget || pGroup->m_pPage != pPage)
+      pGroup->m_nAnimHeight = -1;
+    else {
+      pGroup->m_nAnimHeight = nNew;
+      bMoving = TRUE;
+    }
+  }
+  if (!bMoving) KillTimer(kTasksAnimTimer);
+  RecalcLayout();
+  UpdateWindow();
 }
 
 void CMFCTasksPane::CollapseAllGroups(BOOL bCollapse) { CollapseAllGroups(m_iActivePage, bCollapse); }
@@ -409,7 +463,10 @@ void CMFCTasksPane::CollapseAllGroups(int nPageIdx, BOOL bCollapse) {
   CMFCTasksPanePropertyPage* pPage = _Page(nPageIdx);
   for (POSITION pos = m_lstTaskGroups.GetHeadPosition(); pos != NULL;) {
     CMFCTasksPaneTaskGroup* pGroup = (CMFCTasksPaneTaskGroup*)m_lstTaskGroups.GetNext(pos);
-    if (pGroup->m_pPage == pPage && !pGroup->m_strName.IsEmpty()) pGroup->m_bIsCollapsed = bCollapse;
+    if (pGroup->m_pPage == pPage && !pGroup->m_strName.IsEmpty()) {
+      pGroup->m_bIsCollapsed = bCollapse;
+      pGroup->m_nAnimHeight = -1;
+    }
   }
   RecalcLayout();
 }
@@ -664,7 +721,9 @@ void CMFCTasksPane::RecalcLayout(BOOL bRedraw) {
       BOOL bShown = pGroup->m_pPage == pPage;
       // Each pass lays out its own groups; the first pass hides the other pages' groups.
       if (bShown ? (pGroup->m_bIsBottom ? 1 : 0) != nPass : nPass != 0) continue;
-      BOOL bOpen = bShown && !pGroup->m_bIsCollapsed;
+      // A moving group lays out its tasks as open and shows part of them.
+      BOOL bMoving = bShown && pGroup->m_nAnimHeight >= 0;
+      BOOL bOpen = bShown && (!pGroup->m_bIsCollapsed || bMoving);
       if (!bShown) {
         pGroup->m_rect.SetRectEmpty();
         pGroup->m_rectGroup.SetRectEmpty();
@@ -680,7 +739,7 @@ void CMFCTasksPane::RecalcLayout(BOOL bRedraw) {
         CMFCTasksPaneTask* pTask = (CMFCTasksPaneTask*)pGroup->m_lstTasks.GetNext(p);
         BOOL bVisible = bOpen && pTask->m_bVisible;
         if (pTask->m_hwndTask != NULL && ::IsWindow(pTask->m_hwndTask)) {
-          if (bVisible) {
+          if (bVisible && !bMoving) {
             int xOffset = m_bOffsetCustomControls ? GetTasksHorzOffset() : 1;
             pTask->m_rect.SetRect(xLeft + xOffset, y + GetTasksIconVertOffset(), xRight - xOffset,
                                   y + GetTasksIconVertOffset() + pTask->m_nWindowHeight);
@@ -690,6 +749,7 @@ void CMFCTasksPane::RecalcLayout(BOOL bRedraw) {
           } else {
             ::ShowWindow(pTask->m_hwndTask, SW_HIDE);
             pTask->m_rect.SetRectEmpty();
+            if (bVisible) y += GetTasksIconVertOffset() + pTask->m_nWindowHeight;
           }
           continue;
         }
@@ -705,6 +765,8 @@ void CMFCTasksPane::RecalcLayout(BOOL bRedraw) {
       }
       if (!bShown) continue;
       if (bOpen) y += GetTasksIconVertOffset() + GetGroupCaptionVertOffset();
+      if (bOpen) pGroup->m_nOpenHeight = y - pGroup->m_rectGroup.top;
+      if (bMoving) y = pGroup->m_rectGroup.top + min(pGroup->m_nAnimHeight, pGroup->m_nOpenHeight);
       pGroup->m_rectGroup.bottom = y;
       y += GetGroupVertOffset();
     }
@@ -771,7 +833,11 @@ void CMFCTasksPane::OnDrawTasks(CDC* pDC, CRect) {
     if (pGroup->m_pPage != pPage) continue;
     BOOL bCaption = !pGroup->m_strName.IsEmpty();
     if (bCaption) pVM->OnDrawTasksGroupCaption(pDC, pGroup, m_pHotGroupCaption == pGroup, FALSE, TRUE);
-    if (pGroup->m_bIsCollapsed || pGroup->m_rectGroup.Height() <= 0) continue;
+    BOOL bMoving = pGroup->m_nAnimHeight >= 0;
+    if ((pGroup->m_bIsCollapsed && !bMoving) || pGroup->m_rectGroup.Height() <= 0) continue;
+    // A moving group shows only the part of its tasks that fits.
+    int nSaved = bMoving ? pDC->SaveDC() : 0;
+    if (bMoving) pDC->IntersectClipRect(pGroup->m_rectGroup);
     pVM->OnFillTasksGroupInterior(pDC, pGroup->m_rectGroup, pGroup->m_bIsSpecial);
     pVM->OnDrawTasksGroupAreaBorder(pDC, pGroup->m_rectGroup, pGroup->m_bIsSpecial, !bCaption);
     for (POSITION p = pGroup->m_lstTasks.GetHeadPosition(); p != NULL;) {
@@ -779,6 +845,7 @@ void CMFCTasksPane::OnDrawTasks(CDC* pDC, CRect) {
       if (pTask->m_hwndTask != NULL || pTask->m_rect.IsRectEmpty()) continue;
       pVM->OnDrawTask(pDC, pTask, &m_lstIcons, m_pHotTask == pTask, FALSE);
     }
+    if (bMoving) pDC->RestoreDC(nSaved);
   }
 }
 
@@ -857,7 +924,7 @@ CMFCTasksPaneTask* CMFCTasksPane::TaskHitTest(CPoint pt) const {
   CMFCTasksPanePropertyPage* pPage = _Page(m_iActivePage);
   for (POSITION pos = m_lstTaskGroups.GetHeadPosition(); pos != NULL;) {
     CMFCTasksPaneTaskGroup* pGroup = (CMFCTasksPaneTaskGroup*)m_lstTaskGroups.GetNext(pos);
-    if (pGroup->m_pPage != pPage || pGroup->m_bIsCollapsed) continue;
+    if (pGroup->m_pPage != pPage || pGroup->m_bIsCollapsed || pGroup->m_nAnimHeight >= 0) continue;
     for (POSITION p = pGroup->m_lstTasks.GetHeadPosition(); p != NULL;) {
       CMFCTasksPaneTask* pTask = (CMFCTasksPaneTask*)pGroup->m_lstTasks.GetNext(p);
       if (pTask->m_uiCommandID == 0 || pTask->m_hwndTask != NULL || !pTask->m_rect.PtInRect(pt)) continue;

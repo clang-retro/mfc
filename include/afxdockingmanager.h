@@ -17,6 +17,8 @@ class CMFCMenuBar;
 class CMFCAutoHideBar;
 class CSmartDockingManager;
 class CSmartDockingInfo;
+class CDockSite;
+class CDockingPanesRow;
 
 class CDockingManager : public CObject {
   friend class CBasePane;
@@ -61,6 +63,13 @@ public:
   // The side (CBRS_ALIGN_) a pane is docked on, 0 when not docked.
   DWORD GetPaneAlignment(const CBasePane* pBar) const;
   BOOL IsPaneDocked(const CBasePane* pBar) const { return m_lstDocked.Find((CObject*)pBar) != NULL; }
+  // The dock site of a side (a CBRS_ALIGN_ value), made at the last
+  // layout. bOuter is for MFC; a side has one dock site.
+  CDockSite* FindDockSite(DWORD dwAlignment, BOOL bOuter = FALSE) const;
+  // The dock sites: left, top, right and bottom.
+  void GetDockSiteList(CObList& lstDockSites) const;
+  // The row that holds a docked pane, or NULL.
+  CDockingPanesRow* FindPaneRow(const CBasePane* pBar) const;
 
   // ----- Auto-hide.
   CMFCAutoHideBar* GetAutoHideBar(DWORD dwAlignment, BOOL bCreate);
@@ -75,8 +84,13 @@ public:
   // The menu of panes to show or hide, at a screen point.
   BOOL OnPaneContextMenu(CPoint point);
   void BuildPanesMenu(CMenu& menu, BOOL bToolbarsOnly);
-  BOOL LoadState(LPCTSTR /*lpszProfileName*/ = NULL, UINT /*uiID*/ = (UINT)-1) { return TRUE; }
-  BOOL SaveState(LPCTSTR /*lpszProfileName*/ = NULL, UINT /*uiID*/ = (UINT)-1) { return TRUE; }
+  // The layout of the panes in the registry: for each pane by its ID,
+  // where it is docked (side, row and size), where it floats, whether it
+  // is auto-hidden, and whether it shows. lpszProfileName is the key
+  // (the application's section path when NULL); uiID tells the frames
+  // apart (the frame's ID when -1).
+  virtual BOOL LoadState(LPCTSTR lpszProfileName = NULL, UINT uiID = (UINT)-1);
+  virtual BOOL SaveState(LPCTSTR lpszProfileName = NULL, UINT uiID = (UINT)-1);
   void DisableRestoreDockState(BOOL bDisable = TRUE) { m_bDisableRestoreDockState = bDisable; }
   void SetPrintPreviewMode(BOOL bPreview, CPrintPreviewState* pState);
   BOOL IsPrintPreviewValid() const { return m_bIsPrintPreviewMode; }
@@ -104,6 +118,8 @@ public:
   static BOOL m_bFullScreenMode;
 
 protected:
+  // The registry key of the layout.
+  CString _StateKey(LPCTSTR lpszProfileName, UINT uiID) const;
   POSITION _FindRowEnd(POSITION pos);
   void _Remove(CBasePane* pBar);
   // Docks pBar beside pTarget: in its row (bSameRow) or in a row of its
@@ -113,6 +129,8 @@ protected:
   void _ReplaceDocked(CBasePane* pOld, CBasePane* pNew);
   void _RecalcFrame();
   void _DockPane(CBasePane* pBar, UINT nDockBarID, BOOL bOuterEdge);
+  // Makes the rows of the dock sites again from the docked panes.
+  void _UpdateDockSites();
 
 public:
   // Command UI for the panes that float (their windows are not the
@@ -126,6 +144,7 @@ protected:
   CObList m_lstDocked;  // the docked ones, outermost first
   CMFCMenuBar* m_pMenuBar;
   CMFCAutoHideBar* m_pAutoHideBars[4];  // left, top, right, bottom
+  CDockSite* m_pDockSites[4];           // left, top, right, bottom
   DWORD m_dwEnabledDockingAlignment, m_dwEnabledSlideAlignment;
   CRect m_rectClientAreaBounds;
   BOOL m_bDockSiteMenu, m_bPaneContextMenu, m_bPaneContextMenuToolbarsOnly, m_bDisableRestoreDockState;

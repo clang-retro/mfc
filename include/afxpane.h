@@ -34,6 +34,9 @@ public:
   // Docks again where it was, after floating.
   virtual BOOL DockPaneStandard(BOOL& bWasDocked);
   CRect GetRecentFloatingRect() const { return m_rectFloat; }
+  // The row the pane is docked in, or NULL. The row lasts until the
+  // next layout.
+  CDockingPanesRow* GetPaneRow() const;
   DWORD GetRecentDockAlignment() const { return m_dwRecentAlignment; }
 
   // ----- Size and look.

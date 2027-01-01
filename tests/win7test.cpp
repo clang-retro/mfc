@@ -451,6 +451,156 @@ static void TestJumpList() {
 #endif
 }
 
+// A window that records the gestures and touches that it gets.
+class CGestureWnd : public CWnd {
+public:
+  CGestureWnd() : m_nZoom(0), m_lZoomDelta(0), m_nPan(0), m_nRotate(0), m_dblAngle(0), m_nTap(0), m_nPressTap(0),
+                  m_nTouch(0), m_bTake(TRUE) {}
+  virtual BOOL OnGestureZoom(CPoint ptCenter, long lDelta) {
+    m_nZoom++;
+    m_lZoomDelta += lDelta;
+    m_ptLast = ptCenter;
+    CHECK(GetCurrentGestureInfo() != NULL && GetCurrentGestureInfo()->dwID == GID_ZOOM);
+    return m_bTake;
+  }
+  virtual BOOL OnGesturePan(CPoint ptFrom, CPoint ptTo) {
+    m_nPan++;
+    m_ptFrom = ptFrom;
+    m_ptLast = ptTo;
+    return m_bTake;
+  }
+  virtual BOOL OnGestureRotate(CPoint ptCenter, double dblAngle) {
+    m_nRotate++;
+    m_dblAngle = dblAngle;
+    m_ptLast = ptCenter;
+    return m_bTake;
+  }
+  virtual BOOL OnGestureTwoFingerTap(CPoint ptCenter) {
+    m_nTap++;
+    m_ptLast = ptCenter;
+    return m_bTake;
+  }
+  virtual BOOL OnGesturePressAndTap(CPoint ptPress, long) {
+    m_nPressTap++;
+    m_ptLast = ptPress;
+    return m_bTake;
+  }
+  virtual BOOL OnTouchInput(CPoint pt, int nInputNumber, int nInputsCount, PTOUCHINPUT) {
+    m_nTouch++;
+    m_ptLast = pt;
+    CHECK(nInputNumber < nInputsCount);
+    return m_bTake;
+  }
+  int m_nZoom;
+  long m_lZoomDelta;
+  int m_nPan, m_nRotate;
+  double m_dblAngle;
+  int m_nTap, m_nPressTap, m_nTouch;
+  BOOL m_bTake;
+  CPoint m_ptFrom, m_ptLast;
+};
+
+#ifdef _WINPORT
+/// Sends a gesture to a window at a point of its client area.
+/// @param pWnd the window; dwID the gesture; dwFlags GF_ flags;
+/// pt the client point; ullArg the gesture's argument.
+static LRESULT SendGesture(CWnd* pWnd, DWORD dwID, DWORD dwFlags, CPoint pt, ULONGLONG ullArg) {
+  pWnd->ClientToScreen(&pt);
+  GESTUREINFO gi;
+  memset(&gi, 0, sizeof(gi));
+  gi.cbSize = sizeof(gi);
+  gi.dwID = dwID;
+  gi.dwFlags = dwFlags;
+  gi.ptsLocation.x = (SHORT)pt.x;
+  gi.ptsLocation.y = (SHORT)pt.y;
+  gi.ullArguments = ullArg;
+  return ::WinportSendGesture(pWnd->GetSafeHwnd(), &gi);
+}
+#endif
+
+static void TestGestures(CWnd* pParent) {
+  TestLog("gestures...");
+  // The configuration starts as the system's defaults.
+  CGestureConfig config;
+  CHECK(config.GetCount() == 5);
+  CHECK(config.IsZoomEnabled() && config.IsTwoFingerTapEnabled() && config.IsPressAndTapEnabled());
+  CHECK(!config.IsRotateEnabled());
+  CHECK(config.IsPanAllEnabled() && config.IsPanVerticalEnabled() && config.IsPanWithInertiaEnabled());
+  config.EnableRotate();
+  CHECK(config.IsRotateEnabled() && config.Get(GID_ROTATE, FALSE) == 0);
+  config.EnableZoom(FALSE);
+  CHECK(!config.IsZoomEnabled() && config.Get(GID_ZOOM, FALSE) == GC_ZOOM);
+  config.EnablePan(FALSE, GC_PAN_WITH_SINGLE_FINGER_VERTICALLY);
+  CHECK(!config.IsPanAllEnabled() && !config.IsPanVerticalEnabled() && config.IsPanHorizontalEnabled());
+  config.EnablePan(TRUE, GC_PAN_WITH_SINGLE_FINGER_VERTICALLY);
+  CHECK(config.IsPanAllEnabled() && config.IsPanVerticalEnabled());
+  CHECK(config.Modify(GID_PRESSANDTAP, 0, GC_PRESSANDTAP) && !config.IsPressAndTapEnabled());
+  CHECK(!config.Modify(99) && config.Get(99) == 0);
+
+  CGestureWnd wnd;
+  CHECK(wnd.CreateEx(0, AfxRegisterWndClass(0), _T("gestures"), WS_CHILD | WS_VISIBLE, CRect(10, 10, 210, 110), pParent,
+                     1));
+  CHECK(wnd.GetCurrentGestureInfo() == NULL);
+#ifdef _WINPORT
+  // The window's configuration goes to the system and comes back.
+  CHECK(wnd.SetGestureConfig(&config));
+  CGestureConfig back;
+  CHECK(wnd.GetGestureConfig(&back));
+  CHECK(back.IsRotateEnabled() && !back.IsZoomEnabled() && !back.IsPressAndTapEnabled());
+
+  // Zoom is off: the window does not get it.
+  SendGesture(&wnd, GID_ZOOM, GF_BEGIN, CPoint(50, 40), 100);
+  CHECK(wnd.m_nZoom == 0);
+  config.EnableZoom();
+  CHECK(wnd.SetGestureConfig(&config));
+  // A zoom's delta is from the message before; the first gives 0.
+  SendGesture(&wnd, GID_ZOOM, GF_BEGIN, CPoint(50, 40), 100);
+  SendGesture(&wnd, GID_ZOOM, 0, CPoint(50, 40), 130);
+  SendGesture(&wnd, GID_ZOOM, GF_END, CPoint(50, 40), 120);
+  CHECK(wnd.m_nZoom == 3 && wnd.m_lZoomDelta == 20);
+  CHECK(wnd.m_ptLast == CPoint(50, 40));
+  CHECK(wnd.GetCurrentGestureInfo() == NULL);
+  // A pan goes from the last point to this one.
+  SendGesture(&wnd, GID_PAN, GF_BEGIN, CPoint(20, 20), 0);
+  SendGesture(&wnd, GID_PAN, 0, CPoint(35, 28), 0);
+  CHECK(wnd.m_nPan == 2 && wnd.m_ptFrom == CPoint(20, 20) && wnd.m_ptLast == CPoint(35, 28));
+  SendGesture(&wnd, GID_PAN, GF_END, CPoint(40, 30), 0);
+  CHECK(wnd.m_ptFrom == CPoint(35, 28));
+  // A rotate's argument of 32768 is about half a turn from -pi: near 0.
+  SendGesture(&wnd, GID_ROTATE, GF_BEGIN | GF_END, CPoint(60, 60), 32768);
+  CHECK(wnd.m_nRotate == 1 && wnd.m_dblAngle > -0.01 && wnd.m_dblAngle < 0.01);
+  SendGesture(&wnd, GID_TWOFINGERTAP, GF_BEGIN | GF_END, CPoint(70, 30), 10);
+  CHECK(wnd.m_nTap == 1 && wnd.m_ptLast == CPoint(70, 30));
+  SendGesture(&wnd, GID_PRESSANDTAP, GF_BEGIN | GF_END, CPoint(70, 30), 10);
+  CHECK(wnd.m_nPressTap == 0);
+  // A gesture that the window does not take goes on to DefWindowProc.
+  wnd.m_bTake = FALSE;
+  SendGesture(&wnd, GID_TWOFINGERTAP, GF_BEGIN | GF_END, CPoint(70, 30), 10);
+  CHECK(wnd.m_nTap == 2);
+  wnd.m_bTake = TRUE;
+
+  // Touch goes only to a window that registers for it.
+  TOUCHINPUT ti[2];
+  memset(ti, 0, sizeof(ti));
+  CPoint pt1(30, 30), pt2(80, 50);
+  wnd.ClientToScreen(&pt1);
+  wnd.ClientToScreen(&pt2);
+  ti[0].x = pt1.x * 100, ti[0].y = pt1.y * 100, ti[0].dwFlags = TOUCHEVENTF_DOWN | TOUCHEVENTF_PRIMARY;
+  ti[1].x = pt2.x * 100, ti[1].y = pt2.y * 100, ti[1].dwFlags = TOUCHEVENTF_DOWN, ti[1].dwID = 1;
+  CHECK(!wnd.IsTouchWindow());
+  ::WinportSendTouch(wnd.GetSafeHwnd(), ti, 2);
+  CHECK(wnd.m_nTouch == 0);
+  CHECK(wnd.RegisterTouchWindow());
+  CHECK(wnd.IsTouchWindow());
+  ::WinportSendTouch(wnd.GetSafeHwnd(), ti, 2);
+  CHECK(wnd.m_nTouch == 2 && wnd.m_ptLast == CPoint(80, 50));
+  CHECK(wnd.RegisterTouchWindow(FALSE));
+  CHECK(!wnd.IsTouchWindow());
+  TestLog("gestures: %d zoom, %d pan, %d touch", wnd.m_nZoom, wnd.m_nPan, wnd.m_nTouch);
+#endif
+  wnd.DestroyWindow();
+}
+
 class CWin7App : public CWinApp {
 public:
   CWin7App() { SetAppID(_T("ClangRetro.Win7Test")); }
@@ -482,6 +632,7 @@ public:
 
     TestButton(pFrame);
     TestJumpList();
+    TestGestures(pFrame);
     // The recent files go to the shell's list too (no crash).
     CRecentFileList mru(0, _T("Recent"), _T("File%d"), 4);
     TCHAR szExe[MAX_PATH];

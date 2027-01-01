@@ -24,10 +24,8 @@
 #include <shellapi.h>
 #include <ocidl.h>
 #include <shobjidl.h>
+#include <atlhandler.h>
 #endif
-// The Windows 7 taskbar button (MFC 10). The SDK declares ITaskbarList3
-// and its progress flags only for NTDDI_VERSION >= Windows 7 in some
-// versions; the frame needs just the interface's name and the flags.
 // The restart manager (MFC 10): what CWinApp::m_dwRestartManagerSupportFlags
 // can hold, and the recovery callback's type (the SDK's, from Vista).
 #define AFX_RESTART_MANAGER_SUPPORT_RESTART 0x01
@@ -51,6 +49,131 @@
 typedef DWORD(WINAPI* APPLICATION_RECOVERY_CALLBACK)(PVOID pvParameter);
 class CDataRecoveryHandler;
 
+#ifndef _AFX_WIN16
+// Gestures and touch input (MFC 10, Windows 7). An SDK older than
+// Windows 7 does not declare them; the library calls the functions
+// through user32.dll's exports, so they cost nothing before Windows 7.
+#ifndef WM_GESTURE
+#define WM_GESTURE 0x0119
+#define WM_GESTURENOTIFY 0x011A
+#endif
+#ifndef WM_TOUCH
+#define WM_TOUCH 0x0240
+#endif
+#ifndef WM_TABLET_QUERYSYSTEMGESTURESTATUS
+#define WM_TABLET_QUERYSYSTEMGESTURESTATUS 0x02CC
+#endif
+#ifndef GID_BEGIN
+DECLARE_HANDLE(HGESTUREINFO);
+#define GID_BEGIN 1
+#define GID_END 2
+#define GID_ZOOM 3
+#define GID_PAN 4
+#define GID_ROTATE 5
+#define GID_TWOFINGERTAP 6
+#define GID_PRESSANDTAP 7
+#define GF_BEGIN 0x00000001
+#define GF_INERTIA 0x00000002
+#define GF_END 0x00000004
+#define GC_ALLGESTURES 0x00000001
+#define GC_ZOOM 0x00000001
+#define GC_PAN 0x00000001
+#define GC_PAN_WITH_SINGLE_FINGER_VERTICALLY 0x00000002
+#define GC_PAN_WITH_SINGLE_FINGER_HORIZONTALLY 0x00000004
+#define GC_PAN_WITH_GUTTER 0x00000008
+#define GC_PAN_WITH_INERTIA 0x00000010
+#define GC_ROTATE 0x00000001
+#define GC_TWOFINGERTAP 0x00000001
+#define GC_PRESSANDTAP 0x00000001
+#define GID_ROTATE_ANGLE_FROM_ARGUMENT(_arg_) ((((double)(_arg_) / 65535.0) * 4.0 * 3.14159265) - 2.0 * 3.14159265)
+typedef struct tagGESTUREINFO {
+  UINT cbSize;
+  DWORD dwFlags;
+  DWORD dwID;
+  HWND hwndTarget;
+  POINTS ptsLocation;
+  DWORD dwInstanceID;
+  DWORD dwSequenceID;
+  ULONGLONG ullArguments;
+  UINT cbExtraArgs;
+} GESTUREINFO, *PGESTUREINFO;
+typedef struct tagGESTURECONFIG {
+  DWORD dwID;
+  DWORD dwWant;
+  DWORD dwBlock;
+} GESTURECONFIG, *PGESTURECONFIG;
+#endif
+#ifndef TOUCHEVENTF_MOVE
+DECLARE_HANDLE(HTOUCHINPUT);
+#define TOUCHEVENTF_MOVE 0x0001
+#define TOUCHEVENTF_DOWN 0x0002
+#define TOUCHEVENTF_UP 0x0004
+#define TOUCHEVENTF_PRIMARY 0x0010
+#define TWF_FINETOUCH 0x00000001
+#define TWF_WANTPALM 0x00000002
+#define TOUCH_COORD_TO_PIXEL(l) ((l) / 100)
+typedef struct tagTOUCHINPUT {
+  LONG x;
+  LONG y;
+  HANDLE hSource;
+  DWORD dwID;
+  DWORD dwFlags;
+  DWORD dwMask;
+  DWORD dwTime;
+  ULONG_PTR dwExtraInfo;
+  DWORD cxContact;
+  DWORD cyContact;
+} TOUCHINPUT, *PTOUCHINPUT;
+#endif
+
+// The gestures that a window wants and blocks (CWnd::SetGestureConfig).
+// It starts with the gestures of Windows' defaults.
+class CGestureConfig : public CObject {
+  DECLARE_DYNAMIC(CGestureConfig)
+public:
+  CGestureConfig();
+  virtual ~CGestureConfig();
+
+  // Sets the wanted and blocked flags of gesture dwID (GID_ZOOM ...). FALSE
+  // for an ID that is not a gesture.
+  BOOL Modify(DWORD dwID, DWORD dwWant = GC_ALLGESTURES, DWORD dwBlock = 0);
+  // The wanted (bWant) or blocked flags of gesture dwID; 0 if not known.
+  DWORD Get(DWORD dwID, BOOL bWant = TRUE) const;
+
+  void EnableZoom(BOOL bEnable = TRUE) { _Enable(GID_ZOOM, GC_ZOOM, bEnable); }
+  void EnableRotate(BOOL bEnable = TRUE) { _Enable(GID_ROTATE, GC_ROTATE, bEnable); }
+  void EnableTwoFingerTap(BOOL bEnable = TRUE) { _Enable(GID_TWOFINGERTAP, GC_TWOFINGERTAP, bEnable); }
+  void EnablePressAndTap(BOOL bEnable = TRUE) { _Enable(GID_PRESSANDTAP, GC_PRESSANDTAP, bEnable); }
+  // Pan with the flags in dwFlags (GC_PAN_WITH_...): wanted when bEnable,
+  // else blocked.
+  void EnablePan(BOOL bEnable = TRUE,
+                 DWORD dwFlags = GC_PAN_WITH_GUTTER | GC_PAN_WITH_INERTIA);
+  BOOL IsZoomEnabled() const { return (Get(GID_ZOOM) & GC_ZOOM) != 0; }
+  BOOL IsRotateEnabled() const { return (Get(GID_ROTATE) & GC_ROTATE) != 0; }
+  BOOL IsTwoFingerTapEnabled() const { return (Get(GID_TWOFINGERTAP) & GC_TWOFINGERTAP) != 0; }
+  BOOL IsPressAndTapEnabled() const { return (Get(GID_PRESSANDTAP) & GC_PRESSANDTAP) != 0; }
+  BOOL IsPanAllEnabled() const { return (Get(GID_PAN) & GC_PAN) != 0; }
+  BOOL IsPanVerticalEnabled() const { return (Get(GID_PAN) & GC_PAN_WITH_SINGLE_FINGER_VERTICALLY) != 0; }
+  BOOL IsPanHorizontalEnabled() const { return (Get(GID_PAN) & GC_PAN_WITH_SINGLE_FINGER_HORIZONTALLY) != 0; }
+  BOOL IsPanWithGutterEnabled() const { return (Get(GID_PAN) & GC_PAN_WITH_GUTTER) != 0; }
+  BOOL IsPanWithInertiaEnabled() const { return (Get(GID_PAN) & GC_PAN_WITH_INERTIA) != 0; }
+
+  // The configuration as the system takes it: one entry per gesture.
+  PGESTURECONFIG GetConfigs() { return m_pConfigs; }
+  int GetCount() const { return m_nConfigs; }
+
+protected:
+  // Sets or clears a gesture's flag in its wanted and blocked flags.
+  void _Enable(DWORD dwID, DWORD dwFlag, BOOL bEnable);
+  GESTURECONFIG* _Find(DWORD dwID) const;
+  PGESTURECONFIG m_pConfigs;
+  int m_nConfigs;
+};
+#endif
+
+// The Windows 7 taskbar button (MFC 10). The SDK declares ITaskbarList3
+// and its progress flags only for NTDDI_VERSION >= Windows 7 in some
+// versions; the frame needs just the interface's name and the flags.
 struct ITaskbarList3;
 #if !defined(__ITaskbarList3_INTERFACE_DEFINED__)
 typedef enum TBPFLAG {
@@ -1464,6 +1587,37 @@ public:
   void ResizeDynamicLayout();
 #endif
   CMFCDynamicLayout* m_pDynamicLayout;  // the window's layout, or NULL
+
+#ifndef _AFX_WIN16
+  // Gestures and touch (MFC 10). WM_GESTURE calls the OnGesture handlers,
+  // with points in client coordinates; a handler that gives TRUE takes
+  // the gesture. WM_TOUCH calls OnTouchInputs, which calls OnTouchInput
+  // for each point. Before Windows 7 these do nothing and give FALSE.
+  BOOL SetGestureConfig(CGestureConfig* pConfig);
+  BOOL GetGestureConfig(CGestureConfig* pConfig);
+  // The gesture that the handlers are working on, or NULL.
+  const GESTUREINFO* GetCurrentGestureInfo() const;
+  BOOL RegisterTouchWindow(BOOL bRegister = TRUE, ULONG ulFlags = 0);
+  BOOL IsTouchWindow() const;
+  // lDelta: the change of the distance between the fingers.
+  virtual BOOL OnGestureZoom(CPoint ptCenter, long lDelta);
+  // ptFrom: where the pan was at the last message; ptTo: where it is.
+  virtual BOOL OnGesturePan(CPoint ptFrom, CPoint ptTo);
+  // dblAngle: the angle since the gesture began, in radians.
+  virtual BOOL OnGestureRotate(CPoint ptCenter, double dblAngle);
+  virtual BOOL OnGestureTwoFingerTap(CPoint ptCenter);
+  // lDelta: the distance between the two fingers, in x and y (LOWORD, HIWORD).
+  virtual BOOL OnGesturePressAndTap(CPoint ptPress, long lDelta);
+  virtual BOOL OnTouchInputs(UINT nInputsCount, PTOUCHINPUT pInputs);
+  // pt: the point in client coordinates.
+  virtual BOOL OnTouchInput(CPoint pt, int nInputNumber, int nInputsCount, PTOUCHINPUT pInput);
+  // The answer to WM_TABLET_QUERYSYSTEMGESTURESTATUS for a touch at ptTouch.
+  virtual ULONG GetGestureStatus(CPoint ptTouch);
+  struct _AFX_GESTURE_STATE* m_pGestureState;  // made at the first gesture
+  // WM_GESTURE and WM_TOUCH; FALSE when no handler takes the message.
+  BOOL _AfxOnGesture(WPARAM wParam, LPARAM lParam, LRESULT* pResult);
+  BOOL _AfxOnTouch(WPARAM wParam, LPARAM lParam, LRESULT* pResult);
+#endif
 
   virtual BOOL Create(LPCTSTR lpszClassName, LPCTSTR lpszWindowName, DWORD dwStyle,
                       const RECT& rect, CWnd* pParentWnd, UINT nID,
@@ -3006,6 +3160,56 @@ public:
                        onAfterCloseDocument };
   virtual void OnDocumentEvent(DocumentEvent deEvent);
 
+#ifndef _AFX_WIN16
+  // Preview, thumbnail and search handlers (MFC 10). A handler makes
+  // the document, loads it from the shell's stream and asks it for its
+  // preview, its thumbnail or its search chunks through GetAdapter.
+  class CDocumentAdapter;
+  virtual ATL::IDocument* GetAdapter();
+  // Loads the document from a stream: by default OnLoadDocumentFromStream.
+  virtual HRESULT LoadDocumentFromStream(IStream* pStream, DWORD dwGrfMode);
+  // By default reads the stream with Serialize, as OnOpenDocument reads
+  // a file.
+  virtual HRESULT OnLoadDocumentFromStream(IStream* pStream, DWORD grfMode);
+  // The search indexer's chunks: InitializeSearchContent makes them with
+  // SetChunkValue, which takes ownership of each.
+  virtual void InitializeSearchContent();
+  virtual void BeginReadChunks();
+  virtual BOOL ReadNextChunkValue(ATL::IFilterChunkValue** ppValue);
+  virtual BOOL SetChunkValue(ATL::IFilterChunkValue* pValue);
+  virtual POSITION FindChunk(REFCLSID guid, DWORD pid);
+  virtual void RemoveChunk(REFCLSID guid, DWORD pid);
+  virtual void ClearChunkList();
+  // A bitmap of cx by cx pixels that OnDrawThumbnail draws.
+  virtual BOOL GetThumbnail(UINT cx, HBITMAP* phbmp, DWORD* pdwAlpha);
+  virtual void OnDrawThumbnail(CDC& dc, LPRECT lprcBounds);
+  // The preview handler's focus and keys.
+  virtual HRESULT OnPreviewHandlerQueryFocus(HWND* phwnd);
+  virtual HRESULT OnPreviewHandlerTranslateAccelerator(MSG* pmsg);
+  virtual BOOL OnCreatePreviewFrame();
+  // The handler is done with the document. By default it deletes it.
+  virtual void OnUnloadHandler();
+  // The host's colors and font for the rich preview changed.
+  virtual void OnRichPreviewBackColorChanged();
+  virtual void OnRichPreviewTextColorChanged();
+  virtual void OnBeforeRichPreviewFontChanged();
+  virtual void OnRichPreviewFontChanged();
+  virtual void OnRichPreviewSiteChanged();
+  // TRUE when a handler made the document, not the application.
+  BOOL IsSearchAndOrganizeHandler() const {
+    return m_bPreviewHandlerMode || m_bSearchMode || m_bGetThumbnailMode;
+  }
+  BOOL m_bGetThumbnailMode;    // a thumbnail handler made the document
+  BOOL m_bPreviewHandlerMode;  // a preview handler made the document
+  BOOL m_bSearchMode;          // a search filter made the document
+  COLORREF m_clrRichPreviewBackColor;
+  COLORREF m_clrRichPreviewTextColor;
+  CFont m_lfRichPreviewFont;
+  ATL::IDocument* m_pDocumentAdapter;  // made by GetAdapter
+  CPtrList m_lstChunks;                // the IFilterChunkValue objects
+  POSITION m_posReadChunk;
+#endif
+
   CString m_strTitle;
   CString m_strPathName;
   CDocTemplate* m_pDocTemplate;
@@ -3023,6 +3227,90 @@ public:
   friend class CDocTemplate;
   DECLARE_MESSAGE_MAP()
 };
+
+#ifndef _AFX_WIN16
+// A chunk of a document for the search indexer (MFC 10): a text or a
+// property value and the property's key. The Set*Value functions give
+// the value and the key; chunkType is CHUNK_TEXT for text that the
+// indexer reads with IFilter::GetText, CHUNK_VALUE for a value.
+class CMFCFilterChunkValueImpl : public ATL::IFilterChunkValue {
+public:
+  CMFCFilterChunkValueImpl();
+  virtual ~CMFCFilterChunkValueImpl();
+
+  virtual void Clear();
+  virtual BOOL IsValid() const;
+  virtual HRESULT CopyChunk(STAT_CHUNK* pStatChunk);
+  virtual CHUNKSTATE GetChunkType() const { return m_chunk.flags; }
+  virtual REFGUID GetChunkGUID() const { return m_chunk.attribute.guidPropSet; }
+  virtual DWORD GetChunkPID() const { return m_chunk.attribute.psProperty.propid; }
+  virtual CString& GetString() { return m_strValue; }
+  virtual HRESULT GetValue(PROPVARIANT** ppPropVariant);
+  virtual PROPVARIANT GetValueNoAlloc() { return m_propVariant; }
+  virtual void CopyFrom(IFilterChunkValue* pValue);
+
+#define _AFX_CHUNK_ARGS                                                                 \
+  CHUNKSTATE chunkType = CHUNK_VALUE, LCID locale = 0, DWORD cwcLenSource = 0, DWORD cwcStartSource = 0, \
+      CHUNK_BREAKTYPE chunkBreakType = CHUNK_NO_BREAK
+  HRESULT SetBoolValue(REFPROPERTYKEY pkey, BOOL bVal, _AFX_CHUNK_ARGS);
+  HRESULT SetBoolValue(REFPROPERTYKEY pkey, VARIANT_BOOL bVal, _AFX_CHUNK_ARGS);
+  HRESULT SetDwordValue(REFPROPERTYKEY pkey, DWORD dwVal, _AFX_CHUNK_ARGS);
+  HRESULT SetFileTimeValue(REFPROPERTYKEY pkey, FILETIME dtVal, _AFX_CHUNK_ARGS);
+  HRESULT SetInt64Value(REFPROPERTYKEY pkey, __int64 nVal, _AFX_CHUNK_ARGS);
+  HRESULT SetIntValue(REFPROPERTYKEY pkey, int nVal, _AFX_CHUNK_ARGS);
+  HRESULT SetLongValue(REFPROPERTYKEY pkey, long lVal, _AFX_CHUNK_ARGS);
+  HRESULT SetSystemTimeValue(REFPROPERTYKEY pkey, const SYSTEMTIME& systemTime, _AFX_CHUNK_ARGS);
+  HRESULT SetTextValue(REFPROPERTYKEY pkey, LPCTSTR pszValue, _AFX_CHUNK_ARGS);
+
+protected:
+  // Clears the value and sets the chunk's key, type and place.
+  HRESULT SetChunk(REFPROPERTYKEY pkey, _AFX_CHUNK_ARGS);
+#undef _AFX_CHUNK_ARGS
+  STAT_CHUNK m_chunk;
+  PROPVARIANT m_propVariant;
+  CString m_strValue;
+};
+
+// The window of a rich preview (MFC 10) in the preview handler's host.
+// With a CCreateContext whose m_pNewViewClass is set, Create makes that
+// view in it for the document; DoPaint fills the rest with the host's
+// background color. Destroy destroys the window and deletes the object.
+class CMFCPreviewCtrlImpl : public CWnd, public ATL::IPreviewCtrl {
+  DECLARE_DYNAMIC(CMFCPreviewCtrlImpl)
+public:
+  CMFCPreviewCtrlImpl();
+  virtual ~CMFCPreviewCtrlImpl();
+
+  virtual BOOL Create(HWND hWndParent, const RECT* prc);
+  virtual BOOL Create(HWND hWndParent, const RECT* prc, CCreateContext* pContext);
+  virtual void Destroy();
+  virtual void SetHost(HWND hWndParent);
+  virtual void Focus();
+  virtual void Redraw();
+  virtual void SetRect(const RECT* prc, BOOL bRedraw);
+  virtual void SetPreviewVisuals(COLORREF clrBack, COLORREF clrText, const LOGFONTW* plf);
+  virtual void SetDocument(ATL::IDocument* pDocument) { m_pDocument = pDocument; }
+  ATL::IDocument* GetDocument() { return m_pDocument; }
+  // The view that Create made, or NULL.
+  CView* GetView() const { return m_pView; }
+
+protected:
+  virtual void DoPaint(CPaintDC* pDC);
+  virtual void PostNcDestroy();
+  // The CDocument behind m_pDocument, or NULL.
+  CDocument* _GetMFCDocument() const;
+  COLORREF m_clrBackColor;
+  COLORREF m_clrTextColor;
+  CFont m_font;
+  ATL::IDocument* m_pDocument;
+  CView* m_pView;
+
+  afx_msg void OnPaint();
+  afx_msg BOOL OnEraseBkgnd(CDC* pDC);
+  afx_msg void OnSize(UINT nType, int cx, int cy);
+  DECLARE_MESSAGE_MAP()
+};
+#endif
 
 class CDocTemplate : public CCmdTarget {
   DECLARE_DYNAMIC(CDocTemplate)

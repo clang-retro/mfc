@@ -140,6 +140,40 @@
   to the shell's recent documents under the application ID. Before
   Windows 7 the calls do nothing; so do they without a taskbar, on the
   portable layer.
+* Preview, thumbnail and search handlers (MFC 10): CDocument's
+  GetAdapter (the document as `ATL::IDocument`), LoadDocumentFromStream
+  and OnLoadDocumentFromStream (Serialize reads the shell's stream),
+  the search chunks (InitializeSearchContent, SetChunkValue,
+  BeginReadChunks, ReadNextChunkValue, FindChunk, RemoveChunk and
+  ClearChunkList), GetThumbnail and OnDrawThumbnail, the rich preview's
+  colors and font (m_clrRichPreviewBackColor, m_clrRichPreviewTextColor,
+  m_lfRichPreviewFont and the OnRichPreview*Changed handlers) and
+  OnUnloadHandler; CMFCFilterChunkValueImpl (a text or a property value
+  and its key); and CMFCPreviewCtrlImpl (the preview's window, with the
+  view of a CCreateContext). `atlhandler.h` has the interfaces
+  IDocument, IFilterChunkValue and IPreviewCtrl; `atlhandlerimpl.h` has
+  the COM handlers CPreviewHandlerImpl (IPreviewHandler,
+  IPreviewHandlerVisuals, IOleWindow, IObjectWithSite),
+  CThumbnailProviderImpl (IThumbnailProvider) and CSearchFilterImpl
+  (IFilter), each with IInitializeWithStream, and the
+  ATL_*_ENTRIES macros for their COM maps. The portable layer has the
+  headers that they use: `propidl.h` (PROPVARIANT, PropVariantClear,
+  PropVariantCopy), `filter.h`, `thumbcache.h`, `propkey.h` and the
+  handler interfaces in `shobjidl.h`.
+* Gestures and touch (MFC 10): CGestureConfig (the gestures that a
+  window wants and blocks, with the system's defaults);
+  CWnd::SetGestureConfig, GetGestureConfig and GetCurrentGestureInfo;
+  the handlers OnGestureZoom (the change of the distance since the last
+  message), OnGesturePan (from the last point to this one),
+  OnGestureRotate, OnGestureTwoFingerTap and OnGesturePressAndTap, which
+  WM_GESTURE calls with points in client coordinates; and
+  RegisterTouchWindow, IsTouchWindow, OnTouchInputs and OnTouchInput for
+  WM_TOUCH. A handler that gives TRUE takes the message; otherwise it
+  goes to DefWindowProc. The library finds the functions in user32.dll
+  when it runs, so before Windows 7 they do nothing. The portable layer
+  keeps each window's configuration and touch registration, and a
+  program or test sends gestures and touches with WinportSendGesture and
+  WinportSendTouch (`winuser.h`).
 * The restart manager and application recovery (MFC 10):
   `CWinApp::m_dwRestartManagerSupportFlags` (AFX_RESTART_MANAGER_*),
   RegisterWithRestartManager (RegisterApplicationRestart and the
@@ -237,7 +271,10 @@
   in a docking pane. Smart docking (CSmartDockingManager and its guides)
   shows markers while a pane moves, and the pane docks at the marker
   where it is dropped; without it, a pane dropped near an edge of the
-  frame docks at that edge. An auto-hidden pane shows as a
+  frame docks at that edge. CDockSite and CDockingPanesRow tell which
+  panes are docked on each side and in each row. CWinAppEx::SaveState
+  and LoadState keep the layout of the panes in the registry
+  (CDockingManager::SaveState and LoadState). An auto-hidden pane shows as a
   CMFCAutoHideButton on its side of the frame: the mouse over the button
   slides the pane out. CMFCReBar is a rebar control as a pane, with
   toolbars and other windows in its bands. A CMFCDropDownToolBarButton
@@ -310,15 +347,16 @@
   CMFCColorPickerCtrl and CMFCColorDialog), CMFCCaptionBar (also as a
   message bar), the desktop alert (CMFCDesktopAlertWnd and
   CMFCDesktopAlertDialog), CMFCTasksPane (pages of task groups with
-  links and controls), the toolbar's control buttons
+  links and controls; a group opens and closes with animation), the toolbar's control buttons
   (CMFCToolBarEditBoxButton, CMFCToolBarSpinEditBoxButton,
   CMFCToolBarFontComboBox, CMFCToolBarFontSizeComboBox and
   CMFCToolBarDateTimeCtrl), the Outlook bar (CMFCOutlookBar,
   CMFCOutlookBarTabCtrl and CMFCOutlookBarPane, in the classic and the
-  Office 2003 layout), CMFCPropertySheet and CMFCPropertyPage (pages on
+  Office 2003 layout; in the classic layout the page buttons can slide
+  when the page changes), CMFCPropertySheet and CMFCPropertyPage (pages on
   tabs, a list, a tree, an Outlook bar or OneNote tabs, with a page
   header), CTabView (views on tabs) and CVSListBox (a list to edit, with
-  buttons to add, delete and move items). `afxcontrolbars.h` includes
+  buttons to add, delete and move items, and their tooltips). `afxcontrolbars.h` includes
   them all.
 * `afxinet.h`: the internet classes over WinINet: CInternetSession
   (OpenURL, options, cookies, the status callback), CHttpConnection and

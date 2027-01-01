@@ -13,6 +13,8 @@
 #include <afxeditbrowsectrl.h>
 #include <afxspinbuttonctrl.h>
 #include <shlobj.h>
+#include <afxdockingmanager.h>
+#include <afxbasepane.h>
 
 // ---------------------------------------------------------------------
 // AFX_GLOBAL_DATA
@@ -799,6 +801,8 @@ BOOL CWinAppEx::LoadState(CFrameWnd* pFrame, LPCTSTR lpszSectionName) {
   if (afxContextMenuManager != NULL) afxContextMenuManager->LoadState(GetRegSectionPath());
   if (afxUserToolsManager != NULL) afxUserToolsManager->LoadState(GetRegSectionPath());
   if (pFrame != NULL && m_bLoadWindowPlacement) ReloadWindowPlacement(pFrame);
+  CDockingManager* pDockManager = pFrame != NULL ? CBasePane::GetDockingManagerOf(pFrame) : NULL;
+  if (pDockManager != NULL) pDockManager->LoadState(GetRegSectionPath());
   LoadCustomState();
   return TRUE;
 }
@@ -819,6 +823,8 @@ BOOL CWinAppEx::SaveState(CFrameWnd* pFrame, LPCTSTR lpszSectionName) {
     if (pFrame->GetWindowPlacement(&wp))
       StoreWindowPlacement(CRect(wp.rcNormalPosition), (int)wp.flags,
                            pFrame->IsIconic() ? SW_SHOWNORMAL : (int)wp.showCmd);
+    CDockingManager* pDockManager = CBasePane::GetDockingManagerOf(pFrame);
+    if (pDockManager != NULL) pDockManager->SaveState(GetRegSectionPath());
   }
   SaveCustomState();
   return TRUE;
