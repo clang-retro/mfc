@@ -10,6 +10,7 @@
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#include "byteorder.h"
 #include "winport.h"
 #include "ole.h"
 
@@ -465,6 +466,9 @@ public:
         FAILED(hr = ReadAll(s, &size, 4)) || FAILED(hr = ReadAll(s, &len, 1)))
       return hr;
     if (version != 1) return E_FAIL;
+    charset = winport::LeOrder(charset);
+    weight = winport::LeOrder(weight);
+    size = winport::LeOrder(size);
     char name[256];
     if (FAILED(hr = ReadAll(s, name, len))) return hr;
     name[len] = 0;
@@ -489,8 +493,8 @@ public:
     if (len < 0) len = 0;
     BYTE version = 1, style = (BYTE)((italic_ ? 0x02 : 0) | (underline_ ? 0x04 : 0) | (strike_ ? 0x08 : 0)),
          blen = (BYTE)len;
-    SHORT charset = charset_, weight = weight_;
-    ULONG size = (ULONG)size_;
+    SHORT charset = winport::LeOrder((SHORT)charset_), weight = winport::LeOrder((SHORT)weight_);
+    ULONG size = winport::LeOrder((ULONG)size_);
     HRESULT hr;
     if (FAILED(hr = WriteAll(s, &version, 1)) || FAILED(hr = WriteAll(s, &charset, 2)) ||
         FAILED(hr = WriteAll(s, &style, 1)) || FAILED(hr = WriteAll(s, &weight, 2)) ||
@@ -593,8 +597,9 @@ bool BitmapFile(HBITMAP hbm, std::vector<BYTE>* out) {
   fh.bfOffBits = sizeof fh + sizeof bi;
   fh.bfSize = fh.bfOffBits + bi.biSizeImage;
   out->resize(fh.bfSize);
-  memcpy(out->data(), &fh, sizeof fh);
+  winport::StoreLe(out->data(), fh);
   memcpy(out->data() + sizeof fh, &bi, sizeof bi);
+  winport::DibHeaderToFile(out->data() + sizeof fh, sizeof bi);
   HDC dc = GetDC(NULL);
   int lines = GetDIBits(dc, hbm, 0, (UINT)bm.bmHeight, out->data() + fh.bfOffBits, (BITMAPINFO*)&bi,
                         DIB_RGB_COLORS);
@@ -664,8 +669,9 @@ bool IconFile(HICON icon, std::vector<BYTE>* out) {
   head[10] = 1;
   head[12] = (BYTE)bits;
   DWORD size = (DWORD)image.size(), offset = sizeof head;
-  memcpy(head + 14, &size, 4);
-  memcpy(head + 18, &offset, 4);
+  winport::StoreLe(head + 14, size);
+  winport::StoreLe(head + 18, offset);
+  winport::DibHeaderToFile(image.data(), image.size());
   out->assign(head, head + sizeof head);
   out->insert(out->end(), image.begin(), image.end());
   return true;
@@ -676,8 +682,7 @@ const DWORD kPlaceableKey = 0x9AC6CDD7;
 bool MetafileFile(HMETAFILE mf, LONG cx, LONG cy, std::vector<BYTE>* out) {
   UINT n = GetMetaFileBitsEx(mf, 0, NULL);
   if (n == 0) return false;
-  WORD head[11] = {};
-  memcpy(head, &kPlaceableKey, 4);
+  WORD head[11] = {LOWORD(kPlaceableKey), HIWORD(kPlaceableKey)};
   // The bounding box (from 0, 0) in as fine a unit as fits 16 bits.
   LONG w = cx < 0 ? -cx : cx, h = cy < 0 ? -cy : cy;
   int inch = kHimetricPerInch;
@@ -687,6 +692,7 @@ bool MetafileFile(HMETAFILE mf, LONG cx, LONG cy, std::vector<BYTE>* out) {
   head[6] = (WORD)MulDiv(h, inch, kHimetricPerInch);
   head[7] = (WORD)inch;
   for (int i = 0; i < 10; i++) head[10] ^= head[i];
+  for (WORD& v : head) v = winport::LeOrder(v);
   out->assign((BYTE*)head, (BYTE*)head + sizeof head);
   out->resize(sizeof head + n);
   return GetMetaFileBitsEx(mf, n, out->data() + sizeof head) == n;
@@ -971,7 +977,7 @@ public:
       HRESULT hr = FileBytes(&file);
       if (FAILED(hr)) return hr;
     }
-    DWORD head[2] = {0x0000746c, (DWORD)file.size()};
+    DWORD head[2] = {winport::LeOrder((DWORD)0x0000746c), winport::LeOrder((DWORD)file.size())};
     HRESULT hr = WriteAll(s, head, sizeof head);
     if (SUCCEEDED(hr) && !file.empty()) hr = WriteAll(s, file.data(), (ULONG)file.size());
     return hr;
@@ -1021,8 +1027,7 @@ private:
 // enhanced one.
 HRESULT Picture::FromFile(const BYTE* p, size_t n) {
   if (n >= 8 && p[0] == 'l' && p[1] == 't' && p[2] == 0 && p[3] == 0) {
-    DWORD len;
-    memcpy(&len, p + 4, 4);
+    DWORD len = winport::LoadLe<DWORD>(p + 4);
     p += 8;
     n -= 8;
     if (len < n) n = len;
@@ -1032,10 +1037,11 @@ HRESULT Picture::FromFile(const BYTE* p, size_t n) {
     }
   }
   if (n >= sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER) && p[0] == 'B' && p[1] == 'M') {
-    BITMAPFILEHEADER fh;
-    memcpy(&fh, p, sizeof fh);
-    const BITMAPINFO* bi = (const BITMAPINFO*)(p + sizeof fh);
+    BITMAPFILEHEADER fh = winport::LoadLe<BITMAPFILEHEADER>(p);
     if (fh.bfOffBits >= n) return CTL_E_INVALIDPICTURE;
+    std::vector<BYTE> info(p + sizeof fh, p + n);
+    winport::DibHeaderToNative(info.data(), info.size());
+    const BITMAPINFO* bi = (const BITMAPINFO*)info.data();
     HDC dc = GetDC(NULL);
     HBITMAP hbm = CreateDIBitmap(dc, &bi->bmiHeader, CBM_INIT, p + fh.bfOffBits, bi, DIB_RGB_COLORS);
     ReleaseDC(NULL, dc);
@@ -1055,12 +1061,12 @@ HRESULT Picture::FromFile(const BYTE* p, size_t n) {
     WORD count = (WORD)(p[4] | (p[5] << 8));
     if (count == 0) return CTL_E_INVALIDPICTURE;
     const BYTE* e = p + 6;
-    DWORD size, offset;
-    memcpy(&size, e + 8, 4);
-    memcpy(&offset, e + 12, 4);
+    DWORD size = winport::LoadLe<DWORD>(e + 8), offset = winport::LoadLe<DWORD>(e + 12);
     if (offset >= n || size > n - offset) return CTL_E_INVALIDPICTURE;
     int cx = e[0] ? e[0] : 256, cy = e[1] ? e[1] : 256;
-    HICON h = CreateIconFromResourceEx((PBYTE)p + offset, size, TRUE, 0x00030000, cx, cy, 0);
+    std::vector<BYTE> image(p + offset, p + offset + size);
+    winport::DibHeaderToNative(image.data(), image.size());
+    HICON h = CreateIconFromResourceEx(image.data(), size, TRUE, 0x00030000, cx, cy, 0);
     if (h == NULL) return CTL_E_INVALIDPICTURE;
     PICTDESC d;
     memset(&d, 0, sizeof d);
@@ -1073,10 +1079,10 @@ HRESULT Picture::FromFile(const BYTE* p, size_t n) {
     return hr;
   }
   DWORD key = 0;
-  if (n >= 4) memcpy(&key, p, 4);
+  if (n >= 4) key = winport::LoadLe<DWORD>(p);
   if (n > 22 && key == kPlaceableKey) {
     WORD head[11];
-    memcpy(head, p, sizeof head);
+    for (int i = 0; i < 11; i++) head[i] = winport::LoadLe<WORD>(p + 2 * i);
     SHORT left = (SHORT)head[3], top = (SHORT)head[4], right = (SHORT)head[5], bottom = (SHORT)head[6];
     WORD inch = head[7] ? head[7] : 1440;
     HMETAFILE mf = SetMetaFileBitsEx((UINT)(n - 22), p + 22);
@@ -1095,8 +1101,8 @@ HRESULT Picture::FromFile(const BYTE* p, size_t n) {
   }
   DWORD type = 0, sig = 0;
   if (n >= sizeof(ENHMETAHEADER)) {
-    memcpy(&type, p, 4);
-    memcpy(&sig, p + 40, 4);
+    type = winport::LoadLe<DWORD>(p);
+    sig = winport::LoadLe<DWORD>(p + 40);
   }
   if (type == EMR_HEADER && sig == ENHMETA_SIGNATURE) {
     HENHMETAFILE emf = SetEnhMetaFileBits((UINT)n, p);
@@ -1139,13 +1145,14 @@ HRESULT Picture::Load(IStream* s) {
   HRESULT hr = ReadAll(s, head, sizeof head);
   if (FAILED(hr)) return hr;
   std::vector<BYTE> file;
-  if (head[0] == 0x0000746c) {
-    if (head[1] == 0) {
+  if (winport::LeOrder(head[0]) == 0x0000746c) {
+    DWORD length = winport::LeOrder(head[1]);
+    if (length == 0) {
       Free();
       type_ = PICTYPE_NONE;
       return S_OK;
     }
-    hr = ReadStream(s, (LONG)head[1], &file);
+    hr = ReadStream(s, (LONG)length, &file);
   } else {
     // No header: the file itself.
     file.assign((BYTE*)head, (BYTE*)head + sizeof head);

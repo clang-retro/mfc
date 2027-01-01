@@ -15,6 +15,7 @@
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#include "byteorder.h"
 #include "winport.h"
 
 #include <string.h>
@@ -246,15 +247,55 @@ void DlgInit(Walker& w) {
 
 }  // namespace
 
+namespace {
+
+// Turns the numbers of a DIB header around in place.
+//   p:      the header.
+//   size:   the bytes there.
+//   toFile: the header is in the order of the processor now.
+void SwapDibHeader(BYTE* p, size_t size, bool toFile) {
+  auto swap = [&](size_t at, auto sample) {
+    decltype(sample) v;
+    if (at + sizeof v > size) return;
+    memcpy(&v, p + at, sizeof v);
+    v = _AfxSwapBytes(v);
+    memcpy(p + at, &v, sizeof v);
+  };
+  auto number = [&](size_t at) {  // a DWORD of the header, before it turns
+    DWORD v;
+    memcpy(&v, p + at, sizeof v);
+    return toFile ? v : _AfxSwapBytes(v);
+  };
+  if (size < 12) return;
+  DWORD header = number(0);
+  if (header < 12 || header > size) return;
+  bool masks = header == 40 && number(16) == BI_BITFIELDS;
+  swap(0, DWORD());
+  if (header == 12) {
+    for (size_t at = 4; at < 12; at += 2) swap(at, WORD());
+    return;
+  }
+  swap(4, DWORD());  // width
+  swap(8, DWORD());  // height
+  swap(12, WORD());  // planes
+  swap(14, WORD());  // bit count
+  size_t end = header + (masks ? 12 : 0);
+  for (size_t at = 16; at + 4 <= end; at += 4) swap(at, DWORD());
+}
+
+}  // namespace
+
+void DibHeaderToNative(void* dib, size_t size) {
+  if (kBigEndian) SwapDibHeader((BYTE*)dib, size, false);
+}
+void DibHeaderToFile(void* dib, size_t size) {
+  if (kBigEndian) SwapDibHeader((BYTE*)dib, size, true);
+}
+
 // Gives the data of a resource with its numbers in the order of the
 // processor: on a big-endian processor a converted copy, else the data.
 const BYTE* NativeResourceData(WORD type, const BYTE* data, DWORD size) {
-#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-  const bool convert = true;
-#else
-  const bool convert = false;
-#endif
-  return convert ? ConvertResourceData(type, data, size) : data;
+  return kBigEndian ? ConvertResourceData(type, data, size) : data;
 }
 
 // Gives a copy of the data of a resource of a standard type, with its

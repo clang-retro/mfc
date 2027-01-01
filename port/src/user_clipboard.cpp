@@ -13,6 +13,7 @@
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#include "byteorder.h"
 #include "user.h"
 
 #include <stdio.h>
@@ -182,8 +183,10 @@ std::string BmpOfDib(HANDLE dib) {
   f.bfType = 0x4D42;
   f.bfSize = (DWORD)(sizeof f + size);
   f.bfOffBits = (DWORD)(sizeof f + DibHeaderSize(h));
+  f = LeOrder(f);
   out.assign((const char*)&f, sizeof f);
   out.append((const char*)h, size);
+  DibHeaderToFile(&out[sizeof f], size);
   GlobalUnlock(dib);
   return out;
 }
@@ -220,7 +223,9 @@ HGLOBAL DibOfBmp(const std::string& bmp) {
   size_t size = bmp.size() - sizeof(BITMAPFILEHEADER);
   HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, size);
   if (!h) return NULL;
-  memcpy(GlobalLock(h), bmp.data() + sizeof(BITMAPFILEHEADER), size);
+  void* dib = GlobalLock(h);
+  memcpy(dib, bmp.data() + sizeof(BITMAPFILEHEADER), size);
+  DibHeaderToNative(dib, size);
   GlobalUnlock(h);
   return h;
 }

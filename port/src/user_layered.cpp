@@ -7,6 +7,7 @@
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#include "byteorder.h"
 #include "gdi.h"
 #include "user.h"
 
@@ -111,7 +112,7 @@ std::vector<DWORD> SourcePixels(HDC src, POINT p, int w, int h, bool perPixel) {
       for (int x = 0; x < w; x++) {
         int sx = p.x + x;
         if (sx < 0 || sx >= bw) continue;
-        out[(size_t)y * w + x] = perPixel ? row[sx] : 0xFF000000u | (row[sx] & 0xFFFFFF);
+        out[(size_t)y * w + x] = perPixel ? DibPixel(row[sx]) : 0xFF000000u | (DibPixel(row[sx]) & 0xFFFFFF);
       }
     }
     return out;
@@ -130,7 +131,7 @@ std::vector<DWORD> SourcePixels(HDC src, POINT p, int w, int h, bool perPixel) {
   BitBlt(mem, 0, 0, w, h, src, p.x, p.y, SRCCOPY);
   GdiFlush();
   const DWORD* px = (const DWORD*)bits;
-  for (size_t i = 0; i < out.size(); i++) out[i] = 0xFF000000u | (px[i] & 0xFFFFFF);
+  for (size_t i = 0; i < out.size(); i++) out[i] = 0xFF000000u | (DibPixel(px[i]) & 0xFFFFFF);
   SelectObject(mem, old);
   DeleteDC(mem);
   DeleteObject(dib);

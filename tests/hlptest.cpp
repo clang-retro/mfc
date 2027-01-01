@@ -108,7 +108,7 @@ static int CountColor(HWND h, COLORREF color) {
   const DWORD* px = (const DWORD*)bits;
   DWORD want = (GetRValue(color) << 16) | (GetGValue(color) << 8) | GetBValue(color);
   for (int i = 0; i < cx * cy; i++)
-    if ((px[i] & 0xFFFFFF) == want) n++;
+    if ((_AfxLeOrder(px[i]) & 0xFFFFFF) == want) n++;
   ::SelectObject(mdc, old);
   ::DeleteObject(bm);
   ::DeleteDC(mdc);

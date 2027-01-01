@@ -5,6 +5,7 @@
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include "audio.h"
+#include "byteorder.h"
 
 #include <math.h>
 #include <string.h>
@@ -280,8 +281,7 @@ void Converter::Decode(const BYTE* src, size_t units) {
         case kPcm24: d[i] = (int16_t)(src[3 * i + 1] | src[3 * i + 2] << 8); break;
         case kPcm32: d[i] = (int16_t)(src[4 * i + 2] | src[4 * i + 3] << 8); break;
         case kFloat: {
-          float v;
-          memcpy(&v, src + 4 * i, 4);
+          float v = winport::LoadLe<float>(src + 4 * i);
           d[i] = Clamp16((int)lrintf(v * 32767.0f));
           break;
         }
@@ -401,7 +401,7 @@ size_t Converter::Encode(BYTE* dst, size_t dstLen, bool end) {
         break;
       case kFloat: {
         float v = s / 32768.0f;
-        memcpy(p, &v, 4);
+        winport::StoreLe(p, v);
         p += 4;
         break;
       }

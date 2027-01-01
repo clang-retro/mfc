@@ -219,11 +219,6 @@ HBITMAP StockBitmap() {
 
 namespace {
 
-bool LittleEndian() {
-  const WORD one = 1;
-  return *(const BYTE*)&one == 1;
-}
-
 int MaskShift(DWORD m) {
   int s = 0;
   if (!m) return 0;
@@ -478,7 +473,7 @@ BitmapObj::~BitmapObj() {
 }
 
 bool BitmapObj::Direct() const {
-  return dib && bpp == 32 && LittleEndian() && masks[0] == 0xFF0000 && masks[1] == 0xFF00 && masks[2] == 0xFF;
+  return dib && bpp == 32 && !kBigEndian && masks[0] == 0xFF0000 && masks[1] == 0xFF00 && masks[2] == 0xFF;
 }
 
 Pixels BitmapObj::Lock() {

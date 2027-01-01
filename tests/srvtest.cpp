@@ -70,6 +70,7 @@ static void CheckClipboardData(LPDATAOBJECT lpData, int nColor) {
       DWORD dwColor = 99;
       ULONG cb = 0;
       lpStream->Read(&dwColor, sizeof(dwColor), &cb);
+      dwColor = _AfxLeOrder(dwColor);  // as CArchive writes it
       TestLog("copied color index %lu", dwColor);
       CHECK(cb == sizeof(dwColor) && dwColor == (DWORD)nColor);
       lpStream->Release();

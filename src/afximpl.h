@@ -5,6 +5,22 @@
 #pragma once
 #include "stdafx.h"
 
+/// Changes a pixel of a 32-bit DIB between its form in memory and the
+/// number 0xAARRGGBB. A DIB keeps the bytes blue, green, red and alpha
+/// on all processors. The change is its own inverse.
+/// @param px The pixel read from the DIB, or the number to write there.
+/// @return The other form.
+inline DWORD _AfxDibPixel(DWORD px) { return _AfxLeOrder(px); }
+/// The color of a pixel in the memory of a 32-bit DIB.
+inline COLORREF _AfxDibToRGB(DWORD px) {
+  px = _AfxDibPixel(px);
+  return RGB((px >> 16) & 0xFF, (px >> 8) & 0xFF, px & 0xFF);
+}
+/// The pixel to write to the memory of a 32-bit DIB for a color.
+inline DWORD _AfxRGBToDib(COLORREF clr) {
+  return _AfxDibPixel(((DWORD)GetRValue(clr) << 16) | ((DWORD)GetGValue(clr) << 8) | GetBValue(clr));
+}
+
 // Bars made on a container's window while an object is active in place
 // there belong to the frame given (bars.cpp).
 void AFXAPI _AfxRegisterInPlaceDockSite(CFrameWnd* pFrame, BOOL bAdd);

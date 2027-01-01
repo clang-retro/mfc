@@ -16,6 +16,7 @@
 #include <shellapi.h>
 #include <commctrl.h>
 
+#include "byteorder.h"
 #include "shell.h"
 #include "winport.h"
 
@@ -655,7 +656,7 @@ void AddIcon(HIMAGELIST il, int kind, int size) {
         px[y * size + x] = 0;
         maskBits[y * stride + x / 8] |= (BYTE)(0x80 >> (x % 8));
       } else {
-        px[y * size + x] = 0xFF000000u | (DWORD)c;
+        px[y * size + x] = winport::DibPixel(0xFF000000u | (DWORD)c);
       }
     }
   HBITMAP mask = CreateBitmap(size, size, 1, 1, maskBits.data());

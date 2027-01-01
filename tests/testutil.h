@@ -51,6 +51,28 @@ static int TestFinish() {
   return g_nFailures ? 1 : 0;
 }
 
+// Gives a bitmap's headers as a file has them, with little-endian numbers.
+inline BITMAPFILEHEADER TestFileHeader(BITMAPFILEHEADER h) {
+  h.bfType = _AfxLeOrder(h.bfType);
+  h.bfSize = _AfxLeOrder(h.bfSize);
+  h.bfOffBits = _AfxLeOrder(h.bfOffBits);
+  return h;
+}
+inline BITMAPINFOHEADER TestFileHeader(BITMAPINFOHEADER h) {
+  h.biSize = _AfxLeOrder(h.biSize);
+  h.biWidth = _AfxLeOrder(h.biWidth);
+  h.biHeight = _AfxLeOrder(h.biHeight);
+  h.biPlanes = _AfxLeOrder(h.biPlanes);
+  h.biBitCount = _AfxLeOrder(h.biBitCount);
+  h.biCompression = _AfxLeOrder(h.biCompression);
+  h.biSizeImage = _AfxLeOrder(h.biSizeImage);
+  h.biXPelsPerMeter = _AfxLeOrder(h.biXPelsPerMeter);
+  h.biYPelsPerMeter = _AfxLeOrder(h.biYPelsPerMeter);
+  h.biClrUsed = _AfxLeOrder(h.biClrUsed);
+  h.biClrImportant = _AfxLeOrder(h.biClrImportant);
+  return h;
+}
+
 // Saves what is on the screen inside a window (frame included) as a
 // 24-bit .bmp file.
 static BOOL TestSaveWindowBitmap(HWND hWnd, LPCTSTR lpszName) {
@@ -85,8 +107,10 @@ static BOOL TestSaveWindowBitmap(HWND hWnd, LPCTSTR lpszName) {
     bfh.bfType = 0x4D42;
     bfh.bfOffBits = sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER);
     bfh.bfSize = bfh.bfOffBits + cbBits;
+    bfh = TestFileHeader(bfh);
+    BITMAPINFOHEADER bih = TestFileHeader(bmi.bmiHeader);
     fwrite(&bfh, sizeof(bfh), 1, f);
-    fwrite(&bmi.bmiHeader, sizeof(BITMAPINFOHEADER), 1, f);
+    fwrite(&bih, sizeof(bih), 1, f);
     fwrite(pBits, cbBits, 1, f);
     fclose(f);
     bOK = TRUE;

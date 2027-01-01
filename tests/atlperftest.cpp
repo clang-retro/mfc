@@ -115,7 +115,8 @@ static bool TextInRegistry() {
   std::wstring key = std::wstring(kPerflibKey) + L"\\009";
   HKEY h;
   if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, key.c_str(), 0, KEY_READ, &h) != ERROR_SUCCESS) return true;
-  bool b = (LONG_PTR)h > 0;
+  // A predefined handle, 0x800000xx, is the view.
+  bool b = (LONG_PTR)h > 0 || ((DWORD)(ULONG_PTR)h >> 8) != 0x800000;
   RegCloseKey(h);
   return b;
 }

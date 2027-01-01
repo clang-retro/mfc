@@ -1221,6 +1221,8 @@ static void WriteBitmapFile(LPCTSTR lpszPath, COLORREF clr) {
   bfh.bfOffBits = sizeof(bfh) + sizeof(bih);
   bfh.bfSize = bfh.bfOffBits + sizeof(bits);
   CFile file(lpszPath, CFile::modeCreate | CFile::modeWrite);
+  bfh = TestFileHeader(bfh);
+  bih = TestFileHeader(bih);
   file.Write(&bfh, sizeof(bfh));
   file.Write(&bih, sizeof(bih));
   file.Write(bits, sizeof(bits));

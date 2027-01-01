@@ -217,7 +217,7 @@ HBRUSH ScrollTroughBrush(HDC dc) {
   if (GetSysColor(COLOR_3DHILIGHT) != GetSysColor(COLOR_WINDOW)) return GetSysColorBrush(COLOR_SCROLLBAR);
   static HBRUSH checker;
   if (!checker) {
-    static const WORD pat[8] = {0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA};
+    static const WORD pat[8] = {0x5555, 0xAAAA, 0x5555, 0xAAAA, 0x5555, 0xAAAA, 0x5555, 0xAAAA};
     HBITMAP bm = CreateBitmap(8, 8, 1, 1, pat);
     checker = CreatePatternBrush(bm);
     DeleteObject(bm);

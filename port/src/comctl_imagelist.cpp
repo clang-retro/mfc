@@ -7,6 +7,7 @@
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#include "byteorder.h"
 #include "gdi.h"
 #include "user.h"
 
@@ -619,6 +620,15 @@ struct ListHeader {
 };
 #pragma pack(pop)
 
+// Converts a list's header between the order of a stream and the
+// processor's. The conversion is its own inverse.
+static ListHeader LeOrder(ListHeader h) {
+  for (WORD* v : {&h.magic, &h.version, &h.count, &h.max, &h.grow, &h.cx, &h.cy, &h.flags}) *v = winport::LeOrder(*v);
+  h.bk = winport::LeOrder(h.bk);
+  for (short& v : h.overlays) v = winport::LeOrder(v);
+  return h;
+}
+
 static bool WriteAll(LPSTREAM s, const void* p, ULONG n) {
   ULONG done = 0;
   return SUCCEEDED(s->Write(p, n, &done)) && done == n;
@@ -643,6 +653,8 @@ static bool WriteBmp(LPSTREAM s, int w, int h, int bpp, const void* bits, size_t
   ih.biPlanes = 1;
   ih.biBitCount = (WORD)bpp;
   ih.biSizeImage = (DWORD)size;
+  fh = winport::LeOrder(fh);
+  DibHeaderToFile(&ih, sizeof ih);
   return WriteAll(s, &fh, sizeof fh) && WriteAll(s, &ih, sizeof ih) && (!palette || WriteAll(s, mono, palette)) &&
          WriteAll(s, bits, (ULONG)size);
 }
@@ -650,9 +662,12 @@ static bool WriteBmp(LPSTREAM s, int w, int h, int bpp, const void* bits, size_t
 // Reads a BMP into 32-bit top-down pixels.
 static bool ReadBmp(LPSTREAM s, int* w, int* h, std::vector<DWORD>* px) {
   BITMAPFILEHEADER fh;
-  if (!ReadAll(s, &fh, sizeof fh) || fh.bfType != 0x4D42 || fh.bfOffBits < sizeof fh) return false;
+  if (!ReadAll(s, &fh, sizeof fh)) return false;
+  fh = winport::LeOrder(fh);
+  if (fh.bfType != 0x4D42 || fh.bfOffBits < sizeof fh) return false;
   std::vector<BYTE> rest(fh.bfSize > sizeof fh ? fh.bfSize - sizeof fh : 0);
   if (rest.size() < sizeof(BITMAPINFOHEADER) || !ReadAll(s, rest.data(), (ULONG)rest.size())) return false;
+  DibHeaderToNative(rest.data(), rest.size());
   BITMAPINFO* bi = (BITMAPINFO*)rest.data();
   *w = bi->bmiHeader.biWidth;
   *h = std::abs(bi->bmiHeader.biHeight);
@@ -671,7 +686,9 @@ static bool ReadBmp(LPSTREAM s, int* w, int* h, std::vector<DWORD>* px) {
 
 HIMAGELIST WINAPI ImageList_Read(LPSTREAM s) {
   ListHeader hd;
-  if (!s || !ReadAll(s, &hd, sizeof hd) || hd.magic != 0x4C49 || !hd.cx || !hd.cy) return NULL;
+  if (!s || !ReadAll(s, &hd, sizeof hd)) return NULL;
+  hd = LeOrder(hd);
+  if (hd.magic != 0x4C49 || !hd.cx || !hd.cy) return NULL;
   int w, h;
   std::vector<DWORD> px, mpx;
   if (!ReadBmp(s, &w, &h, &px)) return NULL;
@@ -714,6 +731,7 @@ BOOL WINAPI ImageList_Write(HIMAGELIST il_, LPSTREAM s){
   hd.bk = il->bk;
   hd.flags = (WORD)il->flags;
   for (int i = 0; i < 4; i++) hd.overlays[i] = (short)il->overlays[i + 1];
+  hd = LeOrder(hd);
   if (!WriteAll(s, &hd, sizeof hd)) return FALSE;
   int rows = std::max(1, (il->Count() + kAcross - 1) / kAcross);
   int w = il->cx * kAcross, h = il->cy * rows;

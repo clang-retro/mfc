@@ -226,7 +226,7 @@ static SOCKET OpenData(FtpDataConn& data) {
   if (data.bActive) {
     data.bActive = FALSE;
     SOCKET d = ::socket(AF_INET, SOCK_STREAM, 0);
-    if (::connect(d, (sockaddr*)&data.active, sizeof(data.active)) != 0) {
+    if (::connect(d, (sockaddr*)&data.active, (int)sizeof(data.active)) != 0) {
       ::closesocket(d);
       return INVALID_SOCKET;
     }
@@ -808,7 +808,7 @@ static BOOL StartTlsServer(u_short& nPort) {
     sa.sin_family = AF_INET;
     sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     sa.sin_port = htons(nPort);
-    BOOL bUp = ::connect(s, (sockaddr*)&sa, sizeof(sa)) == 0;
+    BOOL bUp = ::connect(s, (sockaddr*)&sa, (int)sizeof(sa)) == 0;
     ::closesocket(s);
     if (bUp) return TRUE;
     ::Sleep(50);
@@ -855,6 +855,10 @@ static DWORD HttpsGet(HINTERNET hSession, LPCTSTR pszHost, u_short nPort, DWORD 
 }
 
 static void TestHttps(CTestSession& session) {
+  if (getenv("MFC_TEST_NO_TLS") != NULL) {
+    printf("note: MFC_TEST_NO_TLS is set; skipping HTTPS\n");
+    return;
+  }
   u_short nPort = 0;
   if (!StartTlsServer(nPort)) {
     printf("note: no openssl s_server to test HTTPS with; skipping\n");
