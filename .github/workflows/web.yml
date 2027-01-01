@@ -1,0 +1,138 @@
+# Builds the libraries for the web (Emscripten, TARGET=wasm32-unknown-emscripten)
+# and runs `make check`: the headless tests in Node.js and the showcase sample
+# in headless Chromium (Playwright). See docs/web.md.
+#
+# A pull request runs it only when the library, the portable layer, the web
+# page or the tests change. When only test programs change, it runs only
+# those tests. A push to main always builds and runs everything. The emsdk,
+# the compiler cache (ccache) and the Playwright browser come from caches.
+name: Web
+
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'include/**'
+      - 'port/src/**'
+      - 'port/include/**'
+      - 'port/web/**'
+      - 'port/pkg/**'
+      - 'port/tools/res2cpp.py'
+      - 'port/softgl'
+      - 'samples/showcase/**'
+      - 'apps/mmc/**'
+      - 'tests/**'
+      - 'Makefile'
+      - '.github/workflows/web.yml'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+env:
+  EMSDK_VERSION: 7.0.5
+  PLAYWRIGHT_VERSION: 1.63.0
+
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Restore the emsdk
+        id: emsdk-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/emsdk
+          key: emsdk-${{ env.EMSDK_VERSION }}-${{ runner.os }}
+      - name: Install the emsdk
+        if: steps.emsdk-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
+          ~/emsdk/emsdk install "$EMSDK_VERSION"
+          ~/emsdk/emsdk activate "$EMSDK_VERSION"
+      - name: Install llvm-rc and the Liberation fonts
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends llvm fonts-liberation ccache
+          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
+      - name: Install Playwright
+        run: npm install --no-save "playwright@$PLAYWRIGHT_VERSION"
+      - name: Restore the Playwright browser
+        id: pw-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ env.PLAYWRIGHT_VERSION }}-${{ runner.os }}
+      - name: Install the Playwright browser
+        run: npx playwright install --with-deps chromium
+      # ccache keeps the objects between runs (a fresh checkout makes every
+      # source newer than its object, so make alone would build all).
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/ccache
+          key: web-ccache-${{ env.EMSDK_VERSION }}-${{ github.sha }}
+          restore-keys: web-ccache-${{ env.EMSDK_VERSION }}-
+      - name: Build
+        env:
+          EM_COMPILER_WRAPPER: ccache
+          CCACHE_DIR: /home/runner/.cache/ccache
+        run: |
+          . ~/emsdk/emsdk_env.sh
+          make -j"$(nproc)" TARGET=wasm32-unknown-emscripten all
+          ccache -s
+      # A pull request that changes only test programs (tests/NAME.cpp,
+      # .rc or .h of one test) runs only those tests.
+      - name: Choose the tests
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=$(gh api "repos/${{ github.repository }}/pulls/${{ github.event.number }}/files?per_page=100" \
+            --jq '.[].filename')
+          tests=
+          for f in $files; do
+            case $f in
+              tests/*/* | tests/*.sh | tests/*.py) tests=; break ;;
+              tests/*-dll.* | tests/testutil.h) tests=; break ;;
+              tests/*.cpp | tests/*.rc | tests/*.h) n=${f#tests/}; tests="$tests ${n%.*}" ;;
+              *) tests=; break ;;
+            esac
+          done
+          if [ -n "$tests" ]; then
+            echo "WEB_CHANGED_TESTS=$(echo $tests | tr ' ' '\n' | sort -u | tr '\n' ' ')" >> "$GITHUB_ENV"
+          fi
+      - name: Test
+        env:
+          EM_COMPILER_WRAPPER: ccache
+          CCACHE_DIR: /home/runner/.cache/ccache
+        run: |
+          . ~/emsdk/emsdk_env.sh
+          echo "changed tests: ${WEB_CHANGED_TESTS:-all}"
+          make check TARGET=wasm32-unknown-emscripten
+      - name: Save the compiler cache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/ccache
+          key: web-ccache-${{ env.EMSDK_VERSION }}-${{ github.sha }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: web-test-output
+          path: |
+            build/wasm32-unknown-emscripten/tests/shots
+            build/wasm32-unknown-emscripten/tests/*.log
+            build/wasm32-unknown-emscripten/tests/a/*.log
+            build/wasm32-unknown-emscripten/tests/a/*.out
+            build/wasm32-unknown-emscripten/tests/u/*.log
+            build/wasm32-unknown-emscripten/tests/u/*.out

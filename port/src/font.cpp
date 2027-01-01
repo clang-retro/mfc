@@ -356,6 +356,11 @@ std::vector<std::string> FontDirs() {
   if (home) dirs.push_back(std::string(home) + "/config/data/fonts");
   dirs.push_back("/boot/system/non-packaged/data/fonts");
   dirs.push_back("/boot/system/data/fonts");
+#elif defined(__EMSCRIPTEN__)
+  // The web: the font package that the page loads (docs/web.md) puts its
+  // files here, in the program's memory file system.
+  (void)home;
+  dirs.push_back("/fonts");
 #elif defined(__APPLE__)
   dirs.push_back("/System/Library/Fonts");
   dirs.push_back("/Library/Fonts");

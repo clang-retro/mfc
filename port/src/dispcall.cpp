@@ -15,6 +15,10 @@
 // words. The caller removes the arguments, so a callee with fewer
 // parameters ignores the others.
 //
+// WebAssembly checks the type of each indirect call, so no one prototype
+// fits all functions. There the function is called from JavaScript, with
+// one value of the right type (i32, i64, f32 or f64) for each parameter.
+//
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include "winport.h"
@@ -23,7 +27,12 @@
 #include <stdint.h>
 #include <string.h>
 
+#include <string>
 #include <vector>
+
+#ifdef __wasm__
+#include <emscripten/em_js.h>
+#endif
 
 namespace {
 
@@ -155,7 +164,127 @@ typedef double (*FpFn)(WINPORT_DC_ARGS(uint64_t));
     s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10], s[11], s[12], s[13], s[14], s[15])
 #endif
 
-#endif  // x86-64 or arm64
+// Calls fn with the arguments in a, for an integer result of any size.
+uint64_t CallForInt(void* fn, const Args& a, VARTYPE) {
+  uint64_t s[kStackSlots] = {};
+  memcpy(s, a.stack.data(), a.stack.size());
+  return WINPORT_DC_CALL(((IntFn)fn), a, s);
+}
+
+// Calls fn with the arguments in a, for a double result.
+double CallForDouble(void* fn, const Args& a) {
+  uint64_t s[kStackSlots] = {};
+  memcpy(s, a.stack.data(), a.stack.size());
+  return WINPORT_DC_CALL(((FpFn)fn), a, s);
+}
+
+// Calls fn with the arguments in a, for a float result, which is in the
+// low half of the register that a double comes back in.
+float CallForFloat(void* fn, const Args& a) {
+  double d = CallForDouble(fn, a);
+  uint64_t bits;
+  memcpy(&bits, &d, sizeof d);
+  uint32_t lo = (uint32_t)bits;
+  float f;
+  memcpy(&f, &lo, sizeof lo);
+  return f;
+}
+
+#elif defined(__wasm__)
+
+// The arguments: one letter for each parameter's WebAssembly type (i for
+// i32, j for i64, f for f32, d for f64), and each value in 8 bytes.
+struct Args {
+  std::string types;
+  std::vector<uint64_t> values;
+  std::vector<std::vector<BYTE>> copies;  // structures passed by address
+  bool bad = false;
+
+  // An integer or pointer `size` bytes wide, already extended to 64 bits.
+  void Int(uint64_t v, size_t size) {
+    types += size > 4 ? 'j' : 'i';
+    values.push_back(v);
+  }
+  void Float(float f) {
+    uint64_t bits = 0;
+    memcpy(&bits, &f, sizeof f);
+    types += 'f';
+    values.push_back(bits);
+  }
+  void Double(double d) {
+    uint64_t bits;
+    memcpy(&bits, &d, sizeof d);
+    types += 'd';
+    values.push_back(bits);
+  }
+  // A structure passed by value: the caller passes the address of a copy.
+  void Struct(const void* p, size_t size) {
+    copies.emplace_back((const BYTE*)p, (const BYTE*)p + size);
+    Int((uint64_t)(uintptr_t)copies.back().data(), sizeof(void*));
+  }
+};
+
+// Calls the function at table index fn with the count values at values,
+// of the types in types (as in Args), and puts its result of type ret
+// (v, i, j, f or d) in the 8 bytes at out.
+EM_JS(void, WinportDispCall, (void* fn, const char* types, const uint64_t* values, int count, int ret,
+                              uint64_t* out), {
+  const mem = new DataView(wasmMemory.buffer);
+  const args = [];
+  for (let i = 0; i < count; i++) {
+    const at = values + i * 8;
+    switch (String.fromCharCode(mem.getUint8(types + i))) {
+      case 'i': args.push(mem.getInt32(at, true)); break;
+      case 'j': args.push(mem.getBigInt64(at, true)); break;
+      case 'f': args.push(mem.getFloat32(at, true)); break;
+      default: args.push(mem.getFloat64(at, true)); break;
+    }
+  }
+  const r = wasmTable.get(fn)(...args);
+  const res = new DataView(wasmMemory.buffer);
+  switch (String.fromCharCode(ret)) {
+    case 'i': res.setInt32(out, r, true); break;
+    case 'j': res.setBigInt64(out, r, true); break;
+    case 'f': res.setFloat32(out, r, true); break;
+    case 'd': res.setFloat64(out, r, true); break;
+  }
+});
+
+// Calls fn with the arguments in a, with the return type ret.
+uint64_t Call(void* fn, const Args& a, char ret) {
+  uint64_t out = 0;
+  WinportDispCall(fn, a.types.c_str(), a.values.data(), (int)a.values.size(), ret, &out);
+  return out;
+}
+
+// Calls fn for an integer result: i64 for 8-byte types, no result for
+// VT_EMPTY and VT_VOID, else i32.
+uint64_t CallForInt(void* fn, const Args& a, VARTYPE vt) {
+  switch (vt) {
+    case VT_EMPTY:
+    case VT_VOID: return Call(fn, a, 'v');
+    case VT_I8:
+    case VT_UI8:
+    case VT_CY: return Call(fn, a, 'j');
+    default: return Call(fn, a, 'i');
+  }
+}
+
+double CallForDouble(void* fn, const Args& a) {
+  uint64_t bits = Call(fn, a, 'd');
+  double d;
+  memcpy(&d, &bits, sizeof d);
+  return d;
+}
+
+float CallForFloat(void* fn, const Args& a) {
+  uint64_t bits = Call(fn, a, 'f');
+  float f;
+  memcpy(&f, &bits, sizeof f);
+  return f;
+}
+
+#endif  // x86-64 and arm64, or WebAssembly
 
 #if defined(__i386__)
 const int kWords = 32;
@@ -286,18 +415,18 @@ extern "C" HRESULT WINAPI DispCallFunc(void* pvInstance, ULONG_PTR oVft, CALLCON
                                        VARIANT* pvargResult) {
 #if defined(__i386__)
   return DispCall32(pvInstance, oVft, vtReturn, cActuals, prgvt, prgpvarg, pvargResult);
-#elif defined(__x86_64__) || defined(__aarch64__)
+#elif defined(__x86_64__) || defined(__aarch64__) || defined(__wasm__)
   if (cActuals > 0 && (prgvt == NULL || prgpvarg == NULL)) return E_INVALIDARG;
   void* fn = pvInstance ? (*(void***)pvInstance)[oVft / sizeof(void*)] : (void*)oVft;
   if (fn == NULL) return E_INVALIDARG;
   Args a;
-  if (pvInstance) a.Int((uint64_t)(uintptr_t)pvInstance, 8);
+  if (pvInstance) a.Int((uint64_t)(uintptr_t)pvInstance, sizeof(void*));
   for (UINT i = 0; i < cActuals; i++) {
     VARTYPE vt = prgvt[i];
     const VARIANT* v = prgpvarg[i];
     if (v == NULL) return E_INVALIDARG;
     if (vt & (VT_BYREF | VT_ARRAY)) {
-      a.Int((uint64_t)(uintptr_t)v->byref, 8);
+      a.Int((uint64_t)(uintptr_t)v->byref, sizeof(void*));
       continue;
     }
     switch (vt) {
@@ -326,34 +455,25 @@ extern "C" HRESULT WINAPI DispCallFunc(void* pvInstance, ULONG_PTR oVft, CALLCON
       case VT_UINT_PTR:
       case VT_LPSTR:
       case VT_LPWSTR:
-      case VT_SAFEARRAY: a.Int((uint64_t)(uintptr_t)v->byref, 8); break;
+      case VT_SAFEARRAY: a.Int((uint64_t)(uintptr_t)v->byref, sizeof(void*)); break;
       case VT_VARIANT: a.Struct(v, sizeof(VARIANT)); break;
       case VT_DECIMAL: a.Struct(v, sizeof(DECIMAL)); break;
       default: return DISP_E_BADVARTYPE;
     }
   }
   if (a.bad) return DISP_E_BADPARAMCOUNT;
-  uint64_t s[kStackSlots] = {};
-  memcpy(s, a.stack.data(), a.stack.size());
 
   VARIANT r;
   VariantInit(&r);
   switch (vtReturn) {
-    case VT_R4: {
-      double d = WINPORT_DC_CALL(((FpFn)fn), a, s);
-      uint64_t bits;
-      memcpy(&bits, &d, sizeof d);
-      uint32_t lo = (uint32_t)bits;
-      memcpy(&r.fltVal, &lo, sizeof lo);
-      break;
-    }
+    case VT_R4: r.fltVal = CallForFloat(fn, a); break;
     case VT_R8:
-    case VT_DATE: r.dblVal = WINPORT_DC_CALL(((FpFn)fn), a, s); break;
+    case VT_DATE: r.dblVal = CallForDouble(fn, a); break;
     case VT_VARIANT:
     case VT_DECIMAL:
     case VT_RECORD: return DISP_E_BADVARTYPE;  // returned through memory
     default: {
-      uint64_t v = WINPORT_DC_CALL(((IntFn)fn), a, s);
+      uint64_t v = CallForInt(fn, a, vtReturn);
       switch (vtReturn) {
         case VT_I1: r.cVal = (CHAR)v; break;
         case VT_UI1: r.bVal = (BYTE)v; break;

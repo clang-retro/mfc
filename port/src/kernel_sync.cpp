@@ -1127,10 +1127,11 @@ BOOL WINAPI GetQueuedCompletionStatusEx(HANDLE h, LPOVERLAPPED_ENTRY entries, UL
 // Stopping a running thread from another: Mach's thread_suspend on
 // macOS; elsewhere a signal, whose handler waits while the count is above
 // zero (or for ever, when the thread was terminated). The cooperative
-// threads of DOS and the classic Mac OS can only be held at their start.
+// threads of DOS and the classic Mac OS, and the web's workers, which
+// take no signals, can only be held at their start.
 #if defined(__APPLE__)
 #define WINPORT_MACH_SUSPEND 1
-#elif !defined(__MSDOS__) && !defined(macintosh)
+#elif !defined(__MSDOS__) && !defined(macintosh) && !defined(__EMSCRIPTEN__)
 #define WINPORT_SIGNAL_SUSPEND 1
 static int SuspendSignal() { return SIGRTMIN + 4; }
 static void SuspendHandler(int) {

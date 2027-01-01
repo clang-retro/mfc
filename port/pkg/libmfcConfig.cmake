@@ -8,7 +8,9 @@
 # The targets: libmfc::mfc (ANSI) and libmfc::mfcu (Unicode), static;
 # libmfc::mfc_shared and libmfc::mfcu_shared, the shared libraries
 # (_AFXDLL); and libmfc::winport, the portable Win32 layer they need,
-# for a program that uses it without MFC. libmfc_add_resources(target
+# for a program that uses it without MFC. With Emscripten, these carry
+# the web's compile and link options, and LIBMFC_WEB_SHELL names the page
+# to link with (--shell-file). libmfc_add_resources(target
 # file.rc [include dirs...]) compiles a resource script with
 # res2cpp.py (Python 3 and llvm-rc) and adds it to the target.
 #
@@ -25,6 +27,16 @@ if(NOT TARGET libmfc::winport)
   find_dependency(Threads)
   if(APPLE)
     set(_libmfc_syslibs "-framework Cocoa" Threads::Threads)
+  elseif(EMSCRIPTEN)
+    # The web: threads, so that the program waits on a worker, and data
+    # above 64 KB, where IS_INTRESOURCE cannot take a pointer for a
+    # resource number (docs/web.md).
+    set(_libmfc_syslibs "")
+    set(_libmfc_web_cflags -pthread -fexceptions)
+    set(_libmfc_web_ldflags -pthread -sPROXY_TO_PTHREAD -sGLOBAL_BASE=65536 -sALLOW_MEMORY_GROWTH
+      -sSTACK_SIZE=1MB -sDEFAULT_PTHREAD_STACK_SIZE=1MB -sFORCE_FILESYSTEM "-sEXPORTED_FUNCTIONS=_main,_malloc"
+      "-sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP32,ENV,UTF8ToString")
+    set(LIBMFC_WEB_SHELL "${_libmfc_prefix}/share/libmfc/web/shell.html")
   elseif(HAIKU OR CMAKE_SYSTEM_NAME STREQUAL "Haiku")
     set(_libmfc_syslibs be media translation network bsd Threads::Threads)
   else()
@@ -39,7 +51,9 @@ if(NOT TARGET libmfc::winport)
     IMPORTED_LOCATION "${_libmfc_lib}/libwinport.a"
     INTERFACE_INCLUDE_DIRECTORIES "${LIBMFC_INCLUDE_DIRS}"
     INTERFACE_COMPILE_FEATURES cxx_std_17
-    INTERFACE_LINK_LIBRARIES "${_libmfc_syslibs}")
+    INTERFACE_LINK_LIBRARIES "${_libmfc_syslibs}"
+    INTERFACE_COMPILE_OPTIONS "${_libmfc_web_cflags}"
+    INTERFACE_LINK_OPTIONS "${_libmfc_web_ldflags}")
 
   foreach(_v mfc mfcu)
     set(_defs "")

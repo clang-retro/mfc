@@ -909,6 +909,7 @@ static void TestService() {
     CHECK(::ChangeServiceConfig(hService, SERVICE_NO_CHANGE, SERVICE_NO_CHANGE, SERVICE_NO_CHANGE,
                                 szCmd, NULL, NULL, NULL, NULL, NULL, NULL));
 
+#ifndef __EMSCRIPTEN__  // A service is another process; the web has none.
     SetState(TEXT(""));
     CHECK(::StartService(hService, 0, NULL));
     CHECK(WaitForState(hService, SERVICE_RUNNING));
@@ -917,6 +918,7 @@ static void TestService() {
     CHECK(::ControlService(hService, SERVICE_CONTROL_STOP, &status));
     CHECK(WaitForState(hService, SERVICE_STOPPED));
     CHECK(GetState() == _T("stopping"));
+#endif
     ::CloseServiceHandle(hService);
   }
   if (hSCM != NULL) ::CloseServiceHandle(hSCM);

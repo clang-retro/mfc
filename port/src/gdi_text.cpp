@@ -939,8 +939,10 @@ DWORD WINAPI GetGlyphOutlineW(HDC hdc, UINT ch, UINT format, LPGLYPHMETRICS gm, 
       bits.cov = g.cov;
       if (bits.cov.size() != (size_t)bits.w * bits.h) bits.w = bits.h = 0;
     }
-    // A glyph with no ink (a space) has no bitmap.
-    if (bits.w > 0 && bits.h > 0) GlyphBitmap(bits, kind, &data);
+    // A glyph with no ink (a space) has no bitmap. A bitmap font gives a
+    // space as a full cell of zero coverage.
+    bool ink = std::any_of(bits.cov.begin(), bits.cov.end(), [](auto c) { return c != 0; });
+    if (bits.w > 0 && bits.h > 0 && ink) GlyphBitmap(bits, kind, &data);
   } else {
     if (!outline) return GDI_ERROR;
     if (kind == GGO_BEZIER)

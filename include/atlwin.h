@@ -26,6 +26,9 @@
 #if defined(__APPLE__) && defined(__aarch64__)
 #include <pthread.h>
 #endif
+#ifdef __wasm__
+#include <utility>  // std::make_integer_sequence, for the thunks
+#endif
 
 #if !defined(_ATL_NO_DEFAULT_LIBS) && defined(_WIN32)
 __asm__(".section .drectve,\"yn\"\n"
@@ -813,6 +816,84 @@ public:
 // The thunk: a few bytes of code, one per window, that put the C++
 // object in place of the HWND and jump to the class's window procedure.
 
+#if defined(__wasm__)
+// WebAssembly cannot make code at run time. Each thunk is one of a fixed
+// set of functions, and each function reads its object and procedure
+// from its own slot.
+class CStdCallThunk {
+public:
+  CStdCallThunk() : m_nSlot(-1) {}
+  ~CStdCallThunk() {
+    if (m_nSlot >= 0) Free(m_nSlot);
+  }
+  BOOL Init(DWORD_PTR proc, void* pThis) {
+    if (m_nSlot < 0) m_nSlot = Alloc();
+    if (m_nSlot < 0) return FALSE;
+    Slots()[m_nSlot].proc = (WNDPROC)proc;
+    Slots()[m_nSlot].pThis = pThis;
+    return TRUE;
+  }
+  void* GetCodeAddress() { return m_nSlot < 0 ? NULL : (void*)Entries()[m_nSlot]; }
+
+private:
+  // The most windows and dialogs of ATL classes that can be open at a time.
+  enum { kCount = 1024 };
+  struct Slot {
+    WNDPROC proc;
+    void* pThis;
+    int nNextFree;
+  };
+  int m_nSlot;
+
+  static Slot* Slots() {
+    static Slot slots[kCount];
+    return slots;
+  }
+  // The thunk of slot I: the procedure, with the object in place of the HWND.
+  template <int I>
+  static LRESULT CALLBACK Entry(HWND, UINT uMsg, WPARAM wParam, LPARAM lParam) {
+    Slot& s = Slots()[I];
+    return s.proc((HWND)s.pThis, uMsg, wParam, lParam);
+  }
+  template <int... I>
+  static const WNDPROC* MakeEntries(std::integer_sequence<int, I...>) {
+    static const WNDPROC entries[] = {&Entry<I>...};
+    return entries;
+  }
+  static const WNDPROC* Entries() { return MakeEntries(std::make_integer_sequence<int, kCount>()); }
+
+  // The free slots are a list through nNextFree; -1 ends it.
+  struct Pool {
+    CRITICAL_SECTION cs;
+    int nFree;
+    Pool() : nFree(0) {
+      ::InitializeCriticalSection(&cs);
+      for (int i = 0; i < kCount; i++) Slots()[i].nNextFree = i + 1 < kCount ? i + 1 : -1;
+    }
+  };
+  static Pool& GetPool() {
+    static Pool pool;
+    return pool;
+  }
+  static int Alloc() {
+    Pool& pool = GetPool();
+    ::EnterCriticalSection(&pool.cs);
+    int n = pool.nFree;
+    if (n >= 0) pool.nFree = Slots()[n].nNextFree;
+    ::LeaveCriticalSection(&pool.cs);
+    return n;
+  }
+  static void Free(int n) {
+    Pool& pool = GetPool();
+    ::EnterCriticalSection(&pool.cs);
+    Slots()[n].nNextFree = pool.nFree;
+    pool.nFree = n;
+    ::LeaveCriticalSection(&pool.cs);
+  }
+  CStdCallThunk(const CStdCallThunk&);
+  CStdCallThunk& operator=(const CStdCallThunk&);
+};
+#else
 class CStdCallThunk {
 public:
   void* pThunk;
@@ -923,6 +1004,7 @@ private:
   CStdCallThunk(const CStdCallThunk&);
   CStdCallThunk& operator=(const CStdCallThunk&);
 };
+#endif
 
 class CWndProcThunk {
 public:

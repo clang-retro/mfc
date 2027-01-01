@@ -2653,7 +2653,8 @@ class ATL_NO_VTABLE _IDispEventLocator : public _IDispEvent {};
 
 // The handler's address and the object it is called on, from a pointer
 // to member (the Itanium C++ ABI: {address or 1 + vtable offset,
-// this adjustment}; ARM keeps the virtual flag in the adjustment).
+// this adjustment}; ARM and WebAssembly, whose function addresses can be
+// odd, keep the virtual flag in the adjustment).
 inline void _AtlResolveMemberFn(void* pObj, const void* pmf, size_t cb, void** ppThis,
                                 void** ppfn) {
   struct _PMF {
@@ -2661,7 +2662,7 @@ inline void _AtlResolveMemberFn(void* pObj, const void* pmf, size_t cb, void** p
     INT_PTR adj;
   } mp = {0, 0};
   memcpy(&mp, pmf, cb < sizeof(mp) ? cb : sizeof(mp));
-#if defined(__arm__) || defined(__aarch64__)
+#if defined(__arm__) || defined(__aarch64__) || defined(__wasm__)
   bool bVirtual = (mp.adj & 1) != 0;
   char* p = (char*)pObj + (mp.adj >> 1);
   UINT_PTR nVOffset = mp.ptr;
