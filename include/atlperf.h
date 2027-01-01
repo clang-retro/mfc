@@ -577,7 +577,9 @@ protected:
   }
   // Perflib\\009 that is a view of the performance text: its handle is
   // a predefined key (HKEY_PERFORMANCE_TEXT) and values cannot be set.
-  static bool _IsTextView(HKEY hKey) { return ((ULONG_PTR)hKey & 0x80000000) != 0 && (LONG_PTR)hKey < 0; }
+  // (A predefined handle is 0x800000xx. On a 32-bit system, an ordinary
+  // handle can be an address above 0x80000000.)
+  static bool _IsTextView(HKEY hKey) { return (LONG_PTR)hKey < 0 && ((DWORD)(ULONG_PTR)hKey >> 8) == 0x800000; }
   static bool _TextIsView() {
     HKEY hKey = NULL;
     std::wstring strKey = std::wstring(kPerflib) + L"\\009";
