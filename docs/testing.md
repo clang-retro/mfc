@@ -550,6 +550,9 @@ Refer to [Byte order](byte-order.md) for the rules that the tests check.
   panes. The ribbon written back with SaveToXMLBuffer loads into a second
   ribbon that is the same and writes the same XML; a text buffer and the
   status bar's own XML load too, and text that is not a ribbon does not.
+  A CMFCRibbonCollector puts both bars into a CMFCRibbonInfo, the info
+  writes them as one document and reads it back, and a
+  CMFCRibbonConstructor builds the same ribbon and status bar from it.
 * `win7test` (Windows, Linux and macOS): the Windows 7 taskbar. The
   test puts its own taskbar list and destination list in place of the
   shell's (CoRegisterClassObject) and checks what they are given: the

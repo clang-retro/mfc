@@ -286,9 +286,9 @@
   the right, the frame's prompts across it). The ribbon and its status
   bar also load from the ribbon designer's XML (LoadFromResource with an
   RT_RIBBON_XML resource, or LoadFromBuffer) and write it back
-  (SaveToXMLBuffer, SaveToXMLFile); the designer's helper classes
-  (CMFCRibbonInfo, CMFCRibbonCollector, CMFCRibbonConstructor) are not
-  there. Key tips (CMFCRibbonKeyTip) show when you push and release Alt
+  (SaveToXMLBuffer, SaveToXMLFile). CMFCRibbonInfo reads and writes one
+  document with both bars, CMFCRibbonCollector puts a ribbon and a status
+  bar into it, and CMFCRibbonConstructor builds them from it. Key tips (CMFCRibbonKeyTip) show when you push and release Alt
   or F10: on the application button, the tabs and the quick access
   toolbar first, then on the commands of the tab that you choose.
   CMFCRibbonMiniToolBar shows copies of ribbon commands near the mouse,

@@ -991,14 +991,19 @@ BOOL CMFCRibbonBar::LoadFromBuffer(LPCTSTR lpszXMLBuffer) {
   return bOK;
 }
 
-UINT CMFCRibbonBar::SaveToXMLBuffer(LPBYTE* ppBuffer) const {
+// The XML of a ribbon or a status bar, indented for the AFX_RIBBON root
+// that Document gives.
+static CStringW _AfxRibbonBody(const CMFCRibbonBar* pBar, const CMFCRibbonStatusBar* pStatus) {
   _AfxXmlWriter w;
-  w.Open(L"AFX_RIBBON");  // for the indentation; Document gives the root
-  _AfxRibbonXml::WriteRibbon(w, this);
-  // Only the body: Document gives the root and the header.
+  w.Open(L"AFX_RIBBON");  // for the indentation only
+  if (pBar != NULL) _AfxRibbonXml::WriteRibbon(w, pBar);
+  if (pStatus != NULL) _AfxRibbonXml::WriteStatusBar(w, pStatus);
   CStringW str = w.m_str;
-  str = str.Mid(str.Find(L'\n') + 1);
-  return _AfxXmlToBuffer(_AfxRibbonXml::Document(str), ppBuffer);
+  return str.Mid(str.Find(L'\n') + 1);
+}
+
+UINT CMFCRibbonBar::SaveToXMLBuffer(LPBYTE* ppBuffer) const {
+  return _AfxXmlToBuffer(_AfxRibbonXml::Document(_AfxRibbonBody(this, NULL)), ppBuffer);
 }
 
 BOOL CMFCRibbonBar::SaveToXMLFile(LPCTSTR lpszFilePath) const {
@@ -1030,10 +1035,76 @@ BOOL CMFCRibbonStatusBar::LoadFromBuffer(LPCTSTR lpszXMLBuffer) {
 }
 
 UINT CMFCRibbonStatusBar::SaveToXMLBuffer(LPBYTE* ppBuffer) const {
-  _AfxXmlWriter w;
-  w.Open(L"AFX_RIBBON");
-  _AfxRibbonXml::WriteStatusBar(w, this);
-  CStringW str = w.m_str;
-  str = str.Mid(str.Find(L'\n') + 1);
-  return _AfxXmlToBuffer(_AfxRibbonXml::Document(str), ppBuffer);
+  return _AfxXmlToBuffer(_AfxRibbonXml::Document(_AfxRibbonBody(NULL, this)), ppBuffer);
+}
+
+// ---------------------------------------------------------------------
+// CMFCRibbonInfo, CMFCRibbonCollector and CMFCRibbonConstructor. The info
+// keeps each bar's XML; the collector writes it and the constructor loads
+// it with the same code as SaveToXMLBuffer and LoadFromBuffer.
+
+CMFCRibbonInfo::CMFCRibbonInfo() {}
+CMFCRibbonInfo::~CMFCRibbonInfo() {}
+
+void CMFCRibbonInfo::Reset() {
+  m_strRibbonBar.Empty();
+  m_strStatusBar.Empty();
+}
+
+// The XML of a child node of the root, written back as it was read.
+static CStringW _AfxRibbonNodeXml(const _AfxXmlNode* pRoot, LPCWSTR lpszName, BOOL bStatus) {
+  const _AfxXmlNode* pNode = pRoot->Child(lpszName);
+  if (pNode == NULL) return CStringW();
+  // Through a temporary bar: the XML comes back in the writer's form.
+  if (bStatus) {
+    CMFCRibbonStatusBar bar;
+    if (!_AfxRibbonXml::LoadStatusBar(&bar, pRoot)) return CStringW();
+    return _AfxRibbonBody(NULL, &bar);
+  }
+  CMFCRibbonBar bar;
+  if (!_AfxRibbonXml::LoadRibbon(&bar, pRoot)) return CStringW();
+  return _AfxRibbonBody(&bar, NULL);
+}
+
+BOOL CMFCRibbonInfo::Read(LPBYTE lpBuffer, UINT nSize) {
+  Reset();
+  if (lpBuffer == NULL || nSize == 0) return FALSE;
+  CStringW strXml = _AfxXmlBufferText(lpBuffer, nSize);
+  _AfxXmlParser parser(strXml);
+  _AfxXmlNode* pRoot = parser.ParseDocument();
+  if (pRoot == NULL) return FALSE;
+  if (pRoot->m_strName.CompareNoCase(L"AFX_RIBBON") == 0) {
+    m_strRibbonBar = _AfxRibbonNodeXml(pRoot, L"RIBBON_BAR", FALSE);
+    m_strStatusBar = _AfxRibbonNodeXml(pRoot, L"STATUSBAR", TRUE);
+  }
+  delete pRoot;
+  return HasRibbonBar() || HasStatusBar();
+}
+
+UINT CMFCRibbonInfo::Write(LPBYTE& lpBuffer) {
+  lpBuffer = NULL;
+  if (!HasRibbonBar() && !HasStatusBar()) return 0;
+  return _AfxXmlToBuffer(_AfxRibbonXml::Document(m_strRibbonBar + m_strStatusBar), &lpBuffer);
+}
+
+CMFCRibbonCollector::CMFCRibbonCollector(CMFCRibbonInfo& info, DWORD dwFlags) : m_Info(info), m_dwFlags(dwFlags) {}
+CMFCRibbonCollector::~CMFCRibbonCollector() {}
+
+void CMFCRibbonCollector::CollectRibbonBar(const CMFCRibbonBar& bar) { m_Info.m_strRibbonBar = _AfxRibbonBody(&bar, NULL); }
+
+void CMFCRibbonCollector::CollectStatusBar(const CMFCRibbonStatusBar& bar) {
+  m_Info.m_strStatusBar = _AfxRibbonBody(NULL, &bar);
+}
+
+CMFCRibbonConstructor::CMFCRibbonConstructor(const CMFCRibbonInfo& info) : m_Info(info) {}
+CMFCRibbonConstructor::~CMFCRibbonConstructor() {}
+
+BOOL CMFCRibbonConstructor::ConstructRibbonBar(CMFCRibbonBar& bar) const {
+  if (!m_Info.HasRibbonBar()) return FALSE;
+  return bar.LoadFromBuffer(CString(_AfxRibbonXml::Document(m_Info.m_strRibbonBar)));
+}
+
+BOOL CMFCRibbonConstructor::ConstructStatusBar(CMFCRibbonStatusBar& bar) const {
+  if (!m_Info.HasStatusBar()) return FALSE;
+  return bar.LoadFromBuffer(CString(_AfxRibbonXml::Document(m_Info.m_strStatusBar)));
 }

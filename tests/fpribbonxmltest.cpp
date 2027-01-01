@@ -4,7 +4,8 @@
 // the main category, the categories with their panels and elements, a
 // context category, the elements by the tabs, the quick access toolbar
 // and the status bar's panes; SaveToXMLBuffer writes them back, and a
-// second ribbon loaded from that buffer is the same.
+// second ribbon loaded from that buffer is the same. CMFCRibbonInfo,
+// CMFCRibbonCollector and CMFCRibbonConstructor carry both bars too.
 #include <afxwinappex.h>
 #include <afxcontrolbars.h>
 #include "fpribbonxmltest.h"
@@ -253,6 +254,34 @@ static void TestRibbonXml() {
   CHECK(status2.LoadFromBuffer(pBuffer, nSize));
   CheckStatusBar(status2, _T("saved"));
   delete[] pBuffer;
+
+  // CMFCRibbonInfo: the collector puts both bars in, Write gives one
+  // document, Read takes it back, and the constructor builds the same bars.
+  TestLog("ribbon info...");
+  CMFCRibbonInfo info;
+  CHECK(!info.HasRibbonBar() && !info.HasStatusBar());
+  CMFCRibbonCollector collector(info);
+  collector.CollectRibbonBar(ribbon);
+  collector.CollectStatusBar(pFrame->m_wndStatusBar);
+  CHECK(info.HasRibbonBar() && info.HasStatusBar());
+  LPBYTE pInfo = NULL;
+  UINT nInfo = info.Write(pInfo);
+  CStringA strInfo = BufferText(pInfo, nInfo);
+  CHECK(strInfo.Find("<RIBBON_BAR>") >= 0 && strInfo.Find("<STATUSBAR>") >= 0);
+  CMFCRibbonInfo info2;
+  CHECK(info2.Read(pInfo, nInfo));
+  CHECK(info2.m_strRibbonBar == info.m_strRibbonBar && info2.m_strStatusBar == info.m_strStatusBar);
+  delete[] pInfo;
+  CMFCRibbonConstructor constructor(info2);
+  CMFCRibbonBar ribbon5;
+  CHECK(constructor.ConstructRibbonBar(ribbon5));
+  CheckRibbon(ribbon5, _T("constructed"));
+  CMFCRibbonStatusBar status5;
+  CHECK(constructor.ConstructStatusBar(status5));
+  CheckStatusBar(status5, _T("constructed"));
+  CMFCRibbonInfo infoEmpty;
+  CHECK(!infoEmpty.Read((LPBYTE)"<AFX_RIBBON><HEADER/></AFX_RIBBON>", 34));
+  CHECK(!CMFCRibbonConstructor(infoEmpty).ConstructRibbonBar(ribbon5));
 
   // The file.
   CHECK(ribbon.SaveToXMLFile(_T("fpribbonxml-saved.xml")));
