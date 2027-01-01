@@ -661,7 +661,9 @@ void CMFCTasksPane::RecalcLayout(BOOL bRedraw) {
   for (int nPass = 0; nPass < 2; nPass++) {
     for (POSITION pos = m_lstTaskGroups.GetHeadPosition(); pos != NULL;) {
       CMFCTasksPaneTaskGroup* pGroup = (CMFCTasksPaneTaskGroup*)m_lstTaskGroups.GetNext(pos);
-      BOOL bShown = pGroup->m_pPage == pPage && (pGroup->m_bIsBottom ? 1 : 0) == nPass;
+      BOOL bShown = pGroup->m_pPage == pPage;
+      // Each pass lays out its own groups; the first pass hides the other pages' groups.
+      if (bShown ? (pGroup->m_bIsBottom ? 1 : 0) != nPass : nPass != 0) continue;
       BOOL bOpen = bShown && !pGroup->m_bIsCollapsed;
       if (!bShown) {
         pGroup->m_rect.SetRectEmpty();

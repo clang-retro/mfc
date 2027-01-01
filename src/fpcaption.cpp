@@ -584,7 +584,8 @@ BOOL CMFCDesktopAlertDialog::CreateFromParams(CMFCDesktopAlertWndInfo& params, C
   m_sizeDlg.cx = 10 + cxIcon + max(sizeText.cx, sizeLink.cx) + 10;
   m_sizeDlg.cy = 8 + max(sizeText.cy + (sizeLink.cy > 0 ? sizeLink.cy + 6 : 0), params.m_hIcon != NULL ? 32 : 0) + 8;
   LPCTSTR lpszClass = AfxRegisterWndClass(0, ::LoadCursor(NULL, IDC_ARROW), NULL, NULL);
-  if (!CWnd::CreateEx(0, lpszClass, _T(""), WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
+  // No WS_CLIPCHILDREN: the background shows through the static controls.
+  if (!CWnd::CreateEx(0, lpszClass, _T(""), WS_CHILD | WS_VISIBLE,
                       CRect(CPoint(0, 0), m_sizeDlg), pParent, 0))
     return FALSE;
   if (params.m_hIcon != NULL) {
@@ -668,7 +669,8 @@ IMPLEMENT_DYNAMIC(CMFCDesktopAlertWnd, CWnd)
 
 CPoint CMFCDesktopAlertWnd::m_ptLastPos(-1, -1);
 
-enum { kAlertTimerClose = 1, kAlertTimerAnim = 2, kAlertAnimSteps = 8, kAlertBorder = 1 };
+enum { kAlertTimerClose = 1, kAlertTimerAnim = 2, kAlertAnimSteps = 8, kAlertBorder = 1,
+       kAlertSmallButtonsWidth = 18 };
 enum { kAlertHitNone, kAlertHitClose, kAlertHitMenu };
 
 BEGIN_MESSAGE_MAP(CMFCDesktopAlertWnd, CWnd)
@@ -698,14 +700,17 @@ CRect CMFCDesktopAlertWnd::GetCloseButtonRect() const {
   CRect rect;
   GetClientRect(rect);
   int cy = const_cast<CMFCDesktopAlertWnd*>(this)->GetCaptionHeight();
-  if (m_bSmallCaption) return CRect(rect.right - 14, kAlertBorder + 1, rect.right - 2, kAlertBorder + 13);
+  // A small caption has no room: the button goes under it, right of the dialog.
+  if (m_bSmallCaption) return CRect(rect.right - kAlertBorder - 16, kAlertBorder + cy + 2, rect.right - kAlertBorder - 2, kAlertBorder + cy + 16);
   return CRect(rect.right - cy, kAlertBorder + 1, rect.right - 2, cy - 1);
 }
 
 CRect CMFCDesktopAlertWnd::GetMenuButtonRect() const {
   if (m_hMenu == NULL) return CRect(0, 0, 0, 0);
   CRect rect = GetCloseButtonRect();
-  rect.OffsetRect(-rect.Width() - 2, 0);
+  // Under the close button with a small caption, left of it otherwise.
+  if (m_bSmallCaption) rect.OffsetRect(0, rect.Height() + 2);
+  else rect.OffsetRect(-rect.Width() - 2, 0);
   return rect;
 }
 
@@ -749,7 +754,8 @@ BOOL CMFCDesktopAlertWnd::_CreateFrame(CWnd* pWndOwner, HMENU hMenu, CPoint ptPo
   }
   CSize sizeDlg = GetDialogSize();
   int cyCaption = GetCaptionHeight();
-  CSize size(sizeDlg.cx + 2 * kAlertBorder, sizeDlg.cy + cyCaption + 2 * kAlertBorder);
+  CSize size(sizeDlg.cx + 2 * kAlertBorder + (m_bSmallCaption ? kAlertSmallButtonsWidth : 0),
+             sizeDlg.cy + cyCaption + 2 * kAlertBorder);
   // The default place: the bottom right of the work area, or where the
   // last one was.
   if (ptPos == CPoint(-1, -1)) {

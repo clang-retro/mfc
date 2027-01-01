@@ -1,7 +1,8 @@
 // fpwidgettest.cpp - the Feature Pack's later widgets: CDrawingManager,
 // the color classes (CMFCColorBar as a control and as the popup of a
 // CMFCColorButton, CMFCColorPickerCtrl, CMFCColorDialog), and the panes,
-// dialogs and views that the other parts of this file test.
+// dialogs and views that the other parts of this file test: the caption
+// bar, the desktop alert and the tasks pane.
 #include <afxwinappex.h>
 #include <afxcontrolbars.h>
 #include "testutil.h"
@@ -305,6 +306,304 @@ static void TestColorDialog(CHostWnd* pHost) {
 }
 
 // ---------------------------------------------------------------------
+// A frame with a caption bar at the top and a tasks pane at the left.
+
+#define IDC_CAPTIONBAR 1101
+#define IDC_TASKSPANE 1102
+#define ID_CAPTION_BUTTON 32801
+#define ID_TASK_OPEN 32810
+#define ID_TASK_SAVE 32811
+#define ID_TASK_HIDDEN 32812
+#define ID_TASK_LINK 32813
+#define ID_ALERT_LINK 32820
+
+class CPaneFrame : public CFrameWndEx {
+public:
+  CMFCCaptionBar m_wndCaption;
+  CMFCTasksPane m_wndTasks;
+  CEdit m_wndEmbedded;
+  UINT m_nLastCmd;
+  int m_nCmds;
+  BOOL m_bSaveEnabled;
+  CPaneFrame() : m_nLastCmd(0), m_nCmds(0), m_bSaveEnabled(FALSE) {}
+  virtual BOOL OnCmdMsg(UINT nID, int nCode, void* pExtra, AFX_CMDHANDLERINFO* pHandlerInfo) {
+    // The save task has a handler that disables it, and a new name.
+    if (nID == ID_TASK_SAVE && nCode == CN_UPDATE_COMMAND_UI) {
+      ((CCmdUI*)pExtra)->Enable(m_bSaveEnabled);
+      ((CCmdUI*)pExtra)->SetText(_T("Save the file"));
+      return TRUE;
+    }
+    if (nID == ID_TASK_OPEN && nCode == CN_UPDATE_COMMAND_UI) {
+      ((CCmdUI*)pExtra)->Enable(TRUE);
+      return TRUE;
+    }
+    return CFrameWndEx::OnCmdMsg(nID, nCode, pExtra, pHandlerInfo);
+  }
+  virtual BOOL OnCommand(WPARAM wParam, LPARAM lParam) {
+    if (lParam == 0) {
+      m_nLastCmd = LOWORD(wParam);
+      m_nCmds++;
+    }
+    return CFrameWndEx::OnCommand(wParam, lParam);
+  }
+  int OnCreate(LPCREATESTRUCT lpCreateStruct) {
+    if (CFrameWndEx::OnCreate(lpCreateStruct) == -1) return -1;
+    EnableDocking(CBRS_ALIGN_ANY);
+    if (!m_wndCaption.Create(WS_CHILD | WS_VISIBLE | CBRS_TOP, this, IDC_CAPTIONBAR, -1, TRUE)) return -1;
+    m_wndCaption.SetButton(_T("Enable"), ID_CAPTION_BUTTON, CMFCCaptionBar::ALIGN_LEFT, FALSE);
+    m_wndCaption.SetText(_T("The document is read-only."), CMFCCaptionBar::ALIGN_LEFT);
+    m_wndCaption.SetIcon(::LoadIcon(NULL, IDI_INFORMATION), CMFCCaptionBar::ALIGN_LEFT);
+    if (!m_wndTasks.Create(_T("Tasks"), this, CRect(0, 0, 200, 300), TRUE, IDC_TASKSPANE,
+                           WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | CBRS_LEFT | CBRS_FLOAT_MULTI))
+      return -1;
+    m_wndTasks.EnableDocking(CBRS_ALIGN_ANY);
+    DockPane(&m_wndTasks);
+    return 0;
+  }
+  DECLARE_MESSAGE_MAP()
+};
+
+BEGIN_MESSAGE_MAP(CPaneFrame, CFrameWndEx)
+  ON_WM_CREATE()
+END_MESSAGE_MAP()
+
+// Finds a task's point in its pane: the middle of its text's start.
+static CPoint TaskPoint(CMFCTasksPane& pane, int nGroup, int nTask) {
+  CRect r = pane.GetTask(nGroup, nTask)->m_rect;
+  return CPoint(r.left + 4, r.CenterPoint().y);
+}
+
+static void TestCaptionBar(CPaneFrame* pFrame) {
+  CMFCCaptionBar& bar = pFrame->m_wndCaption;
+  CHECK(bar.IsMessageBarMode());
+  CHECK(bar.GetText() == _T("The document is read-only."));
+  CRect rectBar;
+  bar.GetClientRect(rectBar);
+  TestLog("caption bar %dx%d", rectBar.Width(), rectBar.Height());
+  CHECK(rectBar.Height() >= 16 && rectBar.Width() > 300);
+  // The icon, the text and the button all go at the left, in that order.
+  CRect rImg = bar.GetImageRect(), rText = bar.GetTextRect(), rBtn = bar.GetButtonRect();
+  TestLog("image %d..%d text %d..%d button %d..%d close %d", rImg.left, rImg.right, rText.left, rText.right,
+          rBtn.left, rBtn.right, bar.GetCloseButtonRect().left);
+  CHECK(!rImg.IsRectEmpty() && !rText.IsRectEmpty() && !rBtn.IsRectEmpty());
+  CHECK(rImg.right <= rText.left + 1);
+  CHECK(!bar.GetCloseButtonRect().IsRectEmpty());
+  CHECK(bar.GetCloseButtonRect().left >= rText.right - 1);
+  TestSaveWindowBitmap(bar.m_hWnd, _T("fpwidgettest-captionbar.bmp"));
+
+  // The button sends its command to the frame.
+  int nCmds = pFrame->m_nCmds;
+  TestClick(&bar, rBtn.CenterPoint());
+  CHECK(pFrame->m_nCmds == nCmds + 1 && pFrame->m_nLastCmd == ID_CAPTION_BUTTON);
+  // A disabled button does nothing.
+  bar.EnableButton(FALSE);
+  TestClick(&bar, rBtn.CenterPoint());
+  CHECK(pFrame->m_nCmds == nCmds + 1);
+  bar.EnableButton(TRUE);
+
+  // The close button hides the bar, and the frame gives its place away.
+  CRect rectView;
+  pFrame->GetClientRect(rectView);
+  TestClick(&bar, bar.GetCloseButtonRect().CenterPoint());
+  TestPump();
+  CHECK(!bar.IsWindowVisible());
+  bar.ShowPane(TRUE, FALSE, FALSE);
+  pFrame->RecalcLayout();
+  TestPump();
+  CHECK(bar.IsWindowVisible());
+}
+
+static void TestTasksPane(CPaneFrame* pFrame) {
+  CMFCTasksPane& pane = pFrame->m_wndTasks;
+  int g0 = pane.AddGroup(_T("File tasks"), FALSE, TRUE);
+  pane.AddTask(g0, _T("Open a file"), -1, ID_TASK_OPEN);
+  pane.AddTask(g0, _T("Save"), -1, ID_TASK_SAVE);
+  pane.AddSeparator(g0);
+  pane.AddTask(g0, _T("Hidden task"), -1, ID_TASK_HIDDEN);
+  pane.AddLabel(g0, _T("A label"), -1, TRUE);
+  int g1 = pane.AddGroup(_T("Details"));
+  pFrame->m_wndEmbedded.Create(WS_CHILD | WS_BORDER | ES_AUTOHSCROLL, CRect(0, 0, 10, 10), &pane, 2001);
+  pFrame->m_wndEmbedded.SetFont(&afxGlobalData.fontRegular);
+  pFrame->m_wndEmbedded.SetWindowText(_T("An edit in a group"));
+  pane.AddWindow(g1, pFrame->m_wndEmbedded.m_hWnd, 24);
+  int nPage = pane.AddPage(_T("More"));
+  int g2 = pane.AddGroup(nPage, _T("Other page"));
+  pane.AddTask(g2, _T("A link on page 2"), -1, ID_TASK_LINK);
+  int g3 = pane.AddGroup(_T("Bottom group"), TRUE);
+  pane.AddTask(g3, _T("Go to page 2"), -1, ID_TASK_LINK);
+  pane.EnableNavigationToolbar(TRUE);
+  pFrame->RecalcLayout();
+  TestPump();
+
+  CHECK(pane.GetGroupCount() == 4 && pane.GetPagesCount() == 2);
+  CHECK(pane.GetTaskCount(g0) == 5);
+  int nGroup = -1, nTask = -1;
+  CHECK(pane.GetTaskLocation((UINT)ID_TASK_HIDDEN, nGroup, nTask) && nGroup == g0 && nTask == 3);
+  CHECK(pane.GetTaskLocation(pFrame->m_wndEmbedded.m_hWnd, nGroup, nTask) && nGroup == g1 && nTask == 0);
+  CHECK(pane.GetTask(g0, 2)->IsSeparator() && pane.GetTask(g0, 4)->IsLabel());
+
+  // The layout: groups top to bottom, the bottom group last, the tasks
+  // inside their group, and the window where its task is.
+  CMFCTasksPaneTaskGroup* p0 = pane.GetTaskGroup(g0);
+  CMFCTasksPaneTaskGroup* p1 = pane.GetTaskGroup(g1);
+  CMFCTasksPaneTaskGroup* p3 = pane.GetTaskGroup(g3);
+  TestLog("groups: %d..%d, %d..%d, bottom %d", p0->m_rect.top, p0->m_rectGroup.bottom, p1->m_rect.top,
+          p1->m_rectGroup.bottom, p3->m_rect.top);
+  CHECK(p0->m_rect.top >= 24);
+  CHECK(p0->m_rectGroup.top == p0->m_rect.bottom && p1->m_rect.top > p0->m_rectGroup.bottom);
+  CHECK(p3->m_rect.top > p1->m_rectGroup.bottom);
+  CHECK(pane.GetTaskGroup(g2)->m_rect.IsRectEmpty());
+  CHECK(p0->m_rectGroup.PtInRect(pane.GetTask(g0, 1)->m_rect.CenterPoint()));
+  CRect rEdit;
+  pFrame->m_wndEmbedded.GetWindowRect(rEdit);
+  pane.ScreenToClient(rEdit);
+  CHECK(pFrame->m_wndEmbedded.IsWindowVisible() && rEdit == pane.GetTask(g1, 0)->m_rect);
+
+  // The command handlers: save goes gray and takes a new name.
+  pane.OnUpdateCmdUI(pFrame, TRUE);
+  CHECK(!pane.GetTask(g0, 1)->m_bEnabled && pane.GetTask(g0, 1)->m_strName == _T("Save the file"));
+  CHECK(pane.GetTask(g0, 0)->m_bEnabled);
+  TestPump();
+  TestSaveWindowBitmap(pane.m_hWnd, _T("fpwidgettest-taskspane.bmp"));
+
+  // A click on a task sends its command; a disabled one does nothing.
+  int nCmds = pFrame->m_nCmds;
+  CHECK(pane.TaskHitTest(TaskPoint(pane, g0, 0)) == pane.GetTask(g0, 0));
+  TestClick(&pane, TaskPoint(pane, g0, 0));
+  CHECK(pFrame->m_nCmds == nCmds + 1 && pFrame->m_nLastCmd == ID_TASK_OPEN);
+  TestClick(&pane, TaskPoint(pane, g0, 1));
+  CHECK(pFrame->m_nCmds == nCmds + 1);
+  // A label is not a link.
+  CHECK(pane.TaskHitTest(TaskPoint(pane, g0, 4)) == NULL);
+
+  // Hide a task: the ones under it move up.
+  int yLabel = pane.GetTask(g0, 4)->m_rect.top;
+  pane.ShowTask(g0, 3, FALSE);
+  CHECK(pane.GetTask(g0, 3)->m_rect.IsRectEmpty() && pane.GetTask(g0, 4)->m_rect.top < yLabel);
+  pane.ShowTaskByCmdId(ID_TASK_HIDDEN, TRUE);
+  CHECK(pane.GetTask(g0, 4)->m_rect.top == yLabel);
+
+  // A click on a caption collapses the group and hides its window.
+  CHECK(pane.GroupCaptionHitTest(p1->m_rect.CenterPoint()) == p1);
+  TestClick(&pane, p1->m_rect.CenterPoint());
+  CHECK(p1->m_bIsCollapsed && !pFrame->m_wndEmbedded.IsWindowVisible());
+  CHECK(p3->m_rect.top < p1->m_rect.bottom + 30);
+  TestClick(&pane, p1->m_rect.CenterPoint());
+  CHECK(!p1->m_bIsCollapsed && pFrame->m_wndEmbedded.IsWindowVisible());
+
+  // The pages and the history: page 2, back, forward, home.
+  pane.SetActivePage(nPage);
+  CHECK(pane.GetActivePage() == nPage && !pane.GetTaskGroup(g2)->m_rect.IsRectEmpty());
+  CHECK(p0->m_rect.IsRectEmpty() && !pFrame->m_wndEmbedded.IsWindowVisible());
+  CString strCaption;
+  pane.GetWindowText(strCaption);
+  CHECK(strCaption == _T("More"));
+  CStringList lst;
+  pane.GetPreviousPages(lst);
+  CHECK(lst.GetCount() == 1);
+  TestClick(&pane, pane.GetNavigationButtonRect(0).CenterPoint());
+  CHECK(pane.GetActivePage() == 0);
+  pane.GetNextPages(lst);
+  CHECK(lst.GetCount() == 1 && lst.GetHead() == _T("More"));
+  TestClick(&pane, pane.GetNavigationButtonRect(1).CenterPoint());
+  CHECK(pane.GetActivePage() == nPage);
+  TestClick(&pane, pane.GetNavigationButtonRect(2).CenterPoint());
+  CHECK(pane.GetActivePage() == 0);
+  pane.GetWindowText(strCaption);
+  CHECK(strCaption == _T("Tasks"));
+
+  // Scroll buttons when the groups do not fit: add tasks.
+  CHECK(pane.GetScrollButtonRect(1).IsRectEmpty());
+  for (int i = 0; i < 12; i++) pane.AddTask(g1, _T("Filler task"), -1, ID_TASK_OPEN);
+  CHECK(pane.GetScrollButtonRect(1).IsRectEmpty() == FALSE);
+  CHECK(pane.GetScrollButtonRect(0).IsRectEmpty());
+  int yTop = p0->m_rect.top;
+  TestClick(&pane, pane.GetScrollButtonRect(1).CenterPoint());
+  CHECK(pane.GetScrollOffset() > 0 && p0->m_rect.top < yTop);
+  CHECK(!pane.GetScrollButtonRect(0).IsRectEmpty());
+  pane.SendMessage(WM_MOUSEWHEEL, MAKEWPARAM(0, WHEEL_DELTA), 0);
+  CHECK(pane.GetScrollOffset() == 0 && p0->m_rect.top == yTop);
+  TestSaveWindowBitmap(pane.m_hWnd, _T("fpwidgettest-taskspane-scroll.bmp"));
+  pane.RemoveAllTasks(g1);
+  CHECK(pane.GetScrollButtonRect(1).IsRectEmpty());
+
+  // Remove the second page: its group goes too.
+  pane.RemovePage(nPage);
+  CHECK(pane.GetPagesCount() == 1 && pane.GetGroupCount() == 3);
+  pane.RemoveGroup(pane.GetGroupCount() - 1);
+  CHECK(pane.GetGroupCount() == 2);
+}
+
+// An alert whose link sends a command to the host.
+static void TestDesktopAlert(CHostWnd* pHost) {
+  CMFCDesktopAlertWndInfo info;
+  info.m_hIcon = ::LoadIcon(NULL, IDI_INFORMATION);
+  info.m_strText = _T("You have a new message.");
+  info.m_strURL = _T("Open the message");
+  info.m_nURLCmdID = ID_ALERT_LINK;
+  CMFCDesktopAlertWnd* pAlert = new CMFCDesktopAlertWnd;
+  pAlert->SetAnimationType(CMFCPopupMenu::NO_ANIMATION);
+  pAlert->SetAutoCloseTime(0);
+  CHECK(pAlert->Create(pHost, info));
+  pAlert->SetWindowText(_T("Mail"));
+  TestPump();
+  HWND hAlert = pAlert->m_hWnd;
+  CHECK(::IsWindowVisible(hAlert));
+  // At the bottom right of the work area.
+  CRect rect, rectWork;
+  pAlert->GetWindowRect(rect);
+  ::SystemParametersInfo(SPI_GETWORKAREA, 0, &rectWork, 0);
+  if (rectWork.IsRectEmpty()) rectWork.SetRect(0, 0, ::GetSystemMetrics(SM_CXSCREEN), ::GetSystemMetrics(SM_CYSCREEN));
+  TestLog("alert %d,%d %dx%d", rect.left, rect.top, rect.Width(), rect.Height());
+  CHECK(Near(rect.right, rectWork.right - 4, 2) && Near(rect.bottom, rectWork.bottom - 4, 2));
+  CHECK(pAlert->GetDialog() != NULL && pAlert->GetDialog()->GetSafeHwnd() != NULL);
+  CHECK(!pAlert->GetCloseButtonRect().IsRectEmpty() && pAlert->GetMenuButtonRect().IsRectEmpty());
+  TestSaveWindowBitmap(pAlert->m_hWnd, _T("fpwidgettest-alert.bmp"));
+
+  // The link sends its command to the owner, and closes the alert.
+  pHost->m_nLastCmd = 0;
+  // The link is the dialog's only button.
+  HWND hLink = NULL;
+  for (HWND h = ::GetWindow(pAlert->GetDialog()->m_hWnd, GW_CHILD); h != NULL; h = ::GetWindow(h, GW_HWNDNEXT))
+    if (CWnd::FromHandlePermanent(h) != NULL && CWnd::FromHandlePermanent(h)->IsKindOf(RUNTIME_CLASS(CMFCLinkCtrl)))
+      hLink = h;
+  CHECK(hLink != NULL);
+  pAlert->GetDialog()->SendMessage(WM_COMMAND, MAKEWPARAM(::GetDlgCtrlID(hLink), BN_CLICKED), (LPARAM)hLink);
+  TestPump();
+  CHECK(pHost->m_nLastCmd == ID_ALERT_LINK);
+  CHECK(!::IsWindow(hAlert));
+
+  // A second alert opens where the last one was; its close button closes it.
+  pAlert = new CMFCDesktopAlertWnd;
+  pAlert->SetAnimationType(CMFCPopupMenu::NO_ANIMATION);
+  pAlert->SetAutoCloseTime(0);
+  CHECK(pAlert->Create(pHost, info));
+  hAlert = pAlert->m_hWnd;
+  CRect rect2;
+  pAlert->GetWindowRect(rect2);
+  CHECK(rect2.TopLeft() == rect.TopLeft());
+  TestClick(pAlert, pAlert->GetCloseButtonRect().CenterPoint());
+  TestPump();
+  CHECK(!::IsWindow(hAlert));
+
+  // A fading alert that closes by itself.
+  pAlert = new CMFCDesktopAlertWnd;
+  pAlert->SetAnimationType(CMFCPopupMenu::FADE);
+  pAlert->SetAnimationSpeed(80);
+  pAlert->SetAutoCloseTime(300);
+  CHECK(pAlert->Create(pHost, info, NULL, CPoint(20, 20)));
+  hAlert = pAlert->m_hWnd;
+  pAlert->GetWindowRect(rect);
+  CHECK(rect.TopLeft() == CPoint(20, 20));
+  DWORD dwStart = ::GetTickCount();
+  while (::IsWindow(hAlert) && ::GetTickCount() - dwStart < 3000) {
+    TestPump();
+    ::Sleep(10);
+  }
+  CHECK(!::IsWindow(hAlert));
+}
+
+// ---------------------------------------------------------------------
 
 class CTestApp : public CWinAppEx {
 public:
@@ -327,6 +626,21 @@ public:
     TestColorButton(pHost);
     TestColorPicker(pHost);
     TestColorDialog(pHost);
+    TestDesktopAlert(pHost);
+
+    CPaneFrame* pFrame = new CPaneFrame;
+    if (!pFrame->Create(NULL, _T("fpwidgettest panes"), WS_OVERLAPPEDWINDOW, CRect(0, 0, 640, 480))) {
+      TestLog("Create of the pane frame failed");
+      g_nFailures++;
+    } else {
+      pFrame->ShowWindow(SW_SHOW);
+      pFrame->UpdateWindow();
+      pFrame->RecalcLayout();
+      TestPump();
+      TestCaptionBar(pFrame);
+      TestTasksPane(pFrame);
+      pFrame->DestroyWindow();
+    }
 
     pHost->DestroyWindow();
     m_pMainWnd = NULL;
