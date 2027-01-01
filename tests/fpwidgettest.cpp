@@ -3,7 +3,7 @@
 // CMFCColorButton, CMFCColorPickerCtrl, CMFCColorDialog), and the panes,
 // dialogs and views that the other parts of this file test: the caption
 // bar, the desktop alert, the tasks pane, the controls of toolbar
-// buttons and the Outlook bar.
+// buttons, the Outlook bar and CMFCPropertySheet in each look.
 #include <afxwinappex.h>
 #include <afxcontrolbars.h>
 #include "testutil.h"
@@ -326,6 +326,9 @@ static void TestColorDialog(CHostWnd* pHost) {
 #define ID_OB_INBOX 32840
 #define ID_OB_SENT 32841
 #define ID_OB_MORE 32842
+#define IDD_PAGE_GENERAL 201
+#define IDD_PAGE_VIEW 202
+#define IDD_PAGE_EDIT 203
 
 class CPaneFrame : public CFrameWndEx {
 public:
@@ -832,6 +835,148 @@ static void TestOutlookBar() {
   pFrame->DestroyWindow();
 }
 
+// ---------------------------------------------------------------------
+// CMFCPropertySheet in each look. The sheet checks itself from a timer,
+// then closes.
+
+class CTestSheet : public CMFCPropertySheet {
+public:
+  CMFCPropertyPage m_page1, m_page2, m_page3;
+  LPCTSTR m_pszShot;
+  BOOL m_bChecked;
+  CTestSheet(PropSheetLook look, LPCTSTR pszShot, int nHeader = 0)
+      : CMFCPropertySheet(_T("Options")), m_page1(IDD_PAGE_GENERAL), m_page2(IDD_PAGE_VIEW), m_page3(IDD_PAGE_EDIT),
+        m_pszShot(pszShot), m_bChecked(FALSE) {
+    SetLook(look, 110);
+    if (nHeader > 0) EnablePageHeader(nHeader);
+    if (look == PropSheetLook_Tree) {
+      CMFCPropertySheetCategoryInfo* pApp = AddTreeCategory(_T("Program"));
+      CMFCPropertySheetCategoryInfo* pDoc = AddTreeCategory(_T("Documents"));
+      AddPageToTree(pApp, &m_page1);
+      AddPageToTree(pApp, &m_page2);
+      AddPageToTree(pDoc, &m_page3);
+    } else {
+      AddPage(&m_page1);
+      AddPage(&m_page2);
+      AddPage(&m_page3);
+    }
+  }
+  virtual BOOL OnInitDialog() {
+    BOOL b = CMFCPropertySheet::OnInitDialog();
+    SetTimer(1, 200, NULL);
+    return b;
+  }
+  // The page is where the sheet wants it.
+  BOOL PageInPlace() {
+    CRect r;
+    GetActivePage()->GetWindowRect(r);
+    ScreenToClient(r);
+    return r == m_rectPage;
+  }
+  void Check() {
+    CRect rectPage = m_rectPage;
+    TestLog("sheet look %d: page %d,%d %dx%d", (int)m_look, rectPage.left, rectPage.top, rectPage.Width(),
+            rectPage.Height());
+    CHECK(GetActiveIndex() == 0);
+    switch (m_look) {
+      case PropSheetLook_Tabs:
+        CHECK(GetTabControl()->IsWindowVisible() && !m_rectHeader.IsRectEmpty());
+        CHECK(PageInPlace() && m_rectPage.top >= m_rectHeader.bottom);
+        SetActivePage(1);
+        CHECK(GetActiveIndex() == 1 && PageInPlace());
+        break;
+      case PropSheetLook_List: {
+        CHECK(!GetTabControl()->IsWindowVisible());
+        CHECK(m_wndList.IsWindowVisible() && m_wndList.GetCount() == 3 && m_wndList.GetCurSel() == 0);
+        CString str;
+        m_wndList.GetText(2, str);
+        CHECK(str == _T("Editing"));
+        CRect rList;
+        m_wndList.GetWindowRect(rList);
+        ScreenToClient(rList);
+        CHECK(rList.right < m_rectPage.left && PageInPlace());
+        m_wndList.SetCurSel(2);
+        SendMessage(WM_COMMAND, MAKEWPARAM(0x7F01, LBN_SELCHANGE), (LPARAM)m_wndList.m_hWnd);
+        CHECK(GetActiveIndex() == 2 && PageInPlace());
+        SetActivePage(1);
+        CHECK(m_wndList.GetCurSel() == 1 && PageInPlace());
+        break;
+      }
+      case PropSheetLook_Tree: {
+        CHECK(m_wndTree.IsWindowVisible() && m_wndTree.GetCount() == 5);
+        HTREEITEM hDoc = m_wndTree.GetNextSiblingItem(m_wndTree.GetRootItem());
+        HTREEITEM hPage1 = m_wndTree.GetChildItem(m_wndTree.GetRootItem());
+        HTREEITEM hPage2 = m_wndTree.GetNextSiblingItem(hPage1);
+        CHECK(m_wndTree.GetItemText(hPage2) == _T("View"));
+        CHECK(hDoc != NULL && m_wndTree.GetItemText(hDoc) == _T("Documents"));
+        CHECK(m_wndTree.GetSelectedItem() == hPage1);
+        // A category picks its first page.
+        m_wndTree.SelectItem(hDoc);
+        CHECK(GetActiveIndex() == 2 && PageInPlace());
+        m_wndTree.SelectItem(hPage2);
+        CHECK(GetActiveIndex() == 1 && PageInPlace());
+        SetActivePage(0);
+        CHECK(m_wndTree.GetSelectedItem() == hPage1);
+        break;
+      }
+      case PropSheetLook_OutlookBar: {
+        CHECK(m_pWndOutlook != NULL && m_pWndOutlook->IsWindowVisible() && m_pWndOutlook->GetCount() == 3);
+        CHECK(m_pWndOutlook->GetButton(0)->m_nStyle & TBBS_CHECKED);
+        CRect rButton;
+        m_pWndOutlook->GetItemRect(2, rButton);
+        TestClick(m_pWndOutlook, rButton.CenterPoint());
+        CHECK(GetActiveIndex() == 2 && PageInPlace());
+        CHECK((m_pWndOutlook->GetButton(2)->m_nStyle & TBBS_CHECKED) && !(m_pWndOutlook->GetButton(0)->m_nStyle & TBBS_CHECKED));
+        break;
+      }
+      case PropSheetLook_OneNoteTabs: {
+        CHECK(m_wndTab.IsWindowVisible() && m_wndTab.GetTabsNum() == 3 && m_wndTab.GetActiveTab() == 0);
+        CRect rTabs;
+        m_wndTab.GetWindowRect(rTabs);
+        ScreenToClient(rTabs);
+        CHECK(rTabs.bottom <= m_rectPage.top && PageInPlace());
+        m_wndTab.SetActiveTab(2);
+        CHECK(GetActiveIndex() == 2 && PageInPlace());
+        SetActivePage(1);
+        CHECK(m_wndTab.GetActiveTab() == 1);
+        break;
+      }
+    }
+    SetActivePage(0);
+    TestPump();
+    TestSaveWindowBitmap(m_hWnd, m_pszShot);
+    m_bChecked = TRUE;
+  }
+  virtual LRESULT WindowProc(UINT message, WPARAM wParam, LPARAM lParam) {
+    if (message == WM_TIMER && wParam == 1) {
+      KillTimer(1);
+      Check();
+      PressButton(PSBTN_CANCEL);
+      return 0;
+    }
+    return CMFCPropertySheet::WindowProc(message, wParam, lParam);
+  }
+};
+
+static void TestPropertySheets() {
+  struct {
+    CMFCPropertySheet::PropSheetLook look;
+    LPCTSTR pszShot;
+    int nHeader;
+  } looks[] = {
+      {CMFCPropertySheet::PropSheetLook_Tabs, _T("fpwidgettest-sheet-tabs.bmp"), 30},
+      {CMFCPropertySheet::PropSheetLook_List, _T("fpwidgettest-sheet-list.bmp"), 0},
+      {CMFCPropertySheet::PropSheetLook_Tree, _T("fpwidgettest-sheet-tree.bmp"), 30},
+      {CMFCPropertySheet::PropSheetLook_OutlookBar, _T("fpwidgettest-sheet-outlook.bmp"), 0},
+      {CMFCPropertySheet::PropSheetLook_OneNoteTabs, _T("fpwidgettest-sheet-onenote.bmp"), 0},
+  };
+  for (auto& l : looks) {
+    CTestSheet sheet(l.look, l.pszShot, l.nHeader);
+    sheet.DoModal();
+    CHECK(sheet.m_bChecked);
+  }
+}
+
 // An alert whose link sends a command to the host.
 static void TestDesktopAlert(CHostWnd* pHost) {
   CMFCDesktopAlertWndInfo info;
@@ -941,6 +1086,7 @@ public:
       pFrame->DestroyWindow();
     }
     TestOutlookBar();
+    TestPropertySheets();
 
     pHost->DestroyWindow();
     m_pMainWnd = NULL;

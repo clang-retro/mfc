@@ -1,0 +1,35 @@
+// fpwidgettest.rc - the property pages of fpwidgettest.
+#include <windows.h>
+#include <afxres.h>
+
+#define IDD_PAGE_GENERAL 201
+#define IDD_PAGE_VIEW 202
+#define IDD_PAGE_EDIT 203
+
+IDD_PAGE_GENERAL DIALOGEX 0, 0, 180, 100
+STYLE DS_SETFONT | WS_CHILD | WS_CAPTION
+CAPTION "General"
+FONT 8, "MS Shell Dlg"
+BEGIN
+  LTEXT "Name:", -1, 7, 9, 40, 8
+  EDITTEXT 1001, 50, 7, 120, 14, ES_AUTOHSCROLL
+  AUTOCHECKBOX "Start with the system", 1002, 7, 30, 120, 10
+END
+
+IDD_PAGE_VIEW DIALOGEX 0, 0, 180, 100
+STYLE DS_SETFONT | WS_CHILD | WS_CAPTION
+CAPTION "View"
+FONT 8, "MS Shell Dlg"
+BEGIN
+  AUTOCHECKBOX "Show the status bar", 1003, 7, 7, 120, 10
+  AUTOCHECKBOX "Show the toolbar", 1004, 7, 22, 120, 10
+END
+
+IDD_PAGE_EDIT DIALOGEX 0, 0, 180, 100
+STYLE DS_SETFONT | WS_CHILD | WS_CAPTION
+CAPTION "Editing"
+FONT 8, "MS Shell Dlg"
+BEGIN
+  LTEXT "Tab size:", -1, 7, 9, 40, 8
+  EDITTEXT 1005, 50, 7, 30, 14, ES_NUMBER
+END
