@@ -482,7 +482,11 @@ Refer to [Byte order](byte-order.md) for the rules that the tests check.
   and docking at a drop: the smart docking markers (an outer edge, the
   center of a pane to make tabs, an arm of the center guide, a real drag
   with the move messages) and, without the markers, a drop near an edge.
-  Then CMFCReBar with two toolbars in its bands (the layout, a command
+  Then the dock sites and rows (the side of each pane, the row's offset,
+  depth and panes, a pane at a point), and the layout in the registry:
+  the test saves it, moves the panes, loads it, and checks that each
+  pane is on its side again with its size, and that a floating pane
+  floats at the same place. Then CMFCReBar with two toolbars in its bands (the layout, a command
   from a band, the vertical alignment) and CMFCDropDownToolBar (the
   button's command, the toolbar dropped down under its arrow, Escape,
   and a command picked from it). Then the Customize window: its

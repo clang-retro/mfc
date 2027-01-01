@@ -194,8 +194,26 @@
 * CMFCColorBar derives from CPane, not from CMFCPopupMenuBar. It is a
   pane in a frame, or the content of the color button's popup.
 * The docking manager keeps the docked panes in one list, with a flag
-  that puts a pane on the row of the pane before it. It does not make
-  CDockSite, CDockingPanesRow or CPaneContainer objects.
+  that puts a pane on the row of the pane before it. At each layout it
+  makes a CDockSite for each side and a CDockingPanesRow for each row
+  from that list. These objects tell where the panes are, but they are
+  not windows, and a change to them does not move a pane. Keep a row
+  only until the next layout.
+* A pane's divider is its own resizing edge, in its nonclient area.
+  There is no CPaneDivider window, and there are no CPaneContainer or
+  CPaneContainerManager objects. Panes docked beside each other share
+  their row; a pane docked on another pane goes in a row of its own, or
+  on a tab (CTabbedPane).
+* A CPaneFrameWnd holds one pane. CMultiPaneFrameWnd is the same class:
+  to float panes together, put them on the tabs of a CTabbedPane.
+* CDockingManager::SaveState and LoadState keep the layout in one
+  binary registry value, PanesLayout, under the key
+  DockingManager-ID of the profile. For each pane with an ID the
+  value holds its side, its row, its size, where it floats, whether it
+  is auto-hidden, and whether it shows. A tab of a tabbed pane keeps its
+  place. A pane that the program no longer makes is not restored, and a
+  new pane stays where the program put it. The value is not the same as
+  the MFC value, so the two do not read each other's layout.
 * The smart docking markers are drawn shapes, not bitmaps. The
   highlighter is a layered translucent window, or a frame of the target
   shape where layered windows are not there.

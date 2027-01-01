@@ -271,7 +271,10 @@
   in a docking pane. Smart docking (CSmartDockingManager and its guides)
   shows markers while a pane moves, and the pane docks at the marker
   where it is dropped; without it, a pane dropped near an edge of the
-  frame docks at that edge. An auto-hidden pane shows as a
+  frame docks at that edge. CDockSite and CDockingPanesRow tell which
+  panes are docked on each side and in each row. CWinAppEx::SaveState
+  and LoadState keep the layout of the panes in the registry
+  (CDockingManager::SaveState and LoadState). An auto-hidden pane shows as a
   CMFCAutoHideButton on its side of the frame: the mouse over the button
   slides the pane out. CMFCReBar is a rebar control as a pane, with
   toolbars and other windows in its bands. A CMFCDropDownToolBarButton
