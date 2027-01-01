@@ -24,6 +24,10 @@
 #include <afxcolormenubutton.h>
 #include <afxcolorpickerctrl.h>
 #include <afxcolordialog.h>
+#include <afxcaptionbar.h>
+#include <afxdesktopalertdialog.h>
+#include <afxdesktopalertwnd.h>
+#include <afxtaskspane.h>
 #include <afxeditbrowsectrl.h>
 #include <afxmaskededit.h>
 #include <afxfontcombobox.h>
