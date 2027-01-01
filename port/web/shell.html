@@ -8,6 +8,11 @@
   fonts.js, when it is beside the page, loads the font package that
   `make web-fonts` makes. Without it, text uses the built-in bitmap font.
 
+  The program's home folder (/home/web_user: its documents and its
+  registry) is kept in the browser's IndexedDB, so its files are there
+  again when the page loads again. Set Module.persistentFolder to another
+  folder, or to null to keep no files.
+
   Part of clang-retro MFC, an independent implementation of the MFC API.
   SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 -->
@@ -76,9 +81,53 @@ function sendMouse(e) {
   Module._web_mouse(x, y, e.buttons, mods(e));
 }
 
+// Keeps a folder of the program's file system in IndexedDB. The files are
+// read before the program starts. A change (a file written and closed, a
+// file made, renamed or deleted) is written back half a second later, and
+// when the page is hidden or closed.
+function keepFolder(m, folder) {
+  const FS = m.FS;
+  FS.mkdirTree(folder);
+  FS.mount(m.IDBFS, {}, folder);
+  FS.chdir(folder);
+  let timer = 0, saving = false, again = false;
+  const save = () => {
+    timer = 0;
+    if (saving) { again = true; return; }
+    saving = true;
+    FS.syncfs(false, err => {
+      saving = false;
+      if (err) console.error('The files were not saved: ' + err);
+      if (again) { again = false; save(); }
+    });
+  };
+  const changed = () => { if (!timer) timer = setTimeout(save, 500); };
+  // The program's file calls run on this thread (PROXY_TO_PTHREAD).
+  const close = FS.close;
+  FS.close = stream => {
+    if (stream.path && stream.path.startsWith(folder) && (stream.flags & 3)) changed();  // O_WRONLY, O_RDWR
+    return close(stream);
+  };
+  for (const name of ['mkdir', 'rename', 'rmdir', 'unlink', 'truncate', 'symlink']) {
+    const f = FS[name];
+    FS[name] = (...args) => { const r = f(...args); changed(); return r; };
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+  window.addEventListener('pagehide', save);
+  m.addRunDependency('keepFolder');
+  FS.syncfs(true, err => {
+    if (err) console.error('The saved files were not read: ' + err);
+    m.removeRunDependency('keepFolder');
+  });
+}
+
 let titleBuf = 0;
 var Module = {
-  preRun: [m => { m.ENV.WINPORT_SCREEN = canvas.width + 'x' + canvas.height; }],
+  persistentFolder: '/home/web_user',
+  preRun: [m => {
+    m.ENV.WINPORT_SCREEN = canvas.width + 'x' + canvas.height;
+    if (m.persistentFolder) keepFolder(m, m.persistentFolder);
+  }],
   // The program's name (argv[0]), as the name of its .exe on Windows: the
   // name of the script that the runtime is in, without ".js".
   get thisProgram() {

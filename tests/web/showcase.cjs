@@ -78,10 +78,18 @@ async function waitTitle(page, want, ms) {
     await waitTitle(page, 'Hello from the web', 10000);
     await page.waitForTimeout(300);
     await shot('5-after');
+    console.log('the title changed through the modal dialog');
+    // The sample keeps the title in the registry, which the page keeps in
+    // IndexedDB: after a reload, the main window has it again.
+    await page.waitForTimeout(1500);
+    await page.reload();
+    await waitTitle(page, 'Hello from the web', 60000);
+    await page.waitForTimeout(500);
+    await shot('6-reloaded');
+    console.log('the title stayed after the page loaded again');
     if (fs.existsSync(path.join(pageDir, 'fonts.data')) && !fontsLoaded) throw new Error('fonts.data did not load');
     if (errors.length) throw new Error('errors on the page:\n' + errors.join('\n'));
     ok = true;
-    console.log('the title changed through the modal dialog');
   } catch (e) {
     console.log(`FAIL: ${e.message}`);
     for (const m of errors) console.log(`page: ${m}`);
