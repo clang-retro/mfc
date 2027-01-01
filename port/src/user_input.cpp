@@ -188,6 +188,7 @@ void WindowDestroyed(Window* w) {
   for (Window* t : TopLevels())
     if (t->lastActive == h) t->lastActive = NULL;
   ForgetWindowMessages(w);
+  ForgetWindowGestures(h);
 }
 
 // Mouse input: x and y are in the top-level window's surface.

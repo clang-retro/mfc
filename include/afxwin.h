@@ -25,9 +25,6 @@
 #include <ocidl.h>
 #include <shobjidl.h>
 #endif
-// The Windows 7 taskbar button (MFC 10). The SDK declares ITaskbarList3
-// and its progress flags only for NTDDI_VERSION >= Windows 7 in some
-// versions; the frame needs just the interface's name and the flags.
 // The restart manager (MFC 10): what CWinApp::m_dwRestartManagerSupportFlags
 // can hold, and the recovery callback's type (the SDK's, from Vista).
 #define AFX_RESTART_MANAGER_SUPPORT_RESTART 0x01
@@ -51,6 +48,131 @@
 typedef DWORD(WINAPI* APPLICATION_RECOVERY_CALLBACK)(PVOID pvParameter);
 class CDataRecoveryHandler;
 
+#ifndef _AFX_WIN16
+// Gestures and touch input (MFC 10, Windows 7). An SDK older than
+// Windows 7 does not declare them; the library calls the functions
+// through user32.dll's exports, so they cost nothing before Windows 7.
+#ifndef WM_GESTURE
+#define WM_GESTURE 0x0119
+#define WM_GESTURENOTIFY 0x011A
+#endif
+#ifndef WM_TOUCH
+#define WM_TOUCH 0x0240
+#endif
+#ifndef WM_TABLET_QUERYSYSTEMGESTURESTATUS
+#define WM_TABLET_QUERYSYSTEMGESTURESTATUS 0x02CC
+#endif
+#ifndef GID_BEGIN
+DECLARE_HANDLE(HGESTUREINFO);
+#define GID_BEGIN 1
+#define GID_END 2
+#define GID_ZOOM 3
+#define GID_PAN 4
+#define GID_ROTATE 5
+#define GID_TWOFINGERTAP 6
+#define GID_PRESSANDTAP 7
+#define GF_BEGIN 0x00000001
+#define GF_INERTIA 0x00000002
+#define GF_END 0x00000004
+#define GC_ALLGESTURES 0x00000001
+#define GC_ZOOM 0x00000001
+#define GC_PAN 0x00000001
+#define GC_PAN_WITH_SINGLE_FINGER_VERTICALLY 0x00000002
+#define GC_PAN_WITH_SINGLE_FINGER_HORIZONTALLY 0x00000004
+#define GC_PAN_WITH_GUTTER 0x00000008
+#define GC_PAN_WITH_INERTIA 0x00000010
+#define GC_ROTATE 0x00000001
+#define GC_TWOFINGERTAP 0x00000001
+#define GC_PRESSANDTAP 0x00000001
+#define GID_ROTATE_ANGLE_FROM_ARGUMENT(_arg_) ((((double)(_arg_) / 65535.0) * 4.0 * 3.14159265) - 2.0 * 3.14159265)
+typedef struct tagGESTUREINFO {
+  UINT cbSize;
+  DWORD dwFlags;
+  DWORD dwID;
+  HWND hwndTarget;
+  POINTS ptsLocation;
+  DWORD dwInstanceID;
+  DWORD dwSequenceID;
+  ULONGLONG ullArguments;
+  UINT cbExtraArgs;
+} GESTUREINFO, *PGESTUREINFO;
+typedef struct tagGESTURECONFIG {
+  DWORD dwID;
+  DWORD dwWant;
+  DWORD dwBlock;
+} GESTURECONFIG, *PGESTURECONFIG;
+#endif
+#ifndef TOUCHEVENTF_MOVE
+DECLARE_HANDLE(HTOUCHINPUT);
+#define TOUCHEVENTF_MOVE 0x0001
+#define TOUCHEVENTF_DOWN 0x0002
+#define TOUCHEVENTF_UP 0x0004
+#define TOUCHEVENTF_PRIMARY 0x0010
+#define TWF_FINETOUCH 0x00000001
+#define TWF_WANTPALM 0x00000002
+#define TOUCH_COORD_TO_PIXEL(l) ((l) / 100)
+typedef struct tagTOUCHINPUT {
+  LONG x;
+  LONG y;
+  HANDLE hSource;
+  DWORD dwID;
+  DWORD dwFlags;
+  DWORD dwMask;
+  DWORD dwTime;
+  ULONG_PTR dwExtraInfo;
+  DWORD cxContact;
+  DWORD cyContact;
+} TOUCHINPUT, *PTOUCHINPUT;
+#endif
+
+// The gestures that a window wants and blocks (CWnd::SetGestureConfig).
+// It starts with the gestures of Windows' defaults.
+class CGestureConfig : public CObject {
+  DECLARE_DYNAMIC(CGestureConfig)
+public:
+  CGestureConfig();
+  virtual ~CGestureConfig();
+
+  // Sets the wanted and blocked flags of gesture dwID (GID_ZOOM ...). FALSE
+  // for an ID that is not a gesture.
+  BOOL Modify(DWORD dwID, DWORD dwWant = GC_ALLGESTURES, DWORD dwBlock = 0);
+  // The wanted (bWant) or blocked flags of gesture dwID; 0 if not known.
+  DWORD Get(DWORD dwID, BOOL bWant = TRUE) const;
+
+  void EnableZoom(BOOL bEnable = TRUE) { _Enable(GID_ZOOM, GC_ZOOM, bEnable); }
+  void EnableRotate(BOOL bEnable = TRUE) { _Enable(GID_ROTATE, GC_ROTATE, bEnable); }
+  void EnableTwoFingerTap(BOOL bEnable = TRUE) { _Enable(GID_TWOFINGERTAP, GC_TWOFINGERTAP, bEnable); }
+  void EnablePressAndTap(BOOL bEnable = TRUE) { _Enable(GID_PRESSANDTAP, GC_PRESSANDTAP, bEnable); }
+  // Pan with the flags in dwFlags (GC_PAN_WITH_...): wanted when bEnable,
+  // else blocked.
+  void EnablePan(BOOL bEnable = TRUE,
+                 DWORD dwFlags = GC_PAN_WITH_GUTTER | GC_PAN_WITH_INERTIA);
+  BOOL IsZoomEnabled() const { return (Get(GID_ZOOM) & GC_ZOOM) != 0; }
+  BOOL IsRotateEnabled() const { return (Get(GID_ROTATE) & GC_ROTATE) != 0; }
+  BOOL IsTwoFingerTapEnabled() const { return (Get(GID_TWOFINGERTAP) & GC_TWOFINGERTAP) != 0; }
+  BOOL IsPressAndTapEnabled() const { return (Get(GID_PRESSANDTAP) & GC_PRESSANDTAP) != 0; }
+  BOOL IsPanAllEnabled() const { return (Get(GID_PAN) & GC_PAN) != 0; }
+  BOOL IsPanVerticalEnabled() const { return (Get(GID_PAN) & GC_PAN_WITH_SINGLE_FINGER_VERTICALLY) != 0; }
+  BOOL IsPanHorizontalEnabled() const { return (Get(GID_PAN) & GC_PAN_WITH_SINGLE_FINGER_HORIZONTALLY) != 0; }
+  BOOL IsPanWithGutterEnabled() const { return (Get(GID_PAN) & GC_PAN_WITH_GUTTER) != 0; }
+  BOOL IsPanWithInertiaEnabled() const { return (Get(GID_PAN) & GC_PAN_WITH_INERTIA) != 0; }
+
+  // The configuration as the system takes it: one entry per gesture.
+  PGESTURECONFIG GetConfigs() { return m_pConfigs; }
+  int GetCount() const { return m_nConfigs; }
+
+protected:
+  // Sets or clears a gesture's flag in its wanted and blocked flags.
+  void _Enable(DWORD dwID, DWORD dwFlag, BOOL bEnable);
+  GESTURECONFIG* _Find(DWORD dwID) const;
+  PGESTURECONFIG m_pConfigs;
+  int m_nConfigs;
+};
+#endif
+
+// The Windows 7 taskbar button (MFC 10). The SDK declares ITaskbarList3
+// and its progress flags only for NTDDI_VERSION >= Windows 7 in some
+// versions; the frame needs just the interface's name and the flags.
 struct ITaskbarList3;
 #if !defined(__ITaskbarList3_INTERFACE_DEFINED__)
 typedef enum TBPFLAG {
@@ -1464,6 +1586,37 @@ public:
   void ResizeDynamicLayout();
 #endif
   CMFCDynamicLayout* m_pDynamicLayout;  // the window's layout, or NULL
+
+#ifndef _AFX_WIN16
+  // Gestures and touch (MFC 10). WM_GESTURE calls the OnGesture handlers,
+  // with points in client coordinates; a handler that gives TRUE takes
+  // the gesture. WM_TOUCH calls OnTouchInputs, which calls OnTouchInput
+  // for each point. Before Windows 7 these do nothing and give FALSE.
+  BOOL SetGestureConfig(CGestureConfig* pConfig);
+  BOOL GetGestureConfig(CGestureConfig* pConfig);
+  // The gesture that the handlers are working on, or NULL.
+  const GESTUREINFO* GetCurrentGestureInfo() const;
+  BOOL RegisterTouchWindow(BOOL bRegister = TRUE, ULONG ulFlags = 0);
+  BOOL IsTouchWindow() const;
+  // lDelta: the change of the distance between the fingers.
+  virtual BOOL OnGestureZoom(CPoint ptCenter, long lDelta);
+  // ptFrom: where the pan was at the last message; ptTo: where it is.
+  virtual BOOL OnGesturePan(CPoint ptFrom, CPoint ptTo);
+  // dblAngle: the angle since the gesture began, in radians.
+  virtual BOOL OnGestureRotate(CPoint ptCenter, double dblAngle);
+  virtual BOOL OnGestureTwoFingerTap(CPoint ptCenter);
+  // lDelta: the distance between the two fingers, in x and y (LOWORD, HIWORD).
+  virtual BOOL OnGesturePressAndTap(CPoint ptPress, long lDelta);
+  virtual BOOL OnTouchInputs(UINT nInputsCount, PTOUCHINPUT pInputs);
+  // pt: the point in client coordinates.
+  virtual BOOL OnTouchInput(CPoint pt, int nInputNumber, int nInputsCount, PTOUCHINPUT pInput);
+  // The answer to WM_TABLET_QUERYSYSTEMGESTURESTATUS for a touch at ptTouch.
+  virtual ULONG GetGestureStatus(CPoint ptTouch);
+  struct _AFX_GESTURE_STATE* m_pGestureState;  // made at the first gesture
+  // WM_GESTURE and WM_TOUCH; FALSE when no handler takes the message.
+  BOOL _AfxOnGesture(WPARAM wParam, LPARAM lParam, LRESULT* pResult);
+  BOOL _AfxOnTouch(WPARAM wParam, LPARAM lParam, LRESULT* pResult);
+#endif
 
   virtual BOOL Create(LPCTSTR lpszClassName, LPCTSTR lpszWindowName, DWORD dwStyle,
                       const RECT& rect, CWnd* pParentWnd, UINT nID,

@@ -236,3 +236,7 @@
   IsOwnerDrawCaption gives TRUE (CMFCVisualManagerOffice2007). It does
   not use the desktop window manager's glass. The caption has no
   context category names.
+* The portable layer does not make gestures or touches from a touch
+  screen. A program or a test sends them with WinportSendGesture and
+  WinportSendTouch. CWnd::OnGestureRotate gets the angle from the
+  start of the gesture, as Windows gives it.

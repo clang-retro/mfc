@@ -237,6 +237,10 @@ typedef int(CALLBACK* EDITWORDBREAKPROCW)(LPWSTR, int, int, int);
 #define WM_MOUSEHOVER 0x02A1
 #define WM_NCMOUSELEAVE 0x02A2
 #define WM_MOUSELEAVE 0x02A3
+#define WM_GESTURE 0x0119
+#define WM_GESTURENOTIFY 0x011A
+#define WM_TOUCH 0x0240
+#define WM_TABLET_QUERYSYSTEMGESTURESTATUS 0x02CC
 #define WM_DPICHANGED 0x02E0
 #define WM_DPICHANGED_BEFOREPARENT 0x02E2
 #define WM_DPICHANGED_AFTERPARENT 0x02E3
@@ -3179,6 +3183,106 @@ int WINAPI wvsprintfW(LPWSTR, LPCWSTR, va_list);
 #define IsCharLower __WINPORT_AW(IsCharLower)
 #define wsprintf __WINPORT_AW(wsprintf)
 #define wvsprintf __WINPORT_AW(wvsprintf)
+
+// Gestures and touch input (Windows 7). A backend that gets a gesture or
+// touch points from the system sends them with WinportSendGesture and
+// WinportSendTouch, which make the handles that WM_GESTURE and WM_TOUCH
+// carry.
+DECLARE_HANDLE(HGESTUREINFO);
+DECLARE_HANDLE(HTOUCHINPUT);
+#define GID_BEGIN 1
+#define GID_END 2
+#define GID_ZOOM 3
+#define GID_PAN 4
+#define GID_ROTATE 5
+#define GID_TWOFINGERTAP 6
+#define GID_PRESSANDTAP 7
+#define GID_ROLLOVER GID_PRESSANDTAP
+#define GF_BEGIN 0x00000001
+#define GF_INERTIA 0x00000002
+#define GF_END 0x00000004
+#define GC_ALLGESTURES 0x00000001
+#define GC_ZOOM 0x00000001
+#define GC_PAN 0x00000001
+#define GC_PAN_WITH_SINGLE_FINGER_VERTICALLY 0x00000002
+#define GC_PAN_WITH_SINGLE_FINGER_HORIZONTALLY 0x00000004
+#define GC_PAN_WITH_GUTTER 0x00000008
+#define GC_PAN_WITH_INERTIA 0x00000010
+#define GC_ROTATE 0x00000001
+#define GC_TWOFINGERTAP 0x00000001
+#define GC_PRESSANDTAP 0x00000001
+#define GC_ROLLOVER GC_PRESSANDTAP
+#define GESTURECONFIGMAXCOUNT 256
+#define GCF_INCLUDE_ANCESTORS 0x00000001
+#define GID_ROTATE_ANGLE_TO_ARGUMENT(_arg_) ((USHORT)((((_arg_) + 2.0 * 3.14159265) / (4.0 * 3.14159265)) * 65535.0))
+#define GID_ROTATE_ANGLE_FROM_ARGUMENT(_arg_) ((((double)(_arg_) / 65535.0) * 4.0 * 3.14159265) - 2.0 * 3.14159265)
+typedef struct tagGESTUREINFO {
+  UINT cbSize;
+  DWORD dwFlags;
+  DWORD dwID;
+  HWND hwndTarget;
+  POINTS ptsLocation;
+  DWORD dwInstanceID;
+  DWORD dwSequenceID;
+  ULONGLONG ullArguments;
+  UINT cbExtraArgs;
+} GESTUREINFO, *PGESTUREINFO;
+typedef GESTUREINFO const* PCGESTUREINFO;
+typedef struct tagGESTURENOTIFYSTRUCT {
+  UINT cbSize;
+  DWORD dwFlags;
+  HWND hwndTarget;
+  POINTS ptsLocation;
+  DWORD dwInstanceID;
+} GESTURENOTIFYSTRUCT, *PGESTURENOTIFYSTRUCT;
+typedef struct tagGESTURECONFIG {
+  DWORD dwID;
+  DWORD dwWant;
+  DWORD dwBlock;
+} GESTURECONFIG, *PGESTURECONFIG;
+#define TOUCHEVENTF_MOVE 0x0001
+#define TOUCHEVENTF_DOWN 0x0002
+#define TOUCHEVENTF_UP 0x0004
+#define TOUCHEVENTF_INRANGE 0x0008
+#define TOUCHEVENTF_PRIMARY 0x0010
+#define TOUCHEVENTF_NOCOALESCE 0x0020
+#define TOUCHEVENTF_PEN 0x0040
+#define TOUCHEVENTF_PALM 0x0080
+#define TOUCHINPUTMASKF_TIMEFROMSYSTEM 0x0001
+#define TOUCHINPUTMASKF_EXTRAINFO 0x0002
+#define TOUCHINPUTMASKF_CONTACTAREA 0x0004
+#define TWF_FINETOUCH 0x00000001
+#define TWF_WANTPALM 0x00000002
+#define TOUCH_COORD_TO_PIXEL(l) ((l) / 100)
+typedef struct tagTOUCHINPUT {
+  LONG x;
+  LONG y;
+  HANDLE hSource;
+  DWORD dwID;
+  DWORD dwFlags;
+  DWORD dwMask;
+  DWORD dwTime;
+  ULONG_PTR dwExtraInfo;
+  DWORD cxContact;
+  DWORD cyContact;
+} TOUCHINPUT, *PTOUCHINPUT;
+typedef TOUCHINPUT const* PCTOUCHINPUT;
+BOOL WINAPI SetGestureConfig(HWND, DWORD, UINT, PGESTURECONFIG, UINT);
+BOOL WINAPI GetGestureConfig(HWND, DWORD, DWORD, PUINT, PGESTURECONFIG, UINT);
+BOOL WINAPI GetGestureInfo(HGESTUREINFO, PGESTUREINFO);
+BOOL WINAPI GetGestureExtraArgs(HGESTUREINFO, UINT, PBYTE);
+BOOL WINAPI CloseGestureInfoHandle(HGESTUREINFO);
+BOOL WINAPI RegisterTouchWindow(HWND, ULONG);
+BOOL WINAPI UnregisterTouchWindow(HWND);
+BOOL WINAPI IsTouchWindow(HWND, PULONG);
+BOOL WINAPI GetTouchInputInfo(HTOUCHINPUT, UINT, PTOUCHINPUT, int);
+BOOL WINAPI CloseTouchInputHandle(HTOUCHINPUT);
+// Sends hWnd WM_GESTURE with a handle to a copy of *pInfo (and, for a
+// gesture the window's configuration blocks, sends nothing). Returns the
+// window's answer, or 0.
+LRESULT WINAPI WinportSendGesture(HWND hWnd, const GESTUREINFO* pInfo);
+// Sends a touch window WM_TOUCH with a handle to a copy of the points.
+LRESULT WINAPI WinportSendTouch(HWND hWnd, const TOUCHINPUT* pInputs, UINT cInputs);
 
 #ifdef __cplusplus
 }  // extern "C"

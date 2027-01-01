@@ -521,7 +521,12 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
   with tasks, a separator, the known categories and a category of its
   own, less the item the user removed, committed by CommitList or by the
   destructor, or aborted. On the portable layer it checks that the calls
-  do nothing.
+  do nothing. Then the test checks CGestureConfig and, on the portable
+  layer, sends gestures and touches to a window
+  (WinportSendGesture, WinportSendTouch): a zoom that the window blocks
+  does not come, the zoom delta and the pan points, the rotate angle, a
+  gesture that the handler does not take, and touch only after
+  RegisterTouchWindow.
 * `rmtest` (Windows, Linux and macOS): the restart manager. An MDI
   program with every AFX_RESTART_MANAGER_* flag: the
   `/RestartByRestartManager:<id>` command line, the data recovery

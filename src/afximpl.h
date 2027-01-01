@@ -343,6 +343,11 @@ void AFXAPI _AfxExpandUserToolsMenu(CMenu* pMenu);
 // DoModal.
 BOOL AFXAPI _AfxInitModalTemplate(CDialog* pDlg, const CAfxDlgTemplate& dt, CByteArray& buffer, CWnd* pParent);
 
+#ifndef _AFX_WIN16
+// A window's gesture state (gesture.cpp).
+void AFXAPI _AfxDeleteGestureState(struct _AFX_GESTURE_STATE* pState);
+#endif
+
 // Rebar bands, for CReBar and CMFCReBar (rebar.cpp).
 BOOL AFXAPI _AfxReBarInsertBand(CWnd* pReBar, CWnd* pBar, REBARBANDINFO* pRBBI, CSize size);
 void AFXAPI _AfxReBarBandInfo(REBARBANDINFO* pRBBI, LPCTSTR pszText, CBitmap* pbmp, DWORD dwStyle);

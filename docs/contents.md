@@ -140,6 +140,20 @@
   to the shell's recent documents under the application ID. Before
   Windows 7 the calls do nothing; so do they without a taskbar, on the
   portable layer.
+* Gestures and touch (MFC 10): CGestureConfig (the gestures that a
+  window wants and blocks, with the system's defaults);
+  CWnd::SetGestureConfig, GetGestureConfig and GetCurrentGestureInfo;
+  the handlers OnGestureZoom (the change of the distance since the last
+  message), OnGesturePan (from the last point to this one),
+  OnGestureRotate, OnGestureTwoFingerTap and OnGesturePressAndTap, which
+  WM_GESTURE calls with points in client coordinates; and
+  RegisterTouchWindow, IsTouchWindow, OnTouchInputs and OnTouchInput for
+  WM_TOUCH. A handler that gives TRUE takes the message; otherwise it
+  goes to DefWindowProc. The library finds the functions in user32.dll
+  when it runs, so before Windows 7 they do nothing. The portable layer
+  keeps each window's configuration and touch registration, and a
+  program or test sends gestures and touches with WinportSendGesture and
+  WinportSendTouch (`winuser.h`).
 * The restart manager and application recovery (MFC 10):
   `CWinApp::m_dwRestartManagerSupportFlags` (AFX_RESTART_MANAGER_*),
   RegisterWithRestartManager (RegisterApplicationRestart and the
