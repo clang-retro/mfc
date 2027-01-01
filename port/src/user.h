@@ -41,6 +41,7 @@ struct Surface {
 struct Class {
   ATOM atom = 0;
   std::wstring name;
+  std::wstring key;  // name in lower case, for lookups without case
   WNDCLASSEXW wc;  // lpszClassName and lpszMenuName point at the strings below
   std::wstring menuName;
   bool unicode = true;  // registered with the W function

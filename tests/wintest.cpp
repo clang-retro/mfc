@@ -2731,6 +2731,15 @@ static void TestClickThroughGroupBox() {
   ::mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
   PumpFor(30);
   CHECK(g_groupClicks == 1);
+  // A disabled top-level window, as under a modal dialog or a message
+  // box, gives no mouse input to its children.
+  ::EnableWindow(top, FALSE);
+  ::mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+  PumpFor(30);
+  ::mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+  PumpFor(30);
+  CHECK(g_groupClicks == 1);
+  ::EnableWindow(top, TRUE);
   ::DestroyWindow(top);
 }
 

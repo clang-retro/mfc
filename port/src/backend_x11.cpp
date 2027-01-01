@@ -53,7 +53,7 @@ namespace {
   F(XTranslateCoordinates) F(XSync) F(XFreeCursor) F(XSetSelectionOwner) F(XGetSelectionOwner)          \
   F(XConvertSelection) F(XGetWindowProperty) F(XFree) F(XDeleteProperty) F(XSendEvent) F(XCheckTypedWindowEvent) F(XCheckTypedEvent) \
   F(XMatchVisualInfo) F(XCreateColormap) F(XResourceManagerString) F(XQueryPointer) F(XChangeActivePointerGrab) \
-  F(XGetImage)
+  F(XGetImage) F(XSetErrorHandler)
 
 // The input method (XIM), when libX11 has it.
 #define XIM_FUNCTIONS(F)                                                                                 \
@@ -231,6 +231,7 @@ struct Native {
   ::Window xid = 0;
   Window* w = NULL;
   bool mapped = false;
+  bool wantFocus = false;  // take the focus when the server maps the window
   bool managed = true;  // by the window manager, rather than override-redirect
   int width = 0, height = 0;
   // The geometry last asked of the server, and how many of those requests
@@ -252,6 +253,20 @@ struct Native {
   std::wstring preedit;
   int caret = 0;
 };
+
+// Handles an X protocol error without ending the program, as the default
+// handler of Xlib does. A request can fail by a race with the window
+// manager: for example, a window that it unmaps before XSetInputFocus.
+// Other errors are written to stderr.
+//   dpy: the display of the request.
+//   e: the error.
+// Returns 0, which Xlib ignores.
+int IgnoreXError(Display*, XErrorEvent* e) {
+  const int kSetInputFocus = 42;  // X_SetInputFocus in X11/Xproto.h, which clashes with Win32 types
+  if (e->request_code == kSetInputFocus && e->error_code == BadMatch) return 0;
+  fprintf(stderr, "winport: X error %d (request %d.%d)\n", e->error_code, e->request_code, e->minor_code);
+  return 0;
+}
 
 struct X11Backend : Backend {
   XLib x;
@@ -319,6 +334,7 @@ struct X11Backend : Backend {
     x.XInitThreads();
     dpy = x.XOpenDisplay(NULL);
     if (!dpy) return false;
+    x.XSetErrorHandler(IgnoreXError);
     screen = DefaultScreen(dpy);
     root = RootWindow(dpy, screen);
     visual = DefaultVisual(dpy, screen);
@@ -723,10 +739,21 @@ struct X11Backend : Backend {
       if (Blends(n) && !n->mapped) Grab(n, w->rect);
       x.XMapRaised(dpy, n->xid);
       n->mapped = true;
-      if (n->managed && !(w->style & WS_DISABLED)) x.XSetInputFocus(dpy, n->xid, RevertToParent, CurrentTime);
+      // The server refuses the focus for a window that is not viewable.
+      // With a window manager, a new window is not viewable until
+      // MapNotify, so the focus waits for it.
+      n->wantFocus = false;
+      if (n->managed && !(w->style & WS_DISABLED)) {
+        XWindowAttributes a;
+        if (x.XGetWindowAttributes(dpy, n->xid, &a) && a.map_state == IsViewable)
+          x.XSetInputFocus(dpy, n->xid, RevertToParent, CurrentTime);
+        else
+          n->wantFocus = true;
+      }
     } else {
       x.XUnmapWindow(dpy, n->xid);
       n->mapped = false;
+      n->wantFocus = false;
     }
     x.XFlush(dpy);
   }
@@ -1425,7 +1452,13 @@ struct X11Backend : Backend {
         if (e.xexpose.count == 0) x.XFlush(dpy);
         break;
       }
-      case MapNotify: n->mapped = true; break;
+      case MapNotify: {
+        std::lock_guard<std::recursive_mutex> g(lock);
+        n->mapped = true;
+        if (n->wantFocus && !(w->style & WS_DISABLED)) x.XSetInputFocus(dpy, n->xid, RevertToParent, CurrentTime);
+        n->wantFocus = false;
+        break;
+      }
       case UnmapNotify: n->mapped = false; break;
       case ConfigureNotify: {
         int cw = e.xconfigure.width, ch = e.xconfigure.height;

@@ -154,7 +154,10 @@ not need `hdiutil`, a kernel driver or root access.
   in a resource fork and the trailer values that 10.0 reads. The
   `hdiutil verify` and `hdiutil hfsanalyze` commands of Mac OS X 10.0
   accept it.
-- The image of the `macos` set is compressed with zlib (UDZO).
+- The image of the `macos` set is compressed with zlib (UDZO). It has
+  no resource fork, and its chunks of zeros are "zero fill" chunks.
+  macOS 26 does not open a compressed image with a resource fork or
+  with "ignore" chunks.
 
 You can also use the tool alone:
 
