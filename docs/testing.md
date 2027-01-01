@@ -430,12 +430,18 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
   CMDIFrameWndEx without tabs: Left, Right and the mouse move the open
   menu along the menu bar (wrapping at the ends, and into a submenu),
   and a maximized child's icon and buttons show on the menu bar (restore
-  removes them, a double click on the icon closes the child).
+  removes them, a double click on the icon closes the child). The
+  auto-hide part also moves the mouse over the pane's button: the pane
+  slides out after the delay, and back when the mouse goes.
 * `fppanetest` (Windows, Linux and macOS): CPaneDialog (the dialog
   template in a pane, DDX, the update handlers, floating and docking)
   and docking at a drop: the smart docking markers (an outer edge, the
   center of a pane to make tabs, an arm of the center guide, a real drag
   with the move messages) and, without the markers, a drop near an edge.
+  Then CMFCReBar with two toolbars in its bands (the layout, a command
+  from a band, the vertical alignment) and CMFCDropDownToolBar (the
+  button's command, the toolbar dropped down under its arrow, Escape,
+  and a command picked from it).
 * `fpwidgettest` (Windows, Linux and macOS): the later widgets.
   CDrawingManager's drawing and color changes; the color bar, color
   button, picker and dialog; the desktop alert (its link, its close

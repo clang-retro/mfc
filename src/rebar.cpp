@@ -46,6 +46,63 @@ static UINT BandInfoSize() {
 #endif
 }
 
+/// Inserts a band that holds a window at the end of a rebar control.
+/// @param pReBar The rebar control (a CReBar or a CMFCReBar).
+/// @param pBar   The window for the band.
+/// @param pRBBI  The band's style, text, bitmap or colors; this fills in
+///               the child and its sizes.
+/// @param size   The size the window needs to show itself whole.
+/// @return TRUE when the band is there.
+BOOL AFXAPI _AfxReBarInsertBand(CWnd* pReBar, CWnd* pBar, REBARBANDINFO* pRBBI, CSize size) {
+  pRBBI->cbSize = BandInfoSize();
+  pRBBI->fMask |= RBBIM_CHILD | RBBIM_CHILDSIZE | RBBIM_SIZE | RBBIM_IDEALSIZE | RBBIM_ID;
+  pRBBI->hwndChild = pBar->m_hWnd;
+  pRBBI->cxMinChild = size.cx;
+  pRBBI->cyMinChild = size.cy;
+  pRBBI->cx = size.cx;
+  pRBBI->cxIdeal = size.cx;
+  pRBBI->wID = (UINT)pBar->GetDlgCtrlID();
+  if (!pReBar->SendMessage(RB_INSERTBAND, (WPARAM)-1, (LPARAM)pRBBI)) return FALSE;
+  pBar->ShowWindow(SW_SHOWNA);
+  CFrameWnd* pFrame = pReBar->GetParentFrame();
+  if (pFrame != NULL) pFrame->RecalcLayout();
+  return TRUE;
+}
+
+/// Fills in the band information for AddBar.
+/// @param pRBBI   The band information to fill in.
+/// @param pszText The band's title, or NULL.
+/// @param pbmp    The band's background bitmap, or NULL.
+/// @param dwStyle The band's RBBS_ styles.
+void AFXAPI _AfxReBarBandInfo(REBARBANDINFO* pRBBI, LPCTSTR pszText, CBitmap* pbmp, DWORD dwStyle) {
+  memset(pRBBI, 0, sizeof(*pRBBI));
+  pRBBI->fMask = RBBIM_STYLE;
+  pRBBI->fStyle = dwStyle;
+  if (pszText != NULL) {
+    pRBBI->fMask |= RBBIM_TEXT;
+    pRBBI->lpText = const_cast<LPTSTR>(pszText);
+  }
+  if (pbmp != NULL && pbmp->GetSafeHandle() != NULL) {
+    pRBBI->fMask |= RBBIM_BACKGROUND;
+    pRBBI->hbmBack = (HBITMAP)pbmp->GetSafeHandle();
+  }
+}
+
+/// The size of a rebar across the whole frame: as long as it is given,
+/// as deep as its rows are.
+/// @param pReBar      The rebar control.
+/// @param rectBorders The bar's borders, as negative sizes.
+/// @param bStretch    TRUE to take the frame's whole side.
+/// @param bHorz       TRUE when the rebar is horizontal.
+CSize AFXAPI _AfxReBarFixedSize(CWnd* pReBar, const CRect& rectBorders, BOOL bStretch, BOOL bHorz) {
+  int nDepth = (int)pReBar->SendMessage(RB_GETBARHEIGHT, 0, 0);
+  if (pReBar->SendMessage(RB_GETBANDCOUNT, 0, 0) == 0) nDepth = 0;
+  CRect rect;
+  pReBar->GetWindowRect(&rect);
+  if (bHorz) return CSize(bStretch ? 32767 : rect.Width(), nDepth - rectBorders.Height());
+  return CSize(nDepth - rectBorders.Width(), bStretch ? 32767 : rect.Height());
+}
+
 BOOL CReBar::_AddBar(CWnd* pBar, REBARBANDINFO* pRBBI) {
   if (pBar == NULL || pBar->m_hWnd == NULL) return FALSE;
   // The band's window: its size is what it needs to show itself whole.
@@ -63,70 +120,29 @@ BOOL CReBar::_AddBar(CWnd* pBar, REBARBANDINFO* pRBBI) {
     pBar->GetWindowRect(&rect);
     size = rect.Size();
   }
-  pRBBI->cbSize = BandInfoSize();
-  pRBBI->fMask |= RBBIM_CHILD | RBBIM_CHILDSIZE | RBBIM_SIZE | RBBIM_IDEALSIZE | RBBIM_ID;
-  pRBBI->hwndChild = pBar->m_hWnd;
-  pRBBI->cxMinChild = size.cx;
-  pRBBI->cyMinChild = size.cy;
-  pRBBI->cx = size.cx;
-  pRBBI->cxIdeal = size.cx;
-  pRBBI->wID = (UINT)pBar->GetDlgCtrlID();
-  if (!DefWindowProc(RB_INSERTBAND, (WPARAM)-1, (LPARAM)pRBBI)) return FALSE;
-  pBar->ShowWindow(SW_SHOWNA);
-  CFrameWnd* pFrame = GetParentFrame();
-  if (pFrame != NULL) pFrame->RecalcLayout();
-  return TRUE;
+  return _AfxReBarInsertBand(this, pBar, pRBBI, size);
 }
 
 BOOL CReBar::AddBar(CWnd* pBar, LPCTSTR pszText, CBitmap* pbmp, DWORD dwStyle) {
   REBARBANDINFO rbbi;
-  memset(&rbbi, 0, sizeof(rbbi));
-  rbbi.fMask = RBBIM_STYLE;
-  rbbi.fStyle = dwStyle;
-  if (pszText != NULL) {
-    rbbi.fMask |= RBBIM_TEXT;
-    rbbi.lpText = const_cast<LPTSTR>(pszText);
-  }
-  if (pbmp != NULL && pbmp->GetSafeHandle() != NULL) {
-    rbbi.fMask |= RBBIM_BACKGROUND;
-    rbbi.hbmBack = (HBITMAP)pbmp->GetSafeHandle();
-  }
+  _AfxReBarBandInfo(&rbbi, pszText, pbmp, dwStyle);
   return _AddBar(pBar, &rbbi);
 }
 
 BOOL CReBar::AddBar(CWnd* pBar, COLORREF clrFore, COLORREF clrBack, LPCTSTR pszText,
                     DWORD dwStyle) {
   REBARBANDINFO rbbi;
-  memset(&rbbi, 0, sizeof(rbbi));
-  rbbi.fMask = RBBIM_STYLE | RBBIM_COLORS;
-  rbbi.fStyle = dwStyle;
+  _AfxReBarBandInfo(&rbbi, pszText, NULL, dwStyle);
+  rbbi.fMask |= RBBIM_COLORS;
   rbbi.clrFore = clrFore;
   rbbi.clrBack = clrBack;
-  if (pszText != NULL) {
-    rbbi.fMask |= RBBIM_TEXT;
-    rbbi.lpText = const_cast<LPTSTR>(pszText);
-  }
   return _AddBar(pBar, &rbbi);
 }
 
-// The rebar's rows across the whole frame: as long as it is given, as
-// deep as its rows are.
 CSize CReBar::CalcFixedLayout(BOOL bStretch, BOOL bHorz) {
   CRect rectBorders(0, 0, 0, 0);
   CalcInsideRect(rectBorders, bHorz);  // the borders, as negative sizes
-  int nDepth = (int)DefWindowProc(RB_GETBARHEIGHT, 0, 0);
-  if (DefWindowProc(RB_GETBANDCOUNT, 0, 0) == 0) nDepth = 0;
-  CRect rect;
-  GetWindowRect(&rect);
-  CSize size;
-  if (bHorz) {
-    size.cx = bStretch ? 32767 : rect.Width();
-    size.cy = nDepth - rectBorders.Height();
-  } else {
-    size.cx = nDepth - rectBorders.Width();
-    size.cy = bStretch ? 32767 : rect.Height();
-  }
-  return size;
+  return _AfxReBarFixedSize(this, rectBorders, bStretch, bHorz);
 }
 
 CSize CReBar::CalcDynamicLayout(int, DWORD dwMode) {

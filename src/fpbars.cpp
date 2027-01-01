@@ -605,7 +605,7 @@ BOOL CMFCToolBarMenuButton::OpenPopupMenu(CWnd* pWnd) {
 }
 
 BOOL CMFCToolBarMenuButton::OnClick(CWnd* pWnd, BOOL) {
-  if (m_hMenu == NULL) return FALSE;
+  if (!HasDropDown()) return FALSE;
   // A button with a command of its own runs it unless the arrow is hit.
   if (m_nID != 0 && m_nID != (UINT)-1 && !m_bMenuOnly && !m_bClickedOnMenu && !m_bMenuMode) return FALSE;
   m_bClickedOnMenu = FALSE;
@@ -621,7 +621,7 @@ SIZE CMFCToolBarMenuButton::OnCalculateSize(CDC* pDC, const CSize& sizeDefault, 
     return CSize(sizeText.cx + 12, sizeDefault.cy > sizeText.cy + 6 ? sizeDefault.cy : sizeText.cy + 6);
   }
   CSize size = CMFCToolBarButton::OnCalculateSize(pDC, sizeDefault, bHorz);
-  if (m_bDrawDownArrow && m_hMenu != NULL) {
+  if (m_bDrawDownArrow && HasDropDown()) {
     if (bHorz)
       size.cx += kMenuArrow;
     else
@@ -660,7 +660,7 @@ void CMFCToolBarMenuButton::OnDraw(CDC* pDC, const CRect& rect, CMFCToolBarImage
   }
   CRect rectButton = rect;
   CRect rectArrow(0, 0, 0, 0);
-  if (m_bDrawDownArrow && m_hMenu != NULL) {
+  if (m_bDrawDownArrow && HasDropDown()) {
     rectArrow = rect;
     if (bHorz)
       rectArrow.left = rectButton.right = rect.right - kMenuArrow;

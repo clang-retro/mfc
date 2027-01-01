@@ -201,6 +201,9 @@
   shape where layered windows are not there.
 * The menu bar opens the frame's menus with TrackPopupMenu, not with
   CMFCPopupMenu. A message filter hook moves the open menu along the bar.
+* CMFCDropDownToolBarButton drops its toolbar down when the user clicks
+  its arrow. It does not drop it down when the user holds the button.
+  CMFCDropDownFrame derives from CWnd, not from CMiniFrameWnd.
 * CMFCTasksPane shows scroll buttons when its groups do not fit. A group
   collapses at once, with no animation.
 * CMFCOutlookBar changes its page at once, with no animation.

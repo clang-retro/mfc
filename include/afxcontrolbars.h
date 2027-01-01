@@ -51,6 +51,7 @@
 #include <afxdockablepane.h>
 #include <afxtabbedpane.h>
 #include <afxpaneframewnd.h>
+#include <afxautohidebutton.h>
 #include <afxautohidebar.h>
 #include <afxtoolbarimages.h>
 #include <afxtoolbarbutton.h>
@@ -62,6 +63,8 @@
 #include <afxtoolbardatetimectrl.h>
 #include <afxtoolbar.h>
 #include <afxmenubar.h>
+#include <afxrebar.h>
+#include <afxdropdowntoolbar.h>
 #include <afxstatusbar.h>
 #include <afxcommandmanager.h>
 #include <afxpopupmenu.h>

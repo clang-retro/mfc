@@ -1,5 +1,6 @@
 // fppanetest.cpp - the Feature Pack's docking parts that fpframetest does
-// not reach: CPaneDialog, and smart docking with its markers.
+// not reach: CPaneDialog, smart docking with its markers, the rebar, and
+// the drop-down toolbar.
 #include <afxwinappex.h>
 #include <afxcontrolbars.h>
 #include "testutil.h"
@@ -257,6 +258,177 @@ static void TestSmartDocking(CMainFrame* pFrame) {
 }
 
 // ---------------------------------------------------------------------
+// CMFCReBar and CMFCDropDownToolBar
+
+class CBarFrame : public CFrameWndEx {
+public:
+  CMFCReBar m_wndReBar;
+  CMFCToolBar m_wndTools, m_wndDraw;
+  CMFCDropDownToolBar m_wndShapes;
+  CArray<UINT, UINT> m_arCommands;
+
+  // Adds text buttons for the commands to a toolbar.
+  static void AddButtons(CMFCToolBar& bar, const UINT* pIDs, const LPCTSTR* pNames, int n) {
+    bar.EnableTextLabels(TRUE);
+    for (int i = 0; i < n; i++) bar.InsertButton(CMFCToolBarButton(pIDs[i], -1, pNames[i]));
+  }
+  afx_msg int OnCreate(LPCREATESTRUCT lpCreateStruct) {
+    if (CFrameWndEx::OnCreate(lpCreateStruct) == -1) return -1;
+    EnableDocking(CBRS_ALIGN_ANY);
+    static const UINT kTools[] = {ID_TOOL_CUT, ID_TOOL_COPY, ID_TOOL_PASTE};
+    static const LPCTSTR kToolNames[] = {_T("Cut"), _T("Copy"), _T("Paste")};
+    static const UINT kShapes[] = {ID_SHAPE_LINE, ID_SHAPE_RECT, ID_SHAPE_ELLIPSE};
+    static const LPCTSTR kShapeNames[] = {_T("Line"), _T("Rect"), _T("Ellipse")};
+    DWORD dwStyle = WS_CHILD | WS_VISIBLE | CBRS_TOP | CBRS_TOOLTIPS;
+    // The drop-down toolbar is never shown itself.
+    if (!m_wndTools.CreateEx(this, TBSTYLE_FLAT, dwStyle, CRect(1, 1, 1, 1), ID_BAR_TOOLS) ||
+        !m_wndDraw.CreateEx(this, TBSTYLE_FLAT, dwStyle, CRect(1, 1, 1, 1), ID_BAR_DRAW) ||
+        !m_wndShapes.CreateEx(this, TBSTYLE_FLAT, WS_CHILD | CBRS_TOP, CRect(1, 1, 1, 1), ID_BAR_SHAPES))
+      return -1;
+    AddButtons(m_wndTools, kTools, kToolNames, 3);
+    AddButtons(m_wndShapes, kShapes, kShapeNames, 3);
+    m_wndDraw.EnableTextLabels(TRUE);
+    m_wndDraw.InsertButton(CMFCDropDownToolBarButton(_T("Shapes"), &m_wndShapes));
+    if (!m_wndReBar.Create(this)) return -1;
+    if (!m_wndReBar.AddBar(&m_wndTools, _T("Edit")) || !m_wndReBar.AddBar(&m_wndDraw)) return -1;
+    m_wndReBar.EnableDocking(CBRS_ALIGN_TOP);
+    DockPane(&m_wndReBar);
+    return 0;
+  }
+  virtual BOOL OnCommand(WPARAM wParam, LPARAM lParam) {
+    UINT nID = LOWORD(wParam);
+    if (nID >= ID_TOOL_CUT && nID <= ID_SHAPE_ELLIPSE) {
+      m_arCommands.Add(nID);
+      return TRUE;
+    }
+    return CFrameWndEx::OnCommand(wParam, lParam);
+  }
+  afx_msg void OnUpdateCommand(CCmdUI* pCmdUI) { pCmdUI->Enable(TRUE); }
+  DECLARE_MESSAGE_MAP()
+};
+BEGIN_MESSAGE_MAP(CBarFrame, CFrameWndEx)
+  ON_WM_CREATE()
+  ON_UPDATE_COMMAND_UI_RANGE(ID_TOOL_CUT, ID_SHAPE_ELLIPSE, OnUpdateCommand)
+END_MESSAGE_MAP()
+
+// Clicks a point of a window with the left button.
+static void ClickAt(CWnd* pWnd, CPoint pt) {
+  pWnd->SendMessage(WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(pt.x, pt.y));
+  pWnd->SendMessage(WM_LBUTTONUP, 0, MAKELPARAM(pt.x, pt.y));
+}
+
+// What the drop-down frame's timer does: the button to click (-1 for
+// Escape), and what it saw.
+static int g_iDropDownPick = -1;
+static int g_nDropDownButtons = -1;
+static BOOL g_bDropDownBelow = FALSE;
+static CRect g_rectDropButton;
+
+static BOOL CALLBACK FindDropDownFrame(HWND hWnd, LPARAM lParam) {
+  CMFCDropDownFrame* pFrame = DYNAMIC_DOWNCAST(CMFCDropDownFrame, CWnd::FromHandlePermanent(hWnd));
+  if (pFrame == NULL) return TRUE;
+  *(CMFCDropDownFrame**)lParam = pFrame;
+  return FALSE;
+}
+
+// Runs inside the drop-down frame's loop: picks a button, or presses Escape.
+static void CALLBACK DropDownTimer(HWND, UINT, UINT_PTR nID, DWORD) {
+  ::KillTimer(NULL, nID);
+  CMFCDropDownFrame* pFrame = NULL;
+  ::EnumThreadWindows(::GetCurrentThreadId(), FindDropDownFrame, (LPARAM)&pFrame);
+  if (pFrame == NULL) return;
+  CMFCDropDownToolBar* pBar = pFrame->GetToolBar();
+  g_nDropDownButtons = pBar->GetCount();
+  CRect rectFrame;
+  pFrame->GetWindowRect(rectFrame);
+  g_bDropDownBelow = rectFrame.top >= g_rectDropButton.bottom - 1 && Near(rectFrame.left, g_rectDropButton.left);
+  if (g_iDropDownPick < 0) {
+    pFrame->PostMessage(WM_KEYDOWN, VK_ESCAPE, 0);
+    return;
+  }
+  ClickAt(pBar, pBar->GetButton(g_iDropDownPick)->Rect().CenterPoint());
+}
+
+static void TestReBar() {
+  TestLog("rebar...");
+  CBarFrame* pFrame = new CBarFrame;
+  if (!pFrame->Create(NULL, _T("rebar"), WS_OVERLAPPEDWINDOW, CRect(0, 0, 480, 320))) {
+    TestLog("Create failed");
+    g_nFailures++;
+    return;
+  }
+  CWnd* pOldMain = AfxGetApp()->m_pMainWnd;
+  AfxGetApp()->m_pMainWnd = pFrame;
+  pFrame->ShowWindow(SW_SHOW);
+  pFrame->RecalcLayout();
+  TestPump();
+  CMFCReBar& rebar = pFrame->m_wndReBar;
+  CReBarCtrl& ctrl = rebar.GetReBarCtrl();
+  CHECK(ctrl.GetBandCount() == 2);
+  CHECK(pFrame->m_wndTools.GetParent() == &rebar);
+  CHECK(pFrame->m_wndDraw.GetParent() == &rebar);
+  CHECK(rebar.IsDocked() && rebar.GetCurrentAlignment() == CBRS_ALIGN_TOP);
+  // The docking manager places the rebar, not the toolbars in it.
+  CHECK(!pFrame->GetDockingManager()->IsPaneDocked(&pFrame->m_wndTools));
+  CRect rectReBar, rectTools, rectClient;
+  rebar.GetWindowRect(rectReBar);
+  pFrame->m_wndTools.GetWindowRect(rectTools);
+  pFrame->ScreenToClient(rectReBar);
+  pFrame->ScreenToClient(rectTools);
+  pFrame->GetClientRect(rectClient);
+  TestLog("rebar %d,%d-%d,%d tools %d,%d-%d,%d", rectReBar.left, rectReBar.top, rectReBar.right, rectReBar.bottom,
+          rectTools.left, rectTools.top, rectTools.right, rectTools.bottom);
+  CHECK(rectReBar.top == 0 && rectReBar.Width() == rectClient.Width());
+  CHECK(rectReBar.Height() >= rectTools.Height());
+  CHECK(rectTools.top >= rectReBar.top && rectTools.bottom <= rectReBar.bottom);
+  CHECK(pFrame->m_wndTools.IsWindowVisible() && pFrame->m_wndDraw.IsWindowVisible());
+
+  // A button in a band sends its command to the frame.
+  CMFCToolBarButton* pCopy = pFrame->m_wndTools.GetButton(1);
+  ClickAt(&pFrame->m_wndTools, pCopy->Rect().CenterPoint());
+  CHECK(pFrame->m_arCommands.GetSize() == 1 && pFrame->m_arCommands[0] == ID_TOOL_COPY);
+  pFrame->RedrawWindow(NULL, NULL, RDW_ALLCHILDREN | RDW_INVALIDATE | RDW_UPDATENOW | RDW_ERASE);
+  TestSaveWindowBitmap(pFrame->m_hWnd, _T("fppanetest-rebar.bmp"));
+
+  // The drop-down button runs its command, and its arrow drops the toolbar.
+  TestLog("drop-down toolbar...");
+  CMFCDropDownToolBarButton* pDrop = DYNAMIC_DOWNCAST(CMFCDropDownToolBarButton, pFrame->m_wndDraw.GetButton(0));
+  CHECK(pDrop != NULL);
+  if (pDrop != NULL) {
+    CHECK(pDrop->GetDropDownToolBar() == &pFrame->m_wndShapes && pDrop->m_nID == ID_SHAPE_LINE);
+    CRect rectDrop = pDrop->Rect();
+    ClickAt(&pFrame->m_wndDraw, CPoint(rectDrop.left + 4, rectDrop.CenterPoint().y));
+    CHECK(pFrame->m_arCommands.GetSize() == 2 && pFrame->m_arCommands[1] == ID_SHAPE_LINE);
+    g_rectDropButton = rectDrop;
+    pFrame->m_wndDraw.ClientToScreen(g_rectDropButton);
+    CPoint ptArrow(rectDrop.right - 3, rectDrop.CenterPoint().y);
+    // Escape closes it, and nothing runs.
+    g_iDropDownPick = -1;
+    ::SetTimer(NULL, 0, 50, DropDownTimer);
+    ClickAt(&pFrame->m_wndDraw, ptArrow);
+    CHECK(g_nDropDownButtons == 3 && g_bDropDownBelow);
+    CHECK(pFrame->m_arCommands.GetSize() == 2 && pDrop->m_nID == ID_SHAPE_LINE && !pDrop->IsDropDown());
+    // A button picked runs, and becomes the button's command.
+    g_iDropDownPick = 2;
+    ::SetTimer(NULL, 0, 50, DropDownTimer);
+    ClickAt(&pFrame->m_wndDraw, ptArrow);
+    CHECK(pFrame->m_arCommands.GetSize() == 3 && pFrame->m_arCommands[2] == ID_SHAPE_ELLIPSE);
+    CHECK(pDrop->m_nID == ID_SHAPE_ELLIPSE && pDrop->m_strText == _T("Ellipse"));
+    TestPump();
+    ClickAt(&pFrame->m_wndDraw, CPoint(pDrop->Rect().left + 4, pDrop->Rect().CenterPoint().y));
+    CHECK(pFrame->m_arCommands.GetSize() == 4 && pFrame->m_arCommands[3] == ID_SHAPE_ELLIPSE);
+  }
+
+  // On the left, the rebar and its bands go vertical.
+  rebar.SetBarAlignment(CBRS_ALIGN_LEFT);
+  CHECK((rebar.GetStyle() & CCS_VERT) != 0 && pFrame->m_wndTools.GetCurrentAlignment() == CBRS_ALIGN_LEFT);
+
+  pFrame->DestroyWindow();
+  AfxGetApp()->m_pMainWnd = pOldMain;
+  TestPump();
+}
+
+// ---------------------------------------------------------------------
 
 class CTestApp : public CWinAppEx {
 public:
@@ -278,6 +450,7 @@ public:
 
     TestPaneDialog(pFrame);
     TestSmartDocking(pFrame);
+    TestReBar();
 
     pFrame->DestroyWindow();
     m_pMainWnd = NULL;

@@ -237,8 +237,13 @@
   in a docking pane. Smart docking (CSmartDockingManager and its guides)
   shows markers while a pane moves, and the pane docks at the marker
   where it is dropped; without it, a pane dropped near an edge of the
-  frame docks at that edge. CMDIFrameWndEx draws MDI tabs over its
-  children. While a menu of the menu bar is open, the mouse over another
+  frame docks at that edge. An auto-hidden pane shows as a
+  CMFCAutoHideButton on its side of the frame: the mouse over the button
+  slides the pane out. CMFCReBar is a rebar control as a pane, with
+  toolbars and other windows in its bands. A CMFCDropDownToolBarButton
+  drops a CMFCDropDownToolBar down under itself; the command picked runs
+  and becomes the button's command. CMDIFrameWndEx draws MDI tabs over
+  its children. While a menu of the menu bar is open, the mouse over another
   item, or Left and Right, open the next menu. A maximized MDI child puts
   its icon (CMFCToolBarSystemMenuButton) and its minimize, restore and
   close buttons (CMFCToolBarMenuButtonsButton) on the menu bar. Not there
