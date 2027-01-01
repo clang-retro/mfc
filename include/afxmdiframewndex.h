@@ -119,6 +119,8 @@ public:
   // Keeps the tabs in step with the children (called by CMDIChildWndEx).
   void _UpdateMDITabs();
   void _OnChildMenuChanged();
+  // Shows the maximized child's buttons on the menu bar, or removes them.
+  void _UpdateMenuBarMaximize();
 
 protected:
   afx_msg int OnCreate(LPCREATESTRUCT lpCreateStruct);

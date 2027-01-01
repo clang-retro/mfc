@@ -28,6 +28,8 @@ public:
   HMENU GetMenu() const { return m_hMenu; }
   virtual void CreateFromMenu(HMENU hMenu);
   virtual BOOL OpenPopupMenu(CWnd* pWnd = NULL);
+  // TRUE when the button has something to drop down (by default, a menu).
+  virtual BOOL HasDropDown() const { return m_hMenu != NULL; }
   virtual BOOL OnClick(CWnd* pWnd, BOOL bDelay = TRUE);
   virtual BOOL IsDroppedDown() const { return m_bDroppedDown; }
   virtual SIZE OnCalculateSize(CDC* pDC, const CSize& sizeDefault, BOOL bHorz);

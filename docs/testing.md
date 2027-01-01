@@ -10,7 +10,7 @@ when there is no display. For a Linux or macOS target it builds `core`,
 `autotest`, `srvtest`, `atlwintest`, `atltest`, `conntest`, `ctltest`,
 `wltest`, `dragtest`, `daotest`, `dvtest`, `htmltest`, `atlctltest`,
 `atlutiltest`, `cdlgtest`, `vistatest`, `fptest`, `fpctrltest`, `fpframetest`,
-`fpribbontest`, `fpribbonxmltest`, `fpwidgettest`, `win7test`, `rmtest`, `iotest`, `dpitest`, `imetest`, `audiotest`,
+`fpribbontest`, `fpribbonxmltest`, `fpwidgettest`, `fppanetest`, `win7test`, `rmtest`, `iotest`, `dpitest`, `imetest`, `audiotest`,
 `wtltest`, `sstest` and `hlptest` against
 the portable layer, and `exttest`, `core`, `sditest`,
 `dlgtest` and `dlltest` again with the shared libraries
@@ -426,7 +426,30 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
   tab beside another and taken off again, floated and docked, and
   auto-hidden, slid out and back. Then a CMDIFrameWndEx with MDI tabs:
   a tab for each child, picking a tab activates its child, a new title
-  shows on its tab, a closed child takes its tab with it.
+  shows on its tab, a closed child takes its tab with it. Then a
+  CMDIFrameWndEx without tabs: Left, Right and the mouse move the open
+  menu along the menu bar (wrapping at the ends, and into a submenu),
+  and a maximized child's icon and buttons show on the menu bar (restore
+  removes them, a double click on the icon closes the child). The menu
+  part posts its keys from the frame's WM_ENTERIDLE, one step each time
+  the menu waits, and presses Escape when no step is left. It also
+  checks the usage counts (kept in an archive and read back) and the
+  personalized menus (the short menu, More Commands, basic commands). The
+  auto-hide part also moves the mouse over the pane's button: the pane
+  slides out after the delay, and back when the mouse goes.
+* `fppanetest` (Windows, Linux and macOS): CPaneDialog (the dialog
+  template in a pane, DDX, the update handlers, floating and docking)
+  and docking at a drop: the smart docking markers (an outer edge, the
+  center of a pane to make tabs, an arm of the center guide, a real drag
+  with the move messages) and, without the markers, a drop near an edge.
+  Then CMFCReBar with two toolbars in its bands (the layout, a command
+  from a band, the vertical alignment) and CMFCDropDownToolBar (the
+  button's command, the toolbar dropped down under its arrow, Escape,
+  and a command picked from it). Then the Customize window: its
+  categories, a click that selects and runs nothing, a button moved on
+  its toolbar and to another toolbar, a button dragged off, Escape, a
+  command dragged from the Commands tab, the Toolbars tab, and the
+  commands running again when the window closes.
 * `fpwidgettest` (Windows, Linux and macOS): the later widgets.
   CDrawingManager's drawing and color changes; the color bar, color
   button, picker and dialog; the desktop alert (its link, its close

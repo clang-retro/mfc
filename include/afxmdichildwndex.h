@@ -39,6 +39,7 @@ protected:
   afx_msg void OnDestroy();
   afx_msg void OnMDIActivate(BOOL bActivate, CWnd* pActivateWnd, CWnd* pDeactivateWnd);
   afx_msg LRESULT OnSetText(WPARAM wParam, LPARAM lParam);
+  afx_msg void OnSize(UINT nType, int cx, int cy);
   DECLARE_MESSAGE_MAP()
 };
 

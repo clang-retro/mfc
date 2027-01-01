@@ -15,6 +15,7 @@
 #include <afxframewndex.h>
 #include <afxmdiframewndex.h>
 #include <afxvisualmanager.h>
+#include <afxsmartdockingmanager.h>
 
 static const int kDivider = 4;       // the dockable pane's resizing edge
 static const int kMinDockSize = 24;  // the least a resizable pane shrinks to
@@ -145,7 +146,8 @@ END_MESSAGE_MAP()
 
 CBasePane::CBasePane()
     : m_dwStyle(0), m_dwControlBarStyle(0), m_dwEnabledAlignment(0), m_pDockSite(NULL), m_pMiniFrame(NULL),
-      m_pTabbedParent(NULL), m_bVisibleState(TRUE), m_bSameRowAsPrev(FALSE), m_sizeDock(200, 200) {}
+      m_pTabbedParent(NULL), m_bVisibleState(TRUE), m_bSameRowAsPrev(FALSE), m_sizeDock(200, 200),
+      m_lpszBarTemplateName(NULL) {}
 
 CBasePane::~CBasePane() {}
 
@@ -161,8 +163,20 @@ BOOL CBasePane::CreateEx(DWORD dwStyleEx, LPCTSTR lpszClassName, LPCTSTR lpszWin
   DWORD dwWndStyle = (dwStyle & ~CBRS_ALL) | WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN;
   if (lpszClassName == NULL) lpszClassName = _AfxPaneClass();
   CRect r(rect);
-  if (!CWnd::CreateEx(dwStyleEx, lpszClassName, lpszWindowName, dwWndStyle, r, pParentWnd, nID, pContext))
+  if (m_lpszBarTemplateName != NULL) {
+    // A pane made from a dialog template (CPaneDialog): the pane is the
+    // dialog, so the controls notify it. It takes the template's size.
+    if (!CreateDlg(m_lpszBarTemplateName, pParentWnd)) return FALSE;
+    SetDlgCtrlID(nID);
+    if (lpszWindowName != NULL) SetWindowText(lpszWindowName);
+    ModifyStyle(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | DS_MODALFRAME | WS_VISIBLE,
+                dwWndStyle & ~WS_VISIBLE, 0);
+    ModifyStyleEx(WS_EX_DLGMODALFRAME | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE, dwStyleEx, SWP_FRAMECHANGED);
+    GetWindowRect(r);
+    if (dwWndStyle & WS_VISIBLE) ShowWindow(SW_SHOWNOACTIVATE);
+  } else if (!CWnd::CreateEx(dwStyleEx, lpszClassName, lpszWindowName, dwWndStyle, r, pParentWnd, nID, pContext)) {
     return FALSE;
+  }
   if (r.Width() > 0 && r.Height() > 0) m_sizeDock = r.Size();
   m_bVisibleState = (dwStyle & WS_VISIBLE) != 0;
   CDockingManager* pManager = GetDockingManagerOf(pParentWnd);
@@ -288,7 +302,7 @@ BOOL CPane::CreateEx(DWORD dwStyleEx, LPCTSTR lpszClassName, DWORD dwStyle, cons
   return TRUE;
 }
 
-BOOL CPane::DockToFrameWindow(DWORD dwAlignment, LPCRECT lpRect, DWORD, CBasePane*, int, BOOL) {
+BOOL CPane::DockToFrameWindow(DWORD dwAlignment, LPCRECT lpRect, DWORD, CBasePane*, int, BOOL bOuterEdge) {
   CDockingManager* pManager = GetDockingManager();
   if (pManager == NULL) return FALSE;
   UINT nID = 0;
@@ -298,7 +312,7 @@ BOOL CPane::DockToFrameWindow(DWORD dwAlignment, LPCRECT lpRect, DWORD, CBasePan
     case CBRS_ALIGN_LEFT: nID = AFX_IDW_DOCKBAR_LEFT; break;
     case CBRS_ALIGN_RIGHT: nID = AFX_IDW_DOCKBAR_RIGHT; break;
   }
-  pManager->DockPane(this, nID, lpRect);
+  pManager->_DockPane(this, nID, bOuterEdge);
   return TRUE;
 }
 
@@ -393,6 +407,7 @@ CSize CPane::CalcSize(BOOL) {
 // CDockingManager
 
 AFX_DOCK_TYPE CDockingManager::m_dockModeGlobal = DT_IMMEDIATE;
+AFX_SMARTDOCK_THEME CDockingManager::m_smartDockingTheme = AFX_SDT_DEFAULT;
 BOOL CDockingManager::m_bGlobalDockSiteMenu = FALSE;
 UINT CDockingManager::m_nTimeOutBeforeToolBarDock = 200;
 UINT CDockingManager::m_nTimeOutBeforeDockingBarDock = 220;
@@ -405,12 +420,13 @@ CDockingManager::CDockingManager()
     : m_pParentWnd(NULL), m_pMenuBar(NULL), m_dwEnabledDockingAlignment(0), m_dwEnabledSlideAlignment(0),
       m_rectClientAreaBounds(0, 0, 0, 0), m_bDockSiteMenu(FALSE), m_bPaneContextMenu(FALSE),
       m_bPaneContextMenuToolbarsOnly(FALSE), m_bDisableRestoreDockState(FALSE), m_bIsPrintPreviewMode(FALSE),
-      m_bLockUpdate(FALSE), m_bInLayout(FALSE), m_uiCustomizeCmd(0) {
+      m_bLockUpdate(FALSE), m_bInLayout(FALSE), m_uiCustomizeCmd(0), m_pSDManager(NULL) {
   for (int i = 0; i < 4; i++) m_pAutoHideBars[i] = NULL;
 }
 
 CDockingManager::~CDockingManager() {
   for (int i = 0; i < 4; i++) delete m_pAutoHideBars[i];
+  delete m_pSDManager;
 }
 
 BOOL CDockingManager::Create(CFrameWnd* pParentWnd) {
@@ -418,8 +434,78 @@ BOOL CDockingManager::Create(CFrameWnd* pParentWnd) {
   return pParentWnd != NULL;
 }
 
-void AFXAPI CDockingManager::SetDockingMode(AFX_DOCK_TYPE dockMode, AFX_SMARTDOCK_THEME) {
+void AFXAPI CDockingManager::SetDockingMode(AFX_DOCK_TYPE dockMode, AFX_SMARTDOCK_THEME theme) {
   m_dockModeGlobal = dockMode;
+  m_smartDockingTheme = theme;
+}
+
+/// @return The smart docking manager, made on first use. NULL when the
+/// docking mode is not DT_SMART.
+CSmartDockingManager* CDockingManager::GetSmartDockingManager() {
+  if (!(m_dockModeGlobal & DT_SMART) || m_pParentWnd == NULL) return NULL;
+  if (m_pSDManager == NULL) {
+    m_pSDManager = new CSmartDockingManager;
+    m_pSDManager->Create(m_pParentWnd);
+  }
+  return m_pSDManager;
+}
+
+/// Shows the markers for a drag.
+/// @param pDockingWnd The floating frame that the mouse drags.
+void CDockingManager::StartSDocking(CWnd* pDockingWnd) {
+  CSmartDockingManager* pSD = GetSmartDockingManager();
+  if (pSD != NULL) pSD->Start(pDockingWnd);
+}
+
+void CDockingManager::StopSDocking() {
+  if (m_pSDManager != NULL) m_pSDManager->Stop();
+}
+
+/// Docks a pane where a drag of its floating frame ended.
+/// @param pBar     The floating pane.
+/// @param ptScreen The mouse, in screen coordinates.
+BOOL CDockingManager::DockPaneAtDrop(CBasePane* pBar, CPoint ptScreen) {
+  CDockablePane* pDockable = DYNAMIC_DOWNCAST(CDockablePane, pBar);
+  CPane* pPane = DYNAMIC_DOWNCAST(CPane, pBar);
+  if (pPane == NULL || m_pParentWnd == NULL) return FALSE;
+  DWORD dwAllowed = pBar->GetEnabledAlignment();
+  if (m_dwEnabledDockingAlignment != 0) dwAllowed &= m_dwEnabledDockingAlignment;
+  static const DWORD kAlign[4] = {CBRS_ALIGN_LEFT, CBRS_ALIGN_RIGHT, CBRS_ALIGN_TOP, CBRS_ALIGN_BOTTOM};
+
+  if (m_pSDManager != NULL && (m_dockModeGlobal & DT_SMART)) {
+    AFX_SD_MARKER_LOCATION nMarker = m_pSDManager->GetHighlightedGuideNo();
+    CDockablePane* pTarget = m_pSDManager->GetTargetPane();
+    if (nMarker == sdNONE) return FALSE;
+    if (nMarker <= sdBOTTOM) {
+      // The markers at the frame's edges dock outside the other panes.
+      if (!(dwAllowed & kAlign[nMarker])) return FALSE;
+      return pPane->DockToFrameWindow(kAlign[nMarker], NULL, 0, NULL, -1, TRUE);
+    }
+    if (nMarker == sdCMIDDLE) {
+      if (pDockable == NULL || pTarget == NULL) return FALSE;
+      return pDockable->AttachToTabWnd(pTarget, DM_MOUSE) != NULL;
+    }
+    DWORD dwAlign = kAlign[nMarker - sdCLEFT];
+    if (pTarget != NULL && pDockable != NULL) return pDockable->DockToWindow(pTarget, dwAlign);
+    // Over the client area: dock next to it, inside the other panes.
+    if (!(dwAllowed & dwAlign)) return FALSE;
+    return pPane->DockToFrameWindow(dwAlign);
+  }
+
+  // Without smart docking: a drop near an edge of the client area docks
+  // on that side.
+  CRect rectClient;
+  m_pParentWnd->GetClientRect(rectClient);
+  m_pParentWnd->ClientToScreen(rectClient);
+  if (!rectClient.PtInRect(ptScreen)) return FALSE;
+  const int kEdge = 24;
+  int aDist[4] = {ptScreen.x - rectClient.left, rectClient.right - ptScreen.x, ptScreen.y - rectClient.top,
+                  rectClient.bottom - ptScreen.y};
+  int iBest = -1;
+  for (int i = 0; i < 4; i++)
+    if (aDist[i] < kEdge && (dwAllowed & kAlign[i]) && (iBest < 0 || aDist[i] < aDist[iBest])) iBest = i;
+  if (iBest < 0) return FALSE;
+  return pPane->DockToFrameWindow(kAlign[iBest], NULL, 0, NULL, -1, TRUE);
 }
 
 BOOL CDockingManager::EnableDocking(DWORD dwStyle) {
@@ -541,14 +627,21 @@ void CDockingManager::RemovePaneFromDockManager(CBasePane* pWnd, BOOL bDestroy, 
   if (m_pMenuBar == pWnd) m_pMenuBar = NULL;
   CDockablePane* pDockable = DYNAMIC_DOWNCAST(CDockablePane, pWnd);
   if (pDockable != NULL && pDockable->m_pAutoHideBar != NULL) {
-    pDockable->m_pAutoHideBar->RemoveAutoHidePane(pDockable);
+    pDockable->m_pAutoHideBar->RemoveAutoHideWindow(pDockable);
     pDockable->m_pAutoHideBar = NULL;
   }
   if (bDestroy && pWnd->GetSafeHwnd() != NULL) pWnd->DestroyWindow();
   if (bAdjustLayout) _RecalcFrame();
 }
 
-void CDockingManager::DockPane(CBasePane* pBar, UINT nDockBarID, LPCRECT) {
+void CDockingManager::DockPane(CBasePane* pBar, UINT nDockBarID, LPCRECT) { _DockPane(pBar, nDockBarID, FALSE); }
+
+/// Docks a pane on a side.
+/// @param pBar       The pane.
+/// @param nDockBarID An AFX_IDW_DOCKBAR_ ID, or 0 for the pane's own side.
+/// @param bOuterEdge TRUE to dock it outside the other panes, at the
+///                   frame's edge. FALSE docks it next to the client area.
+void CDockingManager::_DockPane(CBasePane* pBar, UINT nDockBarID, BOOL bOuterEdge) {
   if (pBar == NULL || pBar->GetSafeHwnd() == NULL) return;
   DWORD dwAlign = _AfxAlignFromDockBarID(nDockBarID);
   if (dwAlign == 0) dwAlign = pBar->GetCurrentAlignment();
@@ -569,7 +662,7 @@ void CDockingManager::DockPane(CBasePane* pBar, UINT nDockBarID, LPCRECT) {
   }
   if (pDockable != NULL && pDockable->m_pAutoHideBar != NULL) {
     if (pDockable->m_bSlidOut) pDockable->Slide(FALSE, FALSE);
-    pDockable->m_pAutoHideBar->RemoveAutoHidePane(pDockable);
+    pDockable->m_pAutoHideBar->RemoveAutoHideWindow(pDockable);
     pDockable->m_pAutoHideBar = NULL;
     pDockable->ShowWindow(SW_SHOWNOACTIVATE);
   }
@@ -582,7 +675,12 @@ void CDockingManager::DockPane(CBasePane* pBar, UINT nDockBarID, LPCRECT) {
   CPane* pPane = DYNAMIC_DOWNCAST(CPane, pBar);
   if (pPane != NULL) pPane->m_dwRecentAlignment = dwAlign;
   pBar->m_bSameRowAsPrev = FALSE;
-  m_lstDocked.AddTail(pBar);
+  if (bOuterEdge) {
+    // The first pane on this side keeps its row but is no longer first.
+    m_lstDocked.AddHead(pBar);
+  } else {
+    m_lstDocked.AddTail(pBar);
+  }
   if (pDockable != NULL) pDockable->_UpdateNonClient();
   _RecalcFrame();
 }
@@ -1406,7 +1504,7 @@ void CDockablePane::SetAutoHideMode(BOOL bMode, DWORD dwAlignment, CMFCAutoHideB
     if (pBar == NULL) return;
     pManager->_Remove(this);
     m_pAutoHideBar = pBar;
-    pBar->AddAutoHidePane(this);
+    pBar->AddAutoHideWindow(this, dwAlignment);
     m_bSlidOut = FALSE;
     ShowWindow(SW_HIDE);
     _UpdateNonClient();
@@ -1415,7 +1513,7 @@ void CDockablePane::SetAutoHideMode(BOOL bMode, DWORD dwAlignment, CMFCAutoHideB
     if (m_bSlidOut) Slide(FALSE, FALSE);
     CMFCAutoHideBar* pBar = m_pAutoHideBar;
     m_pAutoHideBar = NULL;
-    if (pBar != NULL) pBar->RemoveAutoHidePane(this);
+    if (pBar != NULL) pBar->RemoveAutoHideWindow(this);
     // Back in the frame, innermost on its side.
     SetPaneAlignment(dwAlignment);
     if (pManager->m_lstPanes.Find(this) == NULL) pManager->m_lstPanes.AddTail(this);
@@ -1721,14 +1819,21 @@ int CTabbedPane::OnCreate(LPCREATESTRUCT lpCreateStruct) {
 
 IMPLEMENT_SERIAL(CPaneFrameWnd, CWnd, VERSIONABLE_SCHEMA | 2)
 
+// Posted to a floating frame when a drag of it ends.
+static UINT _afxDockAtDropMsg = ::RegisterWindowMessage(_T("AfxDockAtDrop"));
+
 BEGIN_MESSAGE_MAP(CPaneFrameWnd, CWnd)
   ON_WM_SIZE()
   ON_WM_CLOSE()
   ON_WM_NCLBUTTONDBLCLK()
   ON_WM_MOVE()
+  ON_MESSAGE(WM_ENTERSIZEMOVE, OnEnterSizeMove)
+  ON_MESSAGE(WM_MOVING, OnMoving)
+  ON_MESSAGE(WM_EXITSIZEMOVE, OnExitSizeMove)
+  ON_REGISTERED_MESSAGE(_afxDockAtDropMsg, OnDockAtDrop)
 END_MESSAGE_MAP()
 
-CPaneFrameWnd::CPaneFrameWnd() : m_pPane(NULL), m_pDockSite(NULL), m_pDockManager(NULL) {}
+CPaneFrameWnd::CPaneFrameWnd() : m_pPane(NULL), m_pDockSite(NULL), m_pDockManager(NULL), m_bMoving(FALSE) {}
 
 CPaneFrameWnd::~CPaneFrameWnd() {}
 
@@ -1829,6 +1934,52 @@ void CPaneFrameWnd::OnNcLButtonDblClk(UINT nHitTest, CPoint point) {
   CWnd::OnNcLButtonDblClk(nHitTest, point);
 }
 
+/// A drag of the frame starts: smart docking shows its markers.
+LRESULT CPaneFrameWnd::OnEnterSizeMove(WPARAM, LPARAM) {
+  m_bMoving = TRUE;
+  CDockingManager* pManager = m_pDockManager != NULL ? m_pDockManager : CBasePane::GetDockingManagerOf(m_pDockSite);
+  if (pManager != NULL && m_pPane != NULL && m_pPane->IsKindOf(RUNTIME_CLASS(CDockablePane)))
+    pManager->StartSDocking(this);
+  return Default();
+}
+
+/// The frame moves with the mouse: the markers follow it.
+LRESULT CPaneFrameWnd::OnMoving(WPARAM, LPARAM) {
+  CDockingManager* pManager = m_pDockManager != NULL ? m_pDockManager : CBasePane::GetDockingManagerOf(m_pDockSite);
+  CSmartDockingManager* pSD = pManager != NULL ? pManager->GetSmartDockingManagerPermanent() : NULL;
+  if (pSD != NULL && pSD->IsStarted()) {
+    CPoint pt;
+    ::GetCursorPos(&pt);
+    pSD->OnMouseMove(pt);
+  }
+  return Default();
+}
+
+/// The drag ends. The pane docks after the move loop is over, because
+/// docking destroys this frame.
+LRESULT CPaneFrameWnd::OnExitSizeMove(WPARAM, LPARAM) {
+  LRESULT lResult = Default();
+  if (!m_bMoving) return lResult;
+  m_bMoving = FALSE;
+  CPoint pt;
+  ::GetCursorPos(&pt);
+  PostMessage(_afxDockAtDropMsg, 0, MAKELPARAM((short)pt.x, (short)pt.y));
+  return lResult;
+}
+
+/// Docks the pane where the drag ended, then hides the markers.
+LRESULT CPaneFrameWnd::OnDockAtDrop(WPARAM, LPARAM lParam) {
+  CDockingManager* pManager = m_pDockManager != NULL ? m_pDockManager : CBasePane::GetDockingManagerOf(m_pDockSite);
+  if (pManager == NULL) return 0;
+  CPoint pt((short)LOWORD(lParam), (short)HIWORD(lParam));
+  CBasePane* pPane = m_pPane;
+  // Docking may destroy this frame: nothing uses it after the call.
+  BOOL bDocked = pPane != NULL && pManager->DockPaneAtDrop(pPane, pt);
+  pManager->StopSDocking();
+  if (bDocked) pPane->SetFocus();
+  return 0;
+}
+
 void CPaneFrameWnd::OnMove(int x, int y) {
   CWnd::OnMove(x, y);
   CPane* pPane = DYNAMIC_DOWNCAST(CPane, m_pPane);
@@ -1842,73 +1993,127 @@ IMPLEMENT_DYNCREATE(CMFCAutoHideBar, CPane)
 
 int CMFCAutoHideBar::m_nShowAHWndDelay = 400;
 
+static const UINT_PTR kShowAHWndTimer = 0xA401;
+
 BEGIN_MESSAGE_MAP(CMFCAutoHideBar, CPane)
   ON_WM_PAINT()
   ON_WM_LBUTTONDOWN()
+  ON_WM_MOUSEMOVE()
+  ON_MESSAGE(WM_MOUSELEAVE, OnMouseLeave)
+  ON_WM_TIMER()
+  ON_WM_DESTROY()
 END_MESSAGE_MAP()
 
-CMFCAutoHideBar::CMFCAutoHideBar() {}
+CMFCAutoHideBar::CMFCAutoHideBar()
+    : m_pHighlightedButton(NULL), m_pAutoHideButtonRTS(RUNTIME_CLASS(CMFCAutoHideButton)), m_bActiveInGroup(FALSE),
+      m_bRecentVisibleState(FALSE), m_bTrackingLeave(FALSE) {}
 
-CMFCAutoHideBar::~CMFCAutoHideBar() {}
+CMFCAutoHideBar::~CMFCAutoHideBar() {
+  for (int i = 0; i < GetCount(); i++) delete m_arButtons[i];
+}
 
 BOOL CMFCAutoHideBar::Create(CWnd* pParentWnd, DWORD dwAlignment) {
   return CPane::CreateEx(0, NULL, WS_CHILD | (dwAlignment & CBRS_ALIGN_ANY), CRect(0, 0, 0, 0), pParentWnd,
                          AFX_IDW_CONTROLBAR_LAST - _AfxAutoHideIndex(dwAlignment), 0);
 }
 
-void CMFCAutoHideBar::AddAutoHidePane(CDockablePane* pPane) {
-  for (int i = 0; i < GetCount(); i++)
-    if (m_arPanes[i] == pPane) return;
-  m_arPanes.Add(pPane);
+CMFCAutoHideButton* CMFCAutoHideBar::AddAutoHideWindow(CDockablePane* pWnd, DWORD dwAlignment) {
+  CMFCAutoHideButton* pButton = ButtonFromAutoHideWindow(pWnd);
+  if (pButton != NULL) return pButton;
+  CRuntimeClass* pClass = m_pAutoHideButtonRTS != NULL ? m_pAutoHideButtonRTS : RUNTIME_CLASS(CMFCAutoHideButton);
+  pButton = DYNAMIC_DOWNCAST(CMFCAutoHideButton, pClass->CreateObject());
+  if (pButton == NULL) return NULL;
+  if (dwAlignment == 0) dwAlignment = GetCurrentAlignment();
+  pButton->Create(this, pWnd, dwAlignment);
+  m_arButtons.Add(pButton);
   _Layout();
+  return pButton;
 }
 
-BOOL CMFCAutoHideBar::RemoveAutoHidePane(CDockablePane* pPane) {
+BOOL CMFCAutoHideBar::RemoveAutoHideWindow(CDockablePane* pWnd) {
   for (int i = 0; i < GetCount(); i++) {
-    if (m_arPanes[i] == pPane) {
-      m_arPanes.RemoveAt(i);
-      _Layout();
-      return TRUE;
-    }
+    if (m_arButtons[i]->m_pAutoHideWindow != pWnd) continue;
+    if (m_pHighlightedButton == m_arButtons[i]) m_pHighlightedButton = NULL;
+    delete m_arButtons[i];
+    m_arButtons.RemoveAt(i);
+    _Layout();
+    return TRUE;
   }
   return FALSE;
 }
 
+BOOL CMFCAutoHideBar::ShowAutoHideWindow(CDockablePane* pWnd, BOOL bShow, BOOL bDelay) {
+  if (ButtonFromAutoHideWindow(pWnd) == NULL) return FALSE;
+  pWnd->Slide(bShow, !bDelay);
+  return TRUE;
+}
+
+void CMFCAutoHideBar::UnSetAutoHideMode(CDockablePane* pFirstBarInGroup) {
+  // Each pane of the bar docks again; the first one given goes first.
+  if (pFirstBarInGroup != NULL && ButtonFromAutoHideWindow(pFirstBarInGroup) != NULL)
+    pFirstBarInGroup->SetAutoHideMode(FALSE, GetCurrentAlignment());
+  while (GetCount() > 0) {
+    int n = GetCount();
+    m_arButtons[0]->m_pAutoHideWindow->SetAutoHideMode(FALSE, GetCurrentAlignment());
+    if (GetCount() == n) break;
+  }
+}
+
+int CMFCAutoHideBar::GetVisibleCount() {
+  int n = 0;
+  for (int i = 0; i < GetCount(); i++)
+    if (m_arButtons[i]->IsVisible()) n++;
+  return n;
+}
+
+CDockablePane* CMFCAutoHideBar::GetFirstAHWindow() { return GetPane(0); }
+
+CMFCAutoHideButton* CMFCAutoHideBar::ButtonFromPoint(CPoint ptClient) {
+  for (int i = 0; i < GetCount(); i++)
+    if (m_arButtons[i]->IsVisible() && m_arButtons[i]->GetRect().PtInRect(ptClient)) return m_arButtons[i];
+  return NULL;
+}
+
+CMFCAutoHideButton* CMFCAutoHideBar::ButtonFromAutoHideWindow(CDockablePane* pWnd) {
+  for (int i = 0; i < GetCount(); i++)
+    if (m_arButtons[i]->m_pAutoHideWindow == pWnd) return m_arButtons[i];
+  return NULL;
+}
+
+CDockablePane* CMFCAutoHideBar::GetPane(int i) const {
+  CMFCAutoHideButton* pButton = GetButton(i);
+  return pButton != NULL ? pButton->m_pAutoHideWindow : NULL;
+}
+
 void CMFCAutoHideBar::_Layout() {
-  m_arRects.SetSize(GetCount());
   if (m_hWnd == NULL) return;
-  BOOL bHorz = IsHorizontal();
-  CClientDC dc(this);
-  CFont* pOld = dc.SelectObject(&afxGlobalData.fontRegular);
-  int nDepth = afxGlobalData.GetTextHeight() + 6;
   int x = afxGlobalData.m_nAutoHideToolBarMargin;
   for (int i = 0; i < GetCount(); i++) {
-    CString strTitle;
-    m_arPanes[i]->GetWindowText(strTitle);
-    int cx = dc.GetTextExtent(strTitle).cx + 12 + (m_arPanes[i]->GetIcon(FALSE) != NULL ? 18 : 0);
-    m_arRects[i] = bHorz ? CRect(x, 1, x + cx, nDepth - 1) : CRect(1, x, nDepth - 1, x + cx);
-    x += cx + afxGlobalData.m_nAutoHideToolBarSpacing;
+    CMFCAutoHideButton* pButton = m_arButtons[i];
+    pButton->m_dwAlignment = GetCurrentAlignment();
+    if (!pButton->IsVisible()) continue;
+    pButton->Move(x);
+    CSize size = pButton->GetSize();
+    x += size.cx + afxGlobalData.m_nAutoHideToolBarSpacing;
   }
-  dc.SelectObject(pOld);
   Invalidate();
 }
 
 CRect CMFCAutoHideBar::GetButtonRect(CDockablePane* pPane) const {
-  for (int i = 0; i < GetCount(); i++)
-    if (m_arPanes[i] == pPane && i < m_arRects.GetSize()) return m_arRects[i];
-  return CRect(0, 0, 0, 0);
+  CMFCAutoHideButton* pButton = const_cast<CMFCAutoHideBar*>(this)->ButtonFromAutoHideWindow(pPane);
+  return pButton != NULL ? pButton->GetRect() : CRect(0, 0, 0, 0);
 }
 
 CDockablePane* CMFCAutoHideBar::HitTest(CPoint ptClient) const {
-  for (int i = 0; i < GetCount() && i < m_arRects.GetSize(); i++)
-    if (m_arRects[i].PtInRect(ptClient)) return m_arPanes[i];
-  return NULL;
+  CMFCAutoHideButton* pButton = const_cast<CMFCAutoHideBar*>(this)->ButtonFromPoint(ptClient);
+  return pButton != NULL ? pButton->m_pAutoHideWindow : NULL;
 }
 
 CSize CMFCAutoHideBar::CalcFixedLayout(BOOL, BOOL bHorz) {
   int nDepth = afxGlobalData.GetTextHeight() + 6;
   int nLength = 0;
-  for (int i = 0; i < m_arRects.GetSize(); i++) nLength += bHorz ? m_arRects[i].Width() : m_arRects[i].Height();
+  for (int i = 0; i < GetCount(); i++)
+    if (m_arButtons[i]->IsVisible()) nLength += m_arButtons[i]->GetSize().cx;
   return bHorz ? CSize(nLength, nDepth) : CSize(nDepth, nLength);
 }
 
@@ -1916,44 +2121,176 @@ void CMFCAutoHideBar::OnPaint() {
   CPaintDC dc(this);
   CRect rectClient;
   GetClientRect(rectClient);
-  CMFCVisualManager* pVM = CMFCVisualManager::GetInstance();
-  pVM->OnFillBarBackground(&dc, this, rectClient, rectClient);
-  BOOL bHorz = IsHorizontal();
-  CFont* pOld = dc.SelectObject(bHorz ? &afxGlobalData.fontRegular : &afxGlobalData.fontVert);
+  CMFCVisualManager::GetInstance()->OnFillBarBackground(&dc, this, rectClient, rectClient);
+  CFont* pOld = dc.SelectObject(IsHorizontal() ? &afxGlobalData.fontRegular : &afxGlobalData.fontVert);
   dc.SetBkMode(TRANSPARENT);
-  for (int i = 0; i < GetCount() && i < m_arRects.GetSize(); i++) {
-    CDockablePane* pPane = m_arPanes[i];
-    CRect r = m_arRects[i];
-    if (pPane->IsSlidOut()) dc.FillSolidRect(r, pVM->GetHighlightColor());
-    pVM->OnDrawAutoHideButtonBorder(&dc, r, CRect(1, 1, 1, 1), this);
-    CString strTitle;
-    pPane->GetWindowText(strTitle);
-    dc.SetTextColor(afxGlobalData.clrBtnText);
-    int nOffset = 6;
-    HICON hIcon = pPane->GetIcon(FALSE);
-    if (hIcon != NULL) {
-      if (bHorz)
-        ::DrawIconEx(dc.GetSafeHdc(), r.left + 4, r.top + (r.Height() - 16) / 2, hIcon, 16, 16, 0, NULL, DI_NORMAL);
-      else
-        ::DrawIconEx(dc.GetSafeHdc(), r.left + (r.Width() - 16) / 2, r.top + 4, hIcon, 16, 16, 0, NULL, DI_NORMAL);
-      nOffset += 18;
-    }
-    if (bHorz) {
-      dc.TextOut(r.left + nOffset, r.top + (r.Height() - afxGlobalData.GetTextHeight() + 2) / 2, strTitle);
-    } else {
-      // The vertical font runs down the button from its right side.
-      dc.TextOut(r.right - (r.Width() - afxGlobalData.GetTextHeight() + 2) / 2, r.top + nOffset, strTitle);
-    }
-  }
+  for (int i = 0; i < GetCount(); i++)
+    if (m_arButtons[i]->IsVisible()) m_arButtons[i]->OnDraw(&dc);
   dc.SelectObject(pOld);
 }
 
 void CMFCAutoHideBar::OnLButtonDown(UINT nFlags, CPoint point) {
   CDockablePane* pPane = HitTest(point);
   if (pPane != NULL) {
+    KillTimer(kShowAHWndTimer);
     pPane->Slide(!pPane->IsSlidOut(), TRUE);
     if (pPane->IsSlidOut()) pPane->SetFocus();
     return;
   }
   CPane::OnLButtonDown(nFlags, point);
+}
+
+void CMFCAutoHideBar::_Highlight(CMFCAutoHideButton* pButton) {
+  if (pButton == m_pHighlightedButton) return;
+  if (m_pHighlightedButton != NULL) m_pHighlightedButton->HighlightButton(FALSE);
+  m_pHighlightedButton = pButton;
+  KillTimer(kShowAHWndTimer);
+  if (pButton == NULL) return;
+  pButton->HighlightButton(TRUE);
+  if (!pButton->IsActive()) SetTimer(kShowAHWndTimer, m_nShowAHWndDelay, NULL);
+}
+
+void CMFCAutoHideBar::OnMouseMove(UINT nFlags, CPoint point) {
+  CPane::OnMouseMove(nFlags, point);
+  if (!m_bTrackingLeave) {
+    TRACKMOUSEEVENT tme = {sizeof(TRACKMOUSEEVENT), TME_LEAVE, m_hWnd, 0};
+    m_bTrackingLeave = ::TrackMouseEvent(&tme);
+  }
+  _Highlight(ButtonFromPoint(point));
+}
+
+LRESULT CMFCAutoHideBar::OnMouseLeave(WPARAM, LPARAM) {
+  m_bTrackingLeave = FALSE;
+  _Highlight(NULL);
+  return 0;
+}
+
+void CMFCAutoHideBar::OnTimer(UINT_PTR nIDEvent) {
+  if (nIDEvent != kShowAHWndTimer) {
+    CPane::OnTimer(nIDEvent);
+    return;
+  }
+  KillTimer(kShowAHWndTimer);
+  // The pane slides out only when the mouse is still on its button.
+  CPoint pt;
+  ::GetCursorPos(&pt);
+  ScreenToClient(&pt);
+  CMFCAutoHideButton* pButton = ButtonFromPoint(pt);
+  if (pButton != NULL && pButton == m_pHighlightedButton && !pButton->IsActive()) pButton->ShowAttachedWindow(TRUE);
+}
+
+void CMFCAutoHideBar::OnDestroy() {
+  KillTimer(kShowAHWndTimer);
+  CPane::OnDestroy();
+}
+
+// ---------------------------------------------------------------------
+// CMFCAutoHideButton
+
+IMPLEMENT_DYNCREATE(CMFCAutoHideButton, CObject)
+
+int CMFCAutoHideButton::m_nBorderSize = 1;
+int CMFCAutoHideButton::m_nMarginSize = 6;
+int CMFCAutoHideButton::m_nTextMargin = 6;
+int CMFCAutoHideButton::m_nTextSizeNoIcon = 0;
+BOOL CMFCAutoHideButton::m_bOverlappingTabs = TRUE;
+
+CMFCAutoHideButton::CMFCAutoHideButton()
+    : m_pParentBar(NULL), m_pAutoHideWindow(NULL), m_dwAlignment(0), m_rect(0, 0, 0, 0), m_bVisible(TRUE),
+      m_bHighlighted(FALSE) {}
+
+CMFCAutoHideButton::~CMFCAutoHideButton() {}
+
+BOOL CMFCAutoHideButton::Create(CMFCAutoHideBar* pParentBar, CDockablePane* pAutoHideWnd, DWORD dwAlignment) {
+  m_pParentBar = pParentBar;
+  m_pAutoHideWindow = pAutoHideWnd;
+  m_dwAlignment = dwAlignment;
+  return pParentBar != NULL && pAutoHideWnd != NULL;
+}
+
+int CMFCAutoHideButton::GetTextSize() const {
+  if (m_pAutoHideWindow == NULL || m_pParentBar == NULL || m_pParentBar->GetSafeHwnd() == NULL) return 0;
+  CString strTitle;
+  m_pAutoHideWindow->GetWindowText(strTitle);
+  CClientDC dc(m_pParentBar);
+  CFont* pOld = dc.SelectObject(&afxGlobalData.fontRegular);
+  int cx = dc.GetTextExtent(strTitle).cx;
+  dc.SelectObject(pOld);
+  return cx;
+}
+
+CSize CMFCAutoHideButton::GetSize() const {
+  int nDepth = afxGlobalData.GetTextHeight() + 6;
+  HICON hIcon = m_pAutoHideWindow != NULL ? m_pAutoHideWindow->GetIcon(FALSE) : NULL;
+  int cx = GetTextSize() + 2 * m_nMarginSize + (hIcon != NULL ? 18 : 0);
+  return CSize(cx, nDepth - 2);
+}
+
+void CMFCAutoHideButton::Move(int nOffset) {
+  CSize size = GetSize();
+  m_rect = IsHorizontal() ? CRect(nOffset, 1, nOffset + size.cx, 1 + size.cy)
+                          : CRect(1, nOffset, 1 + size.cy, nOffset + size.cx);
+}
+
+void CMFCAutoHideButton::OnFillBackground(CDC* pDC, CRect rect) {
+  CMFCVisualManager* pVM = CMFCVisualManager::GetInstance();
+  if (IsActive())
+    pDC->FillSolidRect(rect, pVM->GetHighlightColor());
+  else if (m_bHighlighted)
+    pDC->FillSolidRect(rect, afxGlobalData.clrBtnHilite);
+}
+
+void CMFCAutoHideButton::OnDrawBorder(CDC* pDC, CRect rectBounds, CRect rectBorderSize) {
+  CMFCVisualManager::GetInstance()->OnDrawAutoHideButtonBorder(pDC, rectBounds, rectBorderSize, m_pParentBar);
+}
+
+void CMFCAutoHideButton::OnDraw(CDC* pDC) {
+  if (m_pAutoHideWindow == NULL) return;
+  CRect r = m_rect;
+  OnFillBackground(pDC, r);
+  OnDrawBorder(pDC, r, CRect(m_nBorderSize, m_nBorderSize, m_nBorderSize, m_nBorderSize));
+  CString strTitle;
+  m_pAutoHideWindow->GetWindowText(strTitle);
+  pDC->SetTextColor(afxGlobalData.clrBtnText);
+  int nOffset = m_nMarginSize;
+  HICON hIcon = m_pAutoHideWindow->GetIcon(FALSE);
+  BOOL bHorz = IsHorizontal();
+  if (hIcon != NULL) {
+    if (bHorz)
+      ::DrawIconEx(pDC->GetSafeHdc(), r.left + 4, r.top + (r.Height() - 16) / 2, hIcon, 16, 16, 0, NULL, DI_NORMAL);
+    else
+      ::DrawIconEx(pDC->GetSafeHdc(), r.left + (r.Width() - 16) / 2, r.top + 4, hIcon, 16, 16, 0, NULL, DI_NORMAL);
+    nOffset += 18;
+  }
+  int nText = afxGlobalData.GetTextHeight();
+  if (bHorz)
+    pDC->TextOut(r.left + nOffset, r.top + (r.Height() - nText + 2) / 2, strTitle);
+  else  // the vertical font runs down the button from its right side
+    pDC->TextOut(r.right - (r.Width() - nText + 2) / 2, r.top + nOffset, strTitle);
+}
+
+BOOL CMFCAutoHideButton::IsActive() const { return m_pAutoHideWindow != NULL && m_pAutoHideWindow->IsSlidOut(); }
+
+void CMFCAutoHideButton::ShowAttachedWindow(BOOL bShow) {
+  if (m_pAutoHideWindow != NULL) m_pAutoHideWindow->Slide(bShow, TRUE);
+}
+
+void CMFCAutoHideButton::ShowButton(BOOL bShow) {
+  if (m_bVisible == bShow) return;
+  m_bVisible = bShow;
+  if (m_pParentBar != NULL) m_pParentBar->_Layout();
+}
+
+void CMFCAutoHideButton::HighlightButton(BOOL bHighlight) {
+  m_bHighlighted = bHighlight;
+  if (m_pParentBar != NULL && m_pParentBar->GetSafeHwnd() != NULL) m_pParentBar->InvalidateRect(m_rect);
+}
+
+void CMFCAutoHideButton::UnSetAutoHideMode(CDockablePane*) {
+  if (m_pAutoHideWindow != NULL) m_pAutoHideWindow->SetAutoHideMode(FALSE, m_dwAlignment);
+}
+
+void CMFCAutoHideButton::ReplacePane(CDockablePane* pNewBar) {
+  m_pAutoHideWindow = pNewBar;
+  if (m_pParentBar != NULL) m_pParentBar->_Layout();
 }

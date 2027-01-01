@@ -193,6 +193,25 @@
   panel below the standard ones.
 * CMFCColorBar derives from CPane, not from CMFCPopupMenuBar. It is a
   pane in a frame, or the content of the color button's popup.
+* The docking manager keeps the docked panes in one list, with a flag
+  that puts a pane on the row of the pane before it. It does not make
+  CDockSite, CDockingPanesRow or CPaneContainer objects.
+* The smart docking markers are drawn shapes, not bitmaps. The
+  highlighter is a layered translucent window, or a frame of the target
+  shape where layered windows are not there.
+* The menu bar opens the frame's menus with TrackPopupMenu, not with
+  CMFCPopupMenu. A message filter hook moves the open menu along the bar.
+* CMFCDropDownToolBarButton drops its toolbar down when the user clicks
+  its arrow. It does not drop it down when the user holds the button.
+  CMFCDropDownFrame derives from CWnd, not from CMiniFrameWnd.
+* The personalized menus show a More Commands item at the end of the
+  short menu, in place of the chevron. The usage counts are not kept in
+  the registry between runs; CMFCCmdUsageCount::Serialize keeps them in
+  an archive.
+* CMFCToolBarsCustomizeDialog is a dialog with two tabs (Commands and
+  Toolbars), not a property sheet with seven pages. The keyboard, menu,
+  mouse, tools and options pages are not there. The toolbars drag
+  buttons with the mouse capture, not with OLE drag and drop.
 * CMFCTasksPane shows scroll buttons when its groups do not fit. A group
   collapses at once, with no animation.
 * CMFCOutlookBar changes its page at once, with no animation.
