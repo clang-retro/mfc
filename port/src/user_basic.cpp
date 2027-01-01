@@ -4,6 +4,7 @@
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#include "byteorder.h"
 #include "theme.h"
 #include "user.h"
 
@@ -368,6 +369,7 @@ void ReadFont(HKEY k, const wchar_t* name, LOGFONTW* out) {
   if (type == REG_BINARY && raw.size() >= 28 + 2) {
     LOGFONTW lf = {};
     memcpy(&lf, raw.data(), 28);  // the numbers, which the layouts share
+    for (LONG* v : {&lf.lfHeight, &lf.lfWidth, &lf.lfEscapement, &lf.lfOrientation, &lf.lfWeight}) *v = winport::LeOrder(*v);
     for (size_t i = 0; i < LF_FACESIZE - 1 && 28 + 2 * i + 1 < raw.size(); i++) {
       WCHAR c = raw[28 + 2 * i] | (raw[28 + 2 * i + 1] << 8);
       if (!c) break;

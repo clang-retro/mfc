@@ -9,6 +9,7 @@
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#include "byteorder.h"
 #include "font.h"
 #include "gdi.h"
 #include "user.h"
@@ -1513,7 +1514,7 @@ BOOL GrayCore(HDC hdc, HBRUSH brush, GRAYSTRINGPROC proc, LPARAM data, int n, in
   const DWORD* px = (const DWORD*)bits;
   for (int yy = 0; yy < h; yy++)
     for (int xx = 0; xx < w; xx++)
-      if ((px[(size_t)yy * w + xx] & 0xFFFFFF) != 0xFFFFFF) SetPixelV(hdc, x + xx, y + yy, gray);
+      if ((DibPixel(px[(size_t)yy * w + xx]) & 0xFFFFFF) != 0xFFFFFF) SetPixelV(hdc, x + xx, y + yy, gray);
   SelectObject(mem, oldFont);
   SelectObject(mem, oldBm);
   DeleteObject(bm);
@@ -1652,7 +1653,8 @@ BOOL StateCore(HDC hdc, HBRUSH brush, DRAWSTATEPROC proc, LPARAM data, WPARAM wD
     SetBkMode(mem, TRANSPARENT);
     ok = StateDraw(mem, proc, data, wData, w, h, kind, flags);
     GdiFlush();
-    memcpy(pass == 0 ? onWhite.data() : onBlack.data(), bits, (size_t)w * h * 4);
+    std::vector<DWORD>& drawn = pass == 0 ? onWhite : onBlack;
+    for (size_t i = 0; i < drawn.size(); i++) drawn[i] = DibPixel(((const DWORD*)bits)[i]);
     SelectObject(mem, oldFont);
     SelectObject(mem, oldBm);
     DeleteObject(bm);

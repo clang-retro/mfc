@@ -185,6 +185,9 @@ PORT_OBJS = $(patsubst port/src/%.cpp,$(OUT)/port/%.o,$(PORT_SRCS))
 ALL_CXXFLAGS += -Iport/include $(CLASSIC_FLAGS) $(DOS32_FLAGS) $(WEB_FLAGS)
 else
 ALL_CXXFLAGS += -Iport/include -fPIC
+# A 32-bit program sees the large file sizes and inode numbers of today's
+# disks only with this.
+ALL_CXXFLAGS += $(if $(findstring linux,$(TARGET)),-D_FILE_OFFSET_BITS=64)
 endif
 PORT_LIB = $(OUT)/libwinport.a
 SCRNSAVE_LIBS = $(OUT)/libscrnsave.a $(OUT)/libscrnsavw.a

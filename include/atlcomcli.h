@@ -11,6 +11,8 @@
 #include <oleauto.h>
 #include <ocidl.h>
 
+#include "afxbyteorder.h"
+
 #include <new>
 
 #ifndef _WINPORT
@@ -410,7 +412,8 @@ public:
     if (pStream == NULL) return E_INVALIDARG;
     if (sizeof(OLECHAR) == 2 || m_str == NULL) {
       ULONG cb = m_str != NULL ? ::SysStringByteLen(m_str) + (ULONG)sizeof(OLECHAR) : 0;
-      HRESULT hr = pStream->Write(&cb, sizeof(cb), NULL);
+      ULONG cbLe = _AfxLeOrder(cb);
+      HRESULT hr = pStream->Write(&cbLe, sizeof(cbLe), NULL);
       if (SUCCEEDED(hr) && cb != 0) hr = pStream->Write(m_str, cb, NULL);
       return hr;
     }
@@ -432,7 +435,8 @@ public:
         p[cb++] = (BYTE)(u[j] >> 8);
       }
     }
-    HRESULT hr = pStream->Write(&cb, sizeof(cb), NULL);
+    ULONG cbLe = _AfxLeOrder(cb);
+    HRESULT hr = pStream->Write(&cbLe, sizeof(cbLe), NULL);
     if (SUCCEEDED(hr)) hr = pStream->Write(p, cb, NULL);
     delete[] p;
     return hr;
@@ -444,6 +448,7 @@ public:
     HRESULT hr = pStream->Read(&cb, sizeof(cb), &cbRead);
     if (FAILED(hr)) return hr;
     if (cbRead != sizeof(cb)) return E_FAIL;
+    cb = _AfxLeOrder(cb);
     if (cb == 0) return S_OK;
     if (cb < 2) return E_FAIL;
     if (sizeof(OLECHAR) == 2) {
@@ -761,13 +766,19 @@ public:
 
   // The variant in a stream: its type, then its value (a string as
   // CComBSTR writes it, an object by OleSaveToStream: its CLSID and its
-  // state).
+  // state). The numbers are little-endian, as on Windows.
   HRESULT WriteToStream(IStream* pStream) {
     if (pStream == NULL) return E_INVALIDARG;
-    HRESULT hr = pStream->Write(&vt, sizeof(VARTYPE), NULL);
+    VARTYPE vtLe = _AfxLeOrder(vt);
+    HRESULT hr = pStream->Write(&vtLe, sizeof(vtLe), NULL);
     if (FAILED(hr)) return hr;
     int cb = _FixedSize(vt);
-    if (cb > 0) return pStream->Write(&bVal, (ULONG)cb, NULL);
+    if (cb > 0) {
+      BYTE ab[sizeof(VARIANT)];
+      memcpy(ab, &bVal, cb);
+      _AfxLeOrderBytes(ab, cb);
+      return pStream->Write(ab, (ULONG)cb, NULL);
+    }
     switch (vt) {
     case VT_EMPTY:
     case VT_NULL:
@@ -807,10 +818,12 @@ public:
     hr = pStream->Read(&vtRead, sizeof(VARTYPE), &cbRead);
     if (FAILED(hr)) return hr;
     if (cbRead != sizeof(VARTYPE)) return E_FAIL;
+    vtRead = _AfxLeOrder(vtRead);
     int cb = _FixedSize(vtRead);
     if (cb > 0) {
       vt = vtRead;
       hr = pStream->Read(&bVal, (ULONG)cb, &cbRead);
+      _AfxLeOrderBytes(&bVal, cb);
       if (SUCCEEDED(hr) && cbRead != (ULONG)cb) hr = E_FAIL;
       if (FAILED(hr)) vt = VT_EMPTY;
       return hr;

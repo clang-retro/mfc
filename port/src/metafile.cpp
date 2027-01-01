@@ -20,6 +20,7 @@
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#include "byteorder.h"
 #include "gdi.h"
 
 #include <fcntl.h>
@@ -384,6 +385,13 @@ struct Params {
   DWORD D(size_t i) const { return i + 1 < n ? GetD(p + i * 2) : 0; }
 };
 
+// Turns the 16-bit palette indexes of a DIB_PAL_COLORS table around.
+//   p: the table, at any alignment.
+//   n: how many indexes it has.
+void SwapPaletteIndexes(BYTE* p, DWORD n) {
+  for (DWORD i = 0; i < n; i++) std::swap(p[2 * i], p[2 * i + 1]);
+}
+
 HGDIOBJ MakeObject(WORD fn, const Params& a) {
   switch (fn) {
     case META_CREATEPENINDIRECT: {
@@ -509,13 +517,20 @@ void PlayRecord(HDC hdc, std::vector<HGDIOBJ>& table, WORD fn, const Params& a) 
       UINT usage = (UINT)(WORD)a.W(2);
       int sh = a.W(3), sw = a.W(4), sy = a.W(5), sx = a.W(6);
       int dh = a.W(7), dw = a.W(8), dy = a.W(9), dx = a.W(10);
-      const BITMAPINFO* bmi = (const BITMAPINFO*)(a.p + 22);
       if (a.n * 2 < 22 + sizeof(BITMAPINFOHEADER)) break;
+      const BITMAPINFO* bmi = (const BITMAPINFO*)(a.p + 22);
+      std::vector<BYTE> native;
+      if (kBigEndian) {
+        native.assign(a.p + 22, a.p + a.n * 2);
+        DibHeaderToNative(native.data(), native.size());
+        bmi = (const BITMAPINFO*)native.data();
+      }
       const BITMAPINFOHEADER& h = bmi->bmiHeader;
       DWORD colors = h.biClrUsed ? h.biClrUsed : (h.biBitCount <= 8 ? 1u << h.biBitCount : 0);
       if (h.biCompression == BI_BITFIELDS) colors = 3;
       size_t headerBytes = h.biSize + colors * (usage == DIB_PAL_COLORS ? 2 : 4);
       if (22 + headerBytes > a.n * 2) break;
+      if (kBigEndian && usage == DIB_PAL_COLORS) SwapPaletteIndexes(&native[h.biSize], colors);
       StretchDIBits(hdc, dx, dy, dw, dh, sx, sy, sw, sh, (const BYTE*)bmi + headerBytes, bmi, usage, rop);
       break;
     }
@@ -780,7 +795,10 @@ void Dib(DCObj* dc, int x, int y, int w, int h, int sx, int sy, int sw, int sh, 
   PutW(p, (int)usage);
   PutW(p, S16(sh)), PutW(p, S16(sw)), PutW(p, S16(sy)), PutW(p, S16(sx));
   PutW(p, S16(c.y - a.y)), PutW(p, S16(c.x - a.x)), PutW(p, S16(a.y)), PutW(p, S16(a.x));
+  size_t at = p.size();
   p.insert(p.end(), (const BYTE*)bmi, (const BYTE*)bmi + headerBytes);
+  DibHeaderToFile(&p[at], headerBytes);
+  if (kBigEndian && usage == DIB_PAL_COLORS) SwapPaletteIndexes(&p[at + bh.biSize], colors);
   p.insert(p.end(), (const BYTE*)bits, (const BYTE*)bits + imageBytes);
   Record(m, META_STRETCHDIB, p);
 }
@@ -1030,8 +1048,20 @@ UINT WINAPI GetEnhMetaFileHeader(HENHMETAFILE h, UINT n, LPENHMETAHEADER out) {
   UINT size = std::min<UINT>(GetD(o->bits.data() + 4), (UINT)sizeof(ENHMETAHEADER));
   if (!out) return size;
   UINT k = std::min(n, size);
-  memset(out, 0, std::min<UINT>(n, sizeof(ENHMETAHEADER)));
-  memcpy(out, o->bits.data(), k);
+  ENHMETAHEADER head = {};
+  memcpy(&head, o->bits.data(), size);
+  if (kBigEndian) {
+    // All of it is DWORDs, but for two WORDs (sHandles's and the reserved one).
+    BYTE* p = (BYTE*)&head;
+    WORD handles = LoadLe<WORD>(p + offsetof(ENHMETAHEADER, nHandles));
+    for (size_t at = 0; at + 4 <= size; at += 4) {
+      DWORD v = LoadLe<DWORD>(p + at);
+      memcpy(p + at, &v, sizeof v);
+    }
+    head.nHandles = handles;
+    head.sReserved = 0;
+  }
+  memcpy(out, &head, k);
   return k;
 }
 

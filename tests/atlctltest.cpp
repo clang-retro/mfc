@@ -752,6 +752,7 @@ static void TestControl() {
   spStream->Seek(li0, STREAM_SEEK_SET, NULL);
   DWORD dwVer = 0;
   spStream->Read(&dwVer, sizeof(dwVer), NULL);
+  dwVer = _AfxLeOrder(dwVer);
   CHECK(dwVer == _ATL_VER);
   spStream->Seek(li0, STREAM_SEEK_SET, NULL);
   CComPtr<ICtlTest> spCtl2;

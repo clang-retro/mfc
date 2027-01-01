@@ -2,6 +2,7 @@
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#include "byteorder.h"
 #include "comctl.h"
 #include "theme.h"
 
@@ -1314,7 +1315,7 @@ void DrawDisabled(HIMAGELIST il, int image, HDC dc, int x, int y) {
   std::vector<bool> shape((size_t)cx * cy);
   DWORD* px = (DWORD*)bits;
   for (int i = 0; i < cx * cy; i++) {
-    DWORD p = px[i];
+    DWORD p = DibPixel(px[i]);
     int lum = ((p >> 16) & 0xFF) * 3 + ((p >> 8) & 0xFF) * 6 + (p & 0xFF);
     shape[i] = lum < 1800;
   }
@@ -1377,7 +1378,7 @@ void PaintButton(Bar* b, HDC dc, int i) {
     if (checked && !pressed) {
       // A checked button's face is dithered with the highlight color.
       WORD pat[8];
-      for (int k = 0; k < 8; k++) pat[k] = (k & 1) ? 0x55 : 0xAA;
+      for (int k = 0; k < 8; k++) pat[k] = (k & 1) ? 0x5555 : 0xAAAA;
       HBITMAP pb = CreateBitmap(8, 8, 1, 1, pat);
       HBRUSH br = CreatePatternBrush(pb);
       COLORREF ot = SetTextColor(dc, GetSysColor(COLOR_BTNFACE)), ob = SetBkColor(dc, GetSysColor(COLOR_BTNHIGHLIGHT));

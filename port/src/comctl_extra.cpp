@@ -3,6 +3,7 @@
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#include "byteorder.h"
 #include "comctl.h"
 
 #include <stdio.h>
@@ -735,12 +736,11 @@ struct Animate {
 
 Animate* AnimateOf(HWND h) { return (Animate*)GetWindowLongPtrW(h, 0); }
 
-DWORD Read32(const BYTE* p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((DWORD)p[3] << 24); }
 bool Is(const BYTE* p, const char* fcc) { return memcmp(p, fcc, 4) == 0; }
 
 void ParseChunks(Clip* c, const BYTE* p, const BYTE* end, int stream, bool* videoStream, int* streamNo) {
   while (p + 8 <= end) {
-    DWORD size = Read32(p + 4);
+    DWORD size = winport::LoadLe<DWORD>(p + 4);
     const BYTE* data = p + 8;
     if (data + size > end) size = (DWORD)(end - data);
     if (Is(p, "LIST") || Is(p, "RIFF")) {
@@ -752,13 +752,14 @@ void ParseChunks(Clip* c, const BYTE* p, const BYTE* end, int stream, bool* vide
         ParseChunks(c, data + 4, data + size, stream, videoStream, streamNo);
       }
     } else if (Is(p, "avih") && size >= 40) {
-      c->usPerFrame = Read32(data);
-      c->width = (int)Read32(data + 32);
-      c->height = (int)Read32(data + 36);
+      c->usPerFrame = winport::LoadLe<DWORD>(data);
+      c->width = (int)winport::LoadLe<DWORD>(data + 32);
+      c->height = (int)winport::LoadLe<DWORD>(data + 36);
     } else if (Is(p, "strh") && size >= 8) {
       *videoStream = Is(data, "vids");
     } else if (Is(p, "strf") && *videoStream && c->header.empty() && size >= sizeof(BITMAPINFOHEADER)) {
       c->header.assign(data, data + size);
+      winport::DibHeaderToNative(c->header.data(), c->header.size());
       BITMAPINFOHEADER* bih = (BITMAPINFOHEADER*)c->header.data();
       c->rle = bih->biCompression == BI_RLE8;
     } else if (size > 0 && (p[2] == 'd') && (p[3] == 'b' || p[3] == 'c') && p[0] >= '0' && p[0] <= '9') {
@@ -773,7 +774,7 @@ Clip* LoadClip(const BYTE* data, size_t size) {
   Clip* c = new Clip;
   bool video = false;
   int streams = 0;
-  ParseChunks(c, data + 12, data + std::min(size, (size_t)Read32(data + 4) + 8), 0, &video, &streams);
+  ParseChunks(c, data + 12, data + std::min(size, (size_t)winport::LoadLe<DWORD>(data + 4) + 8), 0, &video, &streams);
   if (c->header.empty() || c->frames.empty()) {
     delete c;
     return NULL;

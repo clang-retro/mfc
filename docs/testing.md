@@ -34,6 +34,46 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
       BIN=/usr/lib/llvm-18/bin STDLIB= AR=llvm-ar-18 DLL_LDFLAGS=-fuse-ld=lld \
       LDFLAGS=-fuse-ld=lld
 
+## More than one test at a time
+
+Set `MFC_TEST_JOBS` to the number of tests that `make check` builds and
+runs at the same time. It applies to the native targets (Linux, macOS).
+
+    make check TARGET=x86_64-linux-gnu STDLIB= AR=ar MFC_TEST_JOBS=4
+
+Set `MFC_TEST_TIMEOUT` to the time limit of one test, in seconds. The
+default is 120.
+
+## PowerPC Linux
+
+PowerPC is a big-endian processor. The CI builds the library for 32-bit
+PowerPC Linux and runs all the tests with QEMU on an x86-64 computer.
+Thus it finds errors in the byte order.
+
+1. Install the cross compiler's libraries and the emulator:
+
+        sudo apt-get install g++-powerpc-linux-gnu qemu-user qemu-user-binfmt
+
+2. Build the static libraries:
+
+        make static TARGET=powerpc-linux-gnu STDLIB= AR=ar CXXFLAGS=-O1
+
+3. Run the tests. `PPC` is the directory of the PowerPC C library:
+
+        PPC=/usr/powerpc-linux-gnu/lib
+        TARGET=powerpc-linux-gnu STDLIB= SHARED_TESTS= \
+          MFC_TEST_JOBS=4 MFC_TEST_TIMEOUT=600 MFC_TEST_NO_TLS=1 \
+          LDFLAGS="-latomic -Wl,--dynamic-linker=$PPC/ld.so.1 -Wl,-rpath,$PPC" \
+          sh tests/run-tests.sh
+
+`MFC_TEST_NO_TLS=1` skips the HTTPS part of `inettest`, because Ubuntu
+has no OpenSSL library for PowerPC. Do not set `QEMU_LD_PREFIX`: with it,
+a program sees the directory of the PowerPC libraries as `/`.
+
+Refer to [Byte order](byte-order.md) for the rules that the tests check.
+
+## The tests
+
 * `core`: CString, collections, CFile, CArchive and serialization,
   CTime, exceptions and run-time classes, on the console; and threads
   made suspended, held while they run (by themselves too), and

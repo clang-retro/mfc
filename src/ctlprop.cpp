@@ -219,6 +219,7 @@ public:
     ULONG n = 0;
     HRESULT hr = pStm->Read(&cb, sizeof(cb), &n);
     if (FAILED(hr) || n != sizeof(cb)) return E_FAIL;
+    cb = _AfxLeOrder(cb);
     HGLOBAL hNew = NULL;
     if (cb != 0) {
       hNew = ::GlobalAlloc(GMEM_MOVEABLE, cb);
@@ -236,7 +237,8 @@ public:
   }
   STDMETHOD(Save)(LPSTREAM pStm, BOOL) override {
     DWORD cb = m_hBlob != NULL ? (DWORD)::GlobalSize(m_hBlob) : 0;
-    HRESULT hr = pStm->Write(&cb, sizeof(cb), NULL);
+    DWORD cbLe = _AfxLeOrder(cb);
+    HRESULT hr = pStm->Write(&cbLe, sizeof(cbLe), NULL);
     if (SUCCEEDED(hr) && cb != 0) {
       hr = pStm->Write(::GlobalLock(m_hBlob), cb, NULL);
       ::GlobalUnlock(m_hBlob);
@@ -263,7 +265,7 @@ HGLOBAL BlobFromObject(LPUNKNOWN pUnk) {
   SIZE_T cbData = ::GlobalSize(hData);
   const BYTE* p = (const BYTE*)::GlobalLock(hData);
   DWORD cb = 0;
-  if (cbData >= sizeof(DWORD)) memcpy(&cb, p, sizeof(DWORD));
+  if (cbData >= sizeof(DWORD)) cb = _AfxLoadLe<DWORD>(p);
   if (cb != 0 && cb <= cbData - sizeof(DWORD) &&
       (hBlob = ::GlobalAlloc(GMEM_MOVEABLE, cb)) != NULL) {
     memcpy(::GlobalLock(hBlob), p + sizeof(DWORD), cb);

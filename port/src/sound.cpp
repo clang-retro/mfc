@@ -5,7 +5,9 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include <windows.h>
 #include <mmsystem.h>
+#include <mmreg.h>
 
+#include "byteorder.h"
 #include "winport.h"
 
 #include <math.h>
@@ -38,46 +40,53 @@ namespace {
 
 struct Sound {
   std::vector<BYTE> bytes;  // the whole RIFF image
-  const WAVEFORMATEX* format = nullptr;
+  std::vector<BYTE> format;  // the WAVEFORMATEX and its extra bytes, in the order of the processor
   const BYTE* data = nullptr;
   DWORD size = 0;
 };
 
-uint32_t Le32(const BYTE* p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+// The format chunk of a RIFF image, in the order of the processor.
+//   p: the chunk's data.
+//   n: its bytes, 16 or more.
+// Returns a WAVEFORMATEX with its extra bytes. A PCMWAVEFORMAT, which is
+// shorter, gets a cbSize of 0.
+std::vector<BYTE> NativeFormat(const BYTE* p, size_t n) {
+  std::vector<BYTE> f(p, p + n);
+  f.resize(std::max(n, sizeof(WAVEFORMATEXTENSIBLE)), 0);
+  if (!winport::kBigEndian) return f;
+  auto swap = [&](size_t at, auto sample) {
+    decltype(sample) v = winport::LoadLe<decltype(sample)>(&f[at]);
+    memcpy(&f[at], &v, sizeof v);
+  };
+  for (size_t at : {0, 2, 12, 14, 16}) swap(at, WORD());  // tag, channels, block, bits, extra bytes
+  for (size_t at : {4, 8}) swap(at, DWORD());             // samples and bytes a second
+  swap(18, WORD());  // the valid bits, or the samples of an ADPCM block
+  if (((const WAVEFORMATEX*)f.data())->wFormatTag == WAVE_FORMAT_EXTENSIBLE) {
+    swap(20, DWORD());  // the channel mask
+    swap(24, GUID());
+  }
+  return f;
+}
 
 // Finds the format and the samples in a RIFF WAVE image.
 bool ParseWave(Sound* s) {
   const BYTE* p = s->bytes.data();
   size_t n = s->bytes.size();
   if (n < 12 || memcmp(p, "RIFF", 4) || memcmp(p + 8, "WAVE", 4)) return false;
-  size_t end = std::min<size_t>(n, 8 + (size_t)Le32(p + 4));
+  size_t end = std::min<size_t>(n, 8 + (size_t)winport::LoadLe<DWORD>(p + 4));
   for (size_t at = 12; at + 8 <= end;) {
-    uint32_t size = Le32(p + at + 4);
+    uint32_t size = winport::LoadLe<DWORD>(p + at + 4);
     const BYTE* body = p + at + 8;
     size_t have = std::min<size_t>(size, end - at - 8);
     if (!memcmp(p + at, "fmt ", 4) && have >= 16) {
-      if (have < sizeof(WAVEFORMATEX)) {
-        // A PCMWAVEFORMAT: give it a cbSize of 0 at the end of the image.
-        std::vector<BYTE> f(body, body + have);
-        f.resize(sizeof(WAVEFORMATEX), 0);
-        size_t off = s->bytes.size();
-        s->bytes.insert(s->bytes.end(), f.begin(), f.end());
-        p = s->bytes.data();
-        s->format = (const WAVEFORMATEX*)(p + off);
-        body = p + at + 8;
-      } else {
-        s->format = (const WAVEFORMATEX*)(p + at + 8);
-      }
+      s->format = NativeFormat(body, have);
     } else if (!memcmp(p + at, "data", 4)) {
-      s->data = (const BYTE*)(uintptr_t)(at + 8);  // an offset until the end
+      s->data = body;
       s->size = (DWORD)have;
     }
     at += 8 + (size_t)size + (size & 1);
   }
-  if (!s->format || !s->data) return false;
-  // The samples were kept as an offset, since the image may have grown.
-  s->data = s->bytes.data() + (uintptr_t)s->data;
-  return true;
+  return !s->format.empty() && s->data;
 }
 
 bool LoadFile(const std::string& name, Sound* s) {
@@ -127,7 +136,7 @@ bool Play(std::shared_ptr<Sound> s, bool loop, uint64_t generation) {
   Player& pl = ThePlayer();
   HWAVEOUT out;
   HANDLE done = CreateEventA(nullptr, FALSE, FALSE, nullptr);
-  if (waveOutOpen(&out, WAVE_MAPPER, s->format, (DWORD_PTR)done, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) {
+  if (waveOutOpen(&out, WAVE_MAPPER, (const WAVEFORMATEX*)s->format.data(), (DWORD_PTR)done, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) {
     CloseHandle(done);
     return false;
   }
@@ -169,7 +178,7 @@ BOOL PlayA(const char* name, HMODULE module, DWORD flags) {
   if (flags & SND_MEMORY) {
     const BYTE* p = (const BYTE*)name;
     if (!memcmp(p, "RIFF", 4)) {
-      s->bytes.assign(p, p + 8 + Le32(p + 4));
+      s->bytes.assign(p, p + 8 + winport::LoadLe<DWORD>(p + 4));
       loaded = true;
     }
   } else if ((flags & SND_RESOURCE) == SND_RESOURCE) {

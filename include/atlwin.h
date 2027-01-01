@@ -26,7 +26,8 @@
 #if defined(__APPLE__) && defined(__aarch64__)
 #include <pthread.h>
 #endif
-#ifdef __wasm__
+#if defined(__wasm__) || defined(__powerpc__) || defined(__m68k__)
+#define _ATL_THUNK_SLOTS  // window thunks without code made at run time
 #include <utility>  // std::make_integer_sequence, for the thunks
 #endif
 
@@ -816,10 +817,11 @@ public:
 // The thunk: a few bytes of code, one per window, that put the C++
 // object in place of the HWND and jump to the class's window procedure.
 
-#if defined(__wasm__)
-// WebAssembly cannot make code at run time. Each thunk is one of a fixed
-// set of functions, and each function reads its object and procedure
-// from its own slot.
+#ifdef _ATL_THUNK_SLOTS
+// WebAssembly cannot make code at run time, and on PowerPC and 68k the
+// system decides what a function pointer is. Each thunk is one of a
+// fixed set of functions, and each function reads its object and
+// procedure from its own slot.
 class CStdCallThunk {
 public:
   CStdCallThunk() : m_nSlot(-1) {}
@@ -941,7 +943,7 @@ public:
     memcpy(p + 16, &pThis, 8);
     memcpy(p + 24, &proc, 8);
 #else
-#error "ATL window thunks are written for x86, x86-64 and arm64"
+#error "This processor uses the thunks without code, above"
 #endif
     ::FlushInstructionCache(::GetCurrentProcess(), pThunk, kSize);
     return TRUE;

@@ -37,6 +37,7 @@ nav:
   - "WinHelp viewer": winhelp.md
   - "Win32 SDK samples": sdk-samples.md
   - "Fat samples": fat-samples.md
+  - "Byte order": byte-order.md
   - "Plans and layout": plans.md
   - "Contributing": contributing.md
   - "License": license.md

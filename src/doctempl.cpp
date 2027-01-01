@@ -759,8 +759,9 @@ struct DlgWriter {
   }
   void Word(WORD w) { buf[n++] = w; }
   void Dword(DWORD d) {
-    Word(LOWORD(d));
-    Word(HIWORD(d));
+    // The two words in the order that the processor keeps them.
+    memcpy(buf + n, &d, sizeof(d));
+    n += 2;
   }
   void Str(const char* s) {
     while (*s) buf[n++] = (WORD)(unsigned char)*s++;

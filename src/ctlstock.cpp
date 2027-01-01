@@ -26,14 +26,14 @@ CStockPropPage::~CStockPropPage() {
 
 // The template, a DLGTEMPLATE with its items, in the system's dialog font.
 
-static void PutWord(CByteArray& a, WORD w) {
-  a.Add((BYTE)(w & 0xFF));
-  a.Add((BYTE)(w >> 8));
+/// Adds a number to a template, which has the byte order of the processor.
+template <class T> static void PutNumber(CByteArray& a, T n) {
+  INT_PTR nAt = a.GetSize();
+  a.SetSize(nAt + sizeof(n));
+  memcpy(a.GetData() + nAt, &n, sizeof(n));
 }
-static void PutDWord(CByteArray& a, DWORD dw) {
-  PutWord(a, LOWORD(dw));
-  PutWord(a, HIWORD(dw));
-}
+static void PutWord(CByteArray& a, WORD w) { PutNumber(a, w); }
+static void PutDWord(CByteArray& a, DWORD dw) { PutNumber(a, dw); }
 #ifdef _AFX_WIN16
 // 16-bit Windows: the template has ANSI strings, a byte item count, one
 // byte for the predefined class of an item, and no alignment.
@@ -138,8 +138,8 @@ void CStockPropPage::AddItem(DWORD dwStyle, short x, short y, short cx, short cy
 /// Ends the template: sets the item count and gives the template to the
 /// page.
 void CStockPropPage::EndTemplate() {
-  m_template[8] = (BYTE)(m_nItems & 0xFF);
-  m_template[9] = (BYTE)(m_nItems >> 8);
+  WORD nItems = (WORD)m_nItems;
+  memcpy(m_template.GetData() + 8, &nItems, sizeof(nItems));
   if (m_hTemplate != NULL) ::GlobalFree(m_hTemplate);
   m_hTemplate = ::GlobalAlloc(GMEM_MOVEABLE, (SIZE_T)m_template.GetSize());
   if (m_hTemplate != NULL) {

@@ -9,6 +9,8 @@
 # Logs and screenshots go to $OUT/tests/a (ANSI) and $OUT/tests/u
 # (Unicode), and those of the tests built with the shared library
 # (SHARED_TESTS) to $OUT/tests/sa and $OUT/tests/su.
+#
+# MFC_TEST_JOBS=N builds and runs N of the native tests at a time.
 set -u
 
 TARGET=${TARGET:-i586-pc-windows5.1-gnu}
@@ -48,8 +50,11 @@ if [ $NATIVE = 1 ]; then
   TESTS=${NATIVE_TESTS:-"core memtest wintest disptest isapitest dlgtest layouttest sditest mditest cmntest splittest docktest dbtest odbctest oledbtest atldbtest atlperftest atlsnaptest mmctest rvtest socktest occtest dlltest inettest oletest iptest docobtest linktest bindtest richtest richsrvtest autotest srvtest atlwintest atltest conntest ctltest wltest dragtest daotest dvtest htmltest atlctltest atlutiltest atlnettest comdeftest fptest fpctrltest fpframetest fpribbontest fpribbonxmltest fpwidgettest fppanetest fpdialogtest win7test rmtest cdlgtest vistatest iotest dpitest imetest audiotest wtltest sstest hlptest"}
   T=$OUT/tests
   mkdir -p "$T/a" "$T/u"
-  python3 tests/gen-toolbar-bmp.py "$T/toolbar.bmp" 6 || exit 1
-python3 tests/gen-toolbar-bmp.py "$T/toolbar32.bmp" 6 2 || exit 1
+  # (One of several jobs has the pictures from the script that started it.)
+  if [ -z "${MFC_TEST_JOB:-}" ]; then
+    python3 tests/gen-toolbar-bmp.py "$T/toolbar.bmp" 6 || exit 1
+    python3 tests/gen-toolbar-bmp.py "$T/toolbar32.bmp" 6 2 || exit 1
+  fi
   # llvm-rc compiles the tests' resources. Without BIN, the one on the
   # PATH, or else one that came with an LLVM installed beside the system
   # compiler (Debian's /usr/lib/llvm-N, Homebrew's llvm).
@@ -83,21 +88,23 @@ python3 tests/gen-toolbar-bmp.py "$T/toolbar32.bmp" 6 2 || exit 1
   esac
   nfail=0
   npass=0
-  # Runs a test for at most two minutes. macOS has no timeout(1), so a
-  # watchdog stops it there, first writing the threads' stacks (sample)
+  # Runs a test for at most MFC_TEST_TIMEOUT seconds (default 120; an
+  # emulated processor needs more). macOS has no timeout(1), so a watchdog
+  # stops it there, first writing the threads' stacks (sample)
   # to the log, so that a hang shows where it is.
+  limit=${MFC_TEST_TIMEOUT:-120}
   run_limited() {  # log exe [args...]
     log=$1
     shift
     if [ -z "${MFC_TEST_WATCHDOG:-}" ] && command -v timeout >/dev/null 2>&1; then
-      timeout 120 "$@" > "$log" 2>&1
+      timeout "$limit" "$@" > "$log" 2>&1
       return
     fi
     "$@" > "$log" 2>&1 &
     pid=$!
     (
       n=0
-      while [ $n -lt 120 ] && kill -0 $pid 2>/dev/null; do sleep 1; n=$((n + 1)); done
+      while [ $n -lt "$limit" ] && kill -0 $pid 2>/dev/null; do sleep 1; n=$((n + 1)); done
       if kill -0 $pid 2>/dev/null; then
         echo "timed out; the threads were:" >> "$log"
         command -v sample >/dev/null 2>&1 && sample $pid 1 2>/dev/null |
@@ -219,7 +226,7 @@ python3 tests/gen-toolbar-bmp.py "$T/toolbar32.bmp" 6 2 || exit 1
     box=
     case $name in rvtest|dvtest) box=window ;; esac
     export WINPORT_MESSAGEBOX=$box MFC_TEST_OUT="$(cd "$outdir" && pwd)" WINPORT_BACKEND=${WINPORT_BACKEND:-headless}
-    export WINPORT_REGISTRY="$outdir/registry.reg"
+    export WINPORT_REGISTRY="$outdir/$name.reg"
     # A screen saver runs with /s, as Windows runs it.
     if run_limited "$outdir/$name.log" "$exe" $args; then
       echo "PASS   $label-$v"; npass=$((npass + 1))
@@ -227,6 +234,26 @@ python3 tests/gen-toolbar-bmp.py "$T/toolbar32.bmp" 6 2 || exit 1
       echo "FAIL   $label-$v"; sed 's/^/       /' "$outdir/$name.log"; nfail=$((nfail + 1))
     fi
   }
+  # Several at a time: one copy of this script for each test, with its
+  # output in a file of its own.
+  if [ "${MFC_TEST_JOBS:-1}" -gt 1 ]; then
+    jobs=$T/jobs
+    rm -rf "$jobs"
+    mkdir -p "$jobs"
+    export TARGET OUT SYSROOT CFG BIN RC LDFLAGS WTL_INCLUDE
+    echo "$TESTS" | tr ' ' '\n' | MFC_TEST_JOB=1 MFC_TEST_JOBS=1 SHARED_TESTS= xargs -P "$MFC_TEST_JOBS" -I NAME \
+      sh -c 'NATIVE_TESTS=NAME sh "$0" > "$1/NAME.log" 2>&1' "$0" "$jobs" || true
+    for name in $TESTS; do
+      sed '$d' "$jobs/$name.log"  # without its count of one test
+      if ! grep -q '^\(PASS\|BUILT\|FAIL\|skip\) ' "$jobs/$name.log"; then
+        echo "FAIL   $name (did not run)"
+        nfail=$((nfail + 1))
+      fi
+      npass=$((npass + $(grep -c '^\(PASS\|BUILT\) ' "$jobs/$name.log")))
+      nfail=$((nfail + $(grep -c '^FAIL ' "$jobs/$name.log")))
+    done
+    TESTS=
+  fi
   for v in a u; do
     for name in $TESTS; do
       native_test "$name" $v 0

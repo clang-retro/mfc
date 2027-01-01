@@ -7,6 +7,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 
+#include "byteorder.h"
 #include "winport.h"
 
 #include <ctype.h>
@@ -423,6 +424,26 @@ MMRESULT WINAPI mmioFlush(HMMIO h, UINT flags) {
   return MMSYSERR_NOERROR;
 }
 
+// Reads the numbers of a chunk's header, which are little-endian.
+//   h: the file. v: receives the numbers. n: how many.
+// Returns false if the file has less.
+static bool ReadNumbers(HMMIO h, DWORD* v, int n) {
+  if (mmioRead(h, (HPSTR)v, 4 * n) != 4 * n) return false;
+  for (int i = 0; i < n; i++) v[i] = winport::LeOrder(v[i]);
+  return true;
+}
+
+// Writes the numbers of a chunk's header, little-endian.
+//   h: the file. v: the numbers. n: how many.
+// Returns false if the file cannot take them.
+static bool WriteNumbers(HMMIO h, const DWORD* v, int n) {
+  for (int i = 0; i < n; i++) {
+    DWORD le = winport::LeOrder(v[i]);
+    if (mmioWrite(h, (const char*)&le, 4) != 4) return false;
+  }
+  return true;
+}
+
 MMRESULT WINAPI mmioDescend(HMMIO h, LPMMCKINFO ck, const MMCKINFO* parent, UINT flags) {
   if (!Get(h)) return MMSYSERR_INVALHANDLE;
   if (!ck) return MMSYSERR_INVALPARAM;
@@ -441,7 +462,7 @@ MMRESULT WINAPI mmioDescend(HMMIO h, LPMMCKINFO ck, const MMCKINFO* parent, UINT
     LONG at = mmioSeek(h, 0, SEEK_CUR);
     if (at < 0 || at + 8 > end) return MMIOERR_CHUNKNOTFOUND;
     DWORD head[2];
-    if (mmioRead(h, (HPSTR)head, 8) != 8) return MMIOERR_CHUNKNOTFOUND;
+    if (!ReadNumbers(h, head, 2)) return MMIOERR_CHUNKNOTFOUND;
     MMCKINFO c;
     c.ckid = head[0];
     c.cksize = head[1];
@@ -450,7 +471,7 @@ MMRESULT WINAPI mmioDescend(HMMIO h, LPMMCKINFO ck, const MMCKINFO* parent, UINT
     c.dwFlags = 0;
     bool listy = c.ckid == FOURCC_RIFF || c.ckid == FOURCC_LIST;
     if (listy) {
-      if (mmioRead(h, (HPSTR)&c.fccType, 4) != 4) return MMIOERR_CHUNKNOTFOUND;
+      if (!ReadNumbers(h, &c.fccType, 1)) return MMIOERR_CHUNKNOTFOUND;
     }
     bool match = !wantId || (c.ckid == wantId && (!wantType || c.fccType == wantType));
     if (match) {
@@ -474,7 +495,7 @@ MMRESULT WINAPI mmioAscend(HMMIO h, LPMMCKINFO ck, UINT) {
     if (size != ck->cksize) {
       ck->cksize = size;
       if (mmioSeek(h, (LONG)ck->dwDataOffset - 4, SEEK_SET) < 0) return MMIOERR_CANNOTSEEK;
-      if (mmioWrite(h, (const char*)&size, 4) != 4) return MMIOERR_CANNOTWRITE;
+      if (!WriteNumbers(h, &size, 1)) return MMIOERR_CANNOTWRITE;
     }
     ck->dwFlags &= ~MMIO_DIRTY;
     if (mmioSeek(h, at, SEEK_SET) < 0) return MMIOERR_CANNOTSEEK;
@@ -497,10 +518,10 @@ MMRESULT WINAPI mmioCreateChunk(HMMIO h, LPMMCKINFO ck, UINT flags) {
   LONG at = mmioSeek(h, 0, SEEK_CUR);
   if (at < 0) return MMIOERR_CANNOTSEEK;
   DWORD head[2] = {ck->ckid, ck->cksize};
-  if (mmioWrite(h, (const char*)head, 8) != 8) return MMIOERR_CANNOTWRITE;
+  if (!WriteNumbers(h, head, 2)) return MMIOERR_CANNOTWRITE;
   ck->dwDataOffset = (DWORD)(at + 8);
   if (ck->ckid == FOURCC_RIFF || ck->ckid == FOURCC_LIST) {
-    if (mmioWrite(h, (const char*)&ck->fccType, 4) != 4) return MMIOERR_CANNOTWRITE;
+    if (!WriteNumbers(h, &ck->fccType, 1)) return MMIOERR_CANNOTWRITE;
   }
   ck->dwFlags = MMIO_DIRTY;
   return MMSYSERR_NOERROR;

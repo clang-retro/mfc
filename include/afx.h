@@ -37,6 +37,7 @@
 #define STRICT 1
 #endif
 #include <windows.h>
+#include "afxbyteorder.h"
 // 16-bit Windows (i8086-pc-win16): the Win32 names over the 16-bit API.
 #if defined(__WINDOWS__) && defined(__I86__) && !defined(_WIN32)
 #define _AFX_WIN16 1
@@ -872,21 +873,13 @@ protected:
 // systems, as Visual C++ MFC does (also MFC for the Macintosh), so that
 // a file that one system writes opens on all systems. A big-endian
 // system (68k, PowerPC) swaps the bytes of each number.
-#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-#define _AFX_BYTESWAP 1
-#endif
 
 /// Changes a number between the byte order of this system and the
 /// little-endian byte order of an archive. On a little-endian system,
 /// this function does nothing.
 template <class T> inline void _AfxArchiveByteOrder(T& v) {
 #ifdef _AFX_BYTESWAP
-  BYTE* p = (BYTE*)&v;
-  for (size_t i = 0; i < sizeof(T) / 2; i++) {
-    BYTE b = p[i];
-    p[i] = p[sizeof(T) - 1 - i];
-    p[sizeof(T) - 1 - i] = b;
-  }
+  v = _AfxLeOrder(v);
 #else
   (void)v;
 #endif
