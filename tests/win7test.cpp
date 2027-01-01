@@ -12,6 +12,7 @@
 #endif
 #include <afxwin.h>
 #include <afxadv.h>
+#include <math.h>
 #include "testutil.h"
 
 #ifndef _WINPORT
@@ -491,6 +492,23 @@ public:
     CHECK(nInputNumber < nInputsCount);
     return m_bTake;
   }
+  /// Counts the gesture and mouse messages, then handles the message.
+  virtual LRESULT WindowProc(UINT message, WPARAM wParam, LPARAM lParam) {
+    switch (message) {
+      case WM_GESTURE:
+        if (wParam == GID_BEGIN) m_nBegin++;
+        if (wParam == GID_END) m_nEnd++;
+        break;
+      case WM_LBUTTONDOWN: m_nLDown++; break;
+      case WM_LBUTTONUP: m_nLUp++; break;
+      case WM_RBUTTONUP: m_nRUp++; break;
+      case WM_MOUSEMOVE:
+        if (wParam & MK_LBUTTON) m_nDragMoves++;
+        break;
+    }
+    return CWnd::WindowProc(message, wParam, lParam);
+  }
+  int m_nBegin = 0, m_nEnd = 0, m_nLDown = 0, m_nLUp = 0, m_nRUp = 0, m_nDragMoves = 0;
   int m_nZoom;
   long m_lZoomDelta;
   int m_nPan, m_nRotate;
@@ -601,6 +619,110 @@ static void TestGestures(CWnd* pParent) {
   wnd.DestroyWindow();
 }
 
+#ifdef _WINPORT
+/// Puts one finger on the screen, moves it or lifts it, at a point of a
+/// window's client area.
+/// @param pWnd the window; dwID the finger; x and y the client point;
+/// dwFlags TOUCHEVENTF_DOWN, TOUCHEVENTF_MOVE or TOUCHEVENTF_UP.
+static void Touch(CWnd* pWnd, DWORD dwID, int x, int y, DWORD dwFlags) {
+  CPoint pt(x, y);
+  pWnd->ClientToScreen(&pt);
+  CHECK(::WinportInjectTouch(dwID, pt.x, pt.y, dwFlags));
+  TestPump();
+}
+
+/// Touches a window as a touch screen does: taps, a long press, a pan, a
+/// zoom, a rotation, a two-finger tap, a press and tap, a drag where the
+/// pan is off, and the points of a touch window.
+/// @param pParent the window that holds the test window.
+static void TestTouchInput(CWnd* pParent) {
+  TestLog("touch input...");
+  CGestureWnd wnd;
+  CHECK(wnd.CreateEx(0, AfxRegisterWndClass(0), _T("touch"), WS_CHILD | WS_VISIBLE, CRect(10, 10, 210, 110), pParent, 2));
+  wnd.BringWindowToTop();
+  TestPump();
+
+  // A tap clicks, inside GID_BEGIN and GID_END.
+  Touch(&wnd, 1, 30, 30, TOUCHEVENTF_DOWN);
+  Touch(&wnd, 1, 30, 30, TOUCHEVENTF_UP);
+  CHECK(wnd.m_nLDown == 1 && wnd.m_nLUp == 1 && wnd.m_nBegin == 1 && wnd.m_nEnd == 1);
+
+  // A long press clicks the right button.
+  Touch(&wnd, 1, 40, 40, TOUCHEVENTF_DOWN);
+  ::Sleep(1100);
+  Touch(&wnd, 1, 40, 40, TOUCHEVENTF_UP);
+  CHECK(wnd.m_nRUp == 1 && wnd.m_nLDown == 1);
+
+  // One finger pans.
+  Touch(&wnd, 1, 30, 30, TOUCHEVENTF_DOWN);
+  Touch(&wnd, 1, 40, 30, TOUCHEVENTF_MOVE);
+  Touch(&wnd, 1, 60, 35, TOUCHEVENTF_MOVE);
+  Touch(&wnd, 1, 60, 35, TOUCHEVENTF_UP);
+  TestLog("pan: %d messages, last %d,%d", wnd.m_nPan, wnd.m_ptLast.x, wnd.m_ptLast.y);
+  CHECK(wnd.m_nPan >= 2 && wnd.m_ptLast == CPoint(60, 35) && wnd.m_nLDown == 1);
+
+  // Two fingers that move apart zoom: 50 pixels apart, then 80, then 100.
+  Touch(&wnd, 1, 50, 50, TOUCHEVENTF_DOWN);
+  Touch(&wnd, 2, 100, 50, TOUCHEVENTF_DOWN);
+  Touch(&wnd, 2, 130, 50, TOUCHEVENTF_MOVE);
+  Touch(&wnd, 2, 150, 50, TOUCHEVENTF_MOVE);
+  Touch(&wnd, 2, 150, 50, TOUCHEVENTF_UP);
+  Touch(&wnd, 1, 50, 50, TOUCHEVENTF_UP);
+  TestLog("zoom: %d messages, delta %ld", wnd.m_nZoom, wnd.m_lZoomDelta);
+  CHECK(wnd.m_nZoom >= 2 && wnd.m_lZoomDelta == 20 && wnd.m_ptLast == CPoint(100, 50));
+
+  // Two fingers that turn rotate, when the window takes rotation.
+  CGestureConfig config;
+  config.EnableRotate();
+  CHECK(wnd.SetGestureConfig(&config));
+  Touch(&wnd, 1, 100, 60, TOUCHEVENTF_DOWN);
+  Touch(&wnd, 2, 140, 60, TOUCHEVENTF_DOWN);
+  Touch(&wnd, 2, 137, 75, TOUCHEVENTF_MOVE);
+  Touch(&wnd, 2, 137, 75, TOUCHEVENTF_UP);
+  Touch(&wnd, 1, 100, 60, TOUCHEVENTF_UP);
+  TestLog("rotate: %d messages, angle %.3f", wnd.m_nRotate, wnd.m_dblAngle);
+  CHECK(wnd.m_nRotate >= 1 && fabs(wnd.m_dblAngle) > 0.2 && fabs(wnd.m_dblAngle) < 0.6);
+
+  // Two fingers down and up at once tap.
+  Touch(&wnd, 1, 60, 40, TOUCHEVENTF_DOWN);
+  Touch(&wnd, 2, 100, 40, TOUCHEVENTF_DOWN);
+  Touch(&wnd, 1, 60, 40, TOUCHEVENTF_UP);
+  Touch(&wnd, 2, 100, 40, TOUCHEVENTF_UP);
+  CHECK(wnd.m_nTap == 1 && wnd.m_ptLast == CPoint(80, 40));
+
+  // One finger holds while another taps.
+  Touch(&wnd, 1, 60, 40, TOUCHEVENTF_DOWN);
+  ::Sleep(250);
+  Touch(&wnd, 2, 90, 40, TOUCHEVENTF_DOWN);
+  Touch(&wnd, 2, 90, 40, TOUCHEVENTF_UP);
+  Touch(&wnd, 1, 60, 40, TOUCHEVENTF_UP);
+  CHECK(wnd.m_nPressTap == 1 && wnd.m_ptLast == CPoint(60, 40) && wnd.m_nTap == 1);
+  CHECK(wnd.m_nBegin == wnd.m_nEnd && wnd.m_nLDown == 1);
+
+  // Without the pan, one finger drags the mouse.
+  config.EnablePan(FALSE);
+  CHECK(wnd.SetGestureConfig(&config));
+  int nPan = wnd.m_nPan;
+  Touch(&wnd, 1, 20, 20, TOUCHEVENTF_DOWN);
+  Touch(&wnd, 1, 40, 20, TOUCHEVENTF_MOVE);
+  Touch(&wnd, 1, 50, 25, TOUCHEVENTF_MOVE);
+  Touch(&wnd, 1, 50, 25, TOUCHEVENTF_UP);
+  CHECK(wnd.m_nPan == nPan && wnd.m_nLDown == 2 && wnd.m_nLUp == 2 && wnd.m_nDragMoves >= 2);
+
+  // A touch window gets each point as WM_TOUCH, and no gestures.
+  CHECK(wnd.RegisterTouchWindow());
+  int nBegin = wnd.m_nBegin;
+  Touch(&wnd, 1, 30, 30, TOUCHEVENTF_DOWN);
+  Touch(&wnd, 1, 35, 32, TOUCHEVENTF_MOVE);
+  Touch(&wnd, 1, 35, 32, TOUCHEVENTF_UP);
+  CHECK(wnd.m_nTouch == 3 && wnd.m_ptLast == CPoint(35, 32) && wnd.m_nBegin == nBegin);
+
+  // A finger that is not down moves nothing.
+  CHECK(!::WinportInjectTouch(9, 0, 0, TOUCHEVENTF_MOVE));
+  wnd.DestroyWindow();
+}
+#endif
+
 class CWin7App : public CWinApp {
 public:
   CWin7App() { SetAppID(_T("ClangRetro.Win7Test")); }
@@ -633,6 +755,9 @@ public:
     TestButton(pFrame);
     TestJumpList();
     TestGestures(pFrame);
+#ifdef _WINPORT
+    TestTouchInput(pFrame);
+#endif
     // The recent files go to the shell's list too (no crash).
     CRecentFileList mru(0, _T("Recent"), _T("File%d"), 4);
     TCHAR szExe[MAX_PATH];

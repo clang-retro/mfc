@@ -254,9 +254,15 @@
   IsOwnerDrawCaption gives TRUE (CMFCVisualManagerOffice2007). It does
   not use the desktop window manager's glass. The caption has no
   context category names.
-* The portable layer does not make gestures or touches from a touch
-  screen. A program or a test sends them with WinportSendGesture and
-  WinportSendTouch. CWnd::OnGestureRotate gets the angle from the
+* On X11 (XInput 2.2) and Wayland, the portable layer gets the touch
+  screen's fingers and makes the messages itself. A touch window gets
+  WM_TOUCH. Other windows get one gesture at a time (a pan, a zoom or a
+  rotation does not change to another while the fingers stay down), and
+  taps become mouse clicks. There is no inertia after a pan, and no
+  WM_HSCROLL or WM_VSCROLL for a window that does not take the pan; a
+  window whose configuration turns the pan off gets a mouse drag. Other
+  backends get no touches. A test puts fingers on the screen with
+  WinportInjectTouch. CWnd::OnGestureRotate gets the angle from the
   start of the gesture, as Windows gives it.
 * The preview, thumbnail and search handlers do not have the
   application wizard's registration and DLL code. A handler class gives

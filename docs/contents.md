@@ -171,9 +171,13 @@
   WM_TOUCH. A handler that gives TRUE takes the message; otherwise it
   goes to DefWindowProc. The library finds the functions in user32.dll
   when it runs, so before Windows 7 they do nothing. The portable layer
-  keeps each window's configuration and touch registration, and a
-  program or test sends gestures and touches with WinportSendGesture and
-  WinportSendTouch (`winuser.h`).
+  keeps each window's configuration and touch registration. It reads
+  the touch screen on X11 and Wayland and makes WM_TOUCH for a touch
+  window, or else GID_BEGIN, pan, zoom, rotate, two-finger tap, press
+  and tap, and GID_END, with mouse clicks for a tap (left) and a long
+  press (right). A program or test sends gestures and touches with
+  WinportSendGesture and WinportSendTouch, or puts fingers on the
+  screen with WinportInjectTouch (`winuser.h`).
 * The restart manager and application recovery (MFC 10):
   `CWinApp::m_dwRestartManagerSupportFlags` (AFX_RESTART_MANAGER_*),
   RegisterWithRestartManager (RegisterApplicationRestart and the

@@ -41,6 +41,7 @@
 #define wl_seat_interface (*winport_wl_seat_interface)
 #define wl_pointer_interface (*winport_wl_pointer_interface)
 #define wl_keyboard_interface (*winport_wl_keyboard_interface)
+#define wl_touch_interface (*winport_wl_touch_interface)
 #define wl_output_interface (*winport_wl_output_interface)
 #define wl_data_device_manager_interface (*winport_wl_data_device_manager_interface)
 #define wl_data_device_interface (*winport_wl_data_device_interface)
@@ -92,6 +93,7 @@ const struct wl_interface* winport_wl_callback_interface;
 const struct wl_interface* winport_wl_seat_interface;
 const struct wl_interface* winport_wl_pointer_interface;
 const struct wl_interface* winport_wl_keyboard_interface;
+const struct wl_interface* winport_wl_touch_interface;
 const struct wl_interface* winport_wl_output_interface;
 const struct wl_interface* winport_wl_data_device_manager_interface;
 const struct wl_interface* winport_wl_data_device_interface;
@@ -162,7 +164,7 @@ struct WlLib {
     P(wl_proxy_marshal_flags) P(wl_proxy_add_listener) P(wl_proxy_destroy) P(wl_proxy_get_version)
     P(wl_proxy_set_user_data) P(wl_proxy_get_user_data) P(wl_registry_interface) P(wl_compositor_interface)
     P(wl_surface_interface) P(wl_shm_interface) P(wl_shm_pool_interface) P(wl_buffer_interface)
-    P(wl_callback_interface) P(wl_seat_interface) P(wl_pointer_interface) P(wl_keyboard_interface)
+    P(wl_callback_interface) P(wl_seat_interface) P(wl_pointer_interface) P(wl_keyboard_interface) P(wl_touch_interface)
     P(wl_output_interface) P(wl_data_device_manager_interface) P(wl_data_device_interface)
     P(wl_data_source_interface) P(wl_data_offer_interface) P(wl_region_interface)
 #undef P
@@ -512,6 +514,9 @@ struct WaylandBackend : Backend {
   wl_seat* seat = NULL;
   wl_pointer* pointer = NULL;
   wl_keyboard* keyboard = NULL;
+  wl_touch* touch = NULL;
+  std::map<int32_t, Native*> touchOn;  // each finger's window, from its down
+  std::map<int32_t, POINT> touchAt;    // and its last place
   wl_output* output = NULL;
   void* wmBase = NULL;
   void* viewporter = NULL;     // wp_viewporter
@@ -841,6 +846,11 @@ struct WaylandBackend : Backend {
                                              PtrAxisSource, PtrAxisStop, PtrAxisDiscrete, NULL, NULL};
       wl_pointer_add_listener(b->pointer, &pl, b);
     }
+    if ((caps & WL_SEAT_CAPABILITY_TOUCH) && !b->touch) {
+      b->touch = wl_seat_get_touch(seat);
+      static const wl_touch_listener tl = {TouchDown, TouchUp, TouchMotion, TouchFrame, TouchCancel};
+      wl_touch_add_listener(b->touch, &tl, b);
+    }
     if ((caps & WL_SEAT_CAPABILITY_KEYBOARD) && !b->keyboard) {
       b->keyboard = wl_seat_get_keyboard(seat);
       static const wl_keyboard_listener kl = {KbdKeymap, KbdEnter, KbdLeave, KbdKey, KbdModifiers, KbdRepeat};
@@ -1050,6 +1060,7 @@ struct WaylandBackend : Backend {
     for (Buffer& b : n->buffers) FreeBuffer(b);
     if (n->viewport) Done(n->viewport, VIEWPORT_DESTROY);
     wl_surface_destroy(n->surface);
+    for (auto it = touchOn.begin(); it != touchOn.end();) it = it->second == n ? touchOn.erase(it) : std::next(it);
     natives.erase(n);
     if (kbdIn == n) kbdIn = NULL;
     if (ptrIn == n) ptrIn = NULL;
@@ -1856,6 +1867,57 @@ struct WaylandBackend : Backend {
 
   // ---------------------------------------------------------------
   // The pointer
+
+  // ---------------------------------------------------------------
+  // Touch: each finger goes to the window it came down on.
+
+  static void TouchDown(void* data, wl_touch*, uint32_t serial, uint32_t, wl_surface* s, int32_t id, wl_fixed_t x,
+                        wl_fixed_t y) {
+    WaylandBackend* b = (WaylandBackend*)data;
+    Native* n = Of(s);
+    if (!n) return;
+    b->lastSerial = serial;
+    b->touchOn[id] = n;
+    POINT pt = {b->FromSurface(wl_fixed_to_double(x)), b->FromSurface(wl_fixed_to_double(y))};
+    b->touchAt[id] = pt;
+    TouchInput(n->w, (DWORD)id, pt.x, pt.y, TOUCHEVENTF_DOWN);
+  }
+  static void TouchUp(void* data, wl_touch*, uint32_t, uint32_t, int32_t id) {
+    WaylandBackend* b = (WaylandBackend*)data;
+    auto it = b->touchOn.find(id);
+    if (it == b->touchOn.end()) return;
+    Native* n = it->second;
+    b->touchOn.erase(it);
+    POINT pt = b->TouchPoint(n, id);
+    TouchInput(n->w, (DWORD)id, pt.x, pt.y, TOUCHEVENTF_UP);
+  }
+  static void TouchMotion(void* data, wl_touch*, uint32_t, int32_t id, wl_fixed_t x, wl_fixed_t y) {
+    WaylandBackend* b = (WaylandBackend*)data;
+    auto it = b->touchOn.find(id);
+    if (it == b->touchOn.end()) return;
+    POINT pt = {b->FromSurface(wl_fixed_to_double(x)), b->FromSurface(wl_fixed_to_double(y))};
+    b->touchAt[id] = pt;
+    TouchInput(it->second->w, (DWORD)id, pt.x, pt.y, TOUCHEVENTF_MOVE);
+  }
+  static void TouchFrame(void*, wl_touch*) {}
+  static void TouchCancel(void* data, wl_touch*) {
+    // The compositor took the fingers for its own gesture: they all leave.
+    WaylandBackend* b = (WaylandBackend*)data;
+    std::map<int32_t, Native*> on;
+    on.swap(b->touchOn);
+    for (auto& it : on) {
+      POINT pt = b->TouchPoint(it.second, it.first);
+      TouchInput(it.second->w, (DWORD)it.first, pt.x, pt.y, TOUCHEVENTF_UP);
+    }
+    b->touchAt.clear();
+  }
+  /// @return a finger's last place in its window's surface.
+  POINT TouchPoint(Native*, int32_t id) {
+    auto it = touchAt.find(id);
+    POINT pt = it != touchAt.end() ? it->second : POINT{0, 0};
+    if (it != touchAt.end()) touchAt.erase(it);
+    return pt;
+  }
 
   static Native* Of(wl_surface* s) {
     if (!s) return NULL;

@@ -7,6 +7,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include "afximpl.h"
 #include <afxdockingmanager.h>
+#include <afxdocksite.h>
 #include <afxdockablepane.h>
 #include <afxtabbedpane.h>
 #include <afxpaneframewnd.h>

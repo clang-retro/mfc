@@ -53,7 +53,7 @@ namespace {
   F(XTranslateCoordinates) F(XSync) F(XFreeCursor) F(XSetSelectionOwner) F(XGetSelectionOwner)          \
   F(XConvertSelection) F(XGetWindowProperty) F(XFree) F(XDeleteProperty) F(XSendEvent) F(XCheckTypedWindowEvent) F(XCheckTypedEvent) \
   F(XMatchVisualInfo) F(XCreateColormap) F(XResourceManagerString) F(XQueryPointer) F(XChangeActivePointerGrab) \
-  F(XGetImage) F(XSetErrorHandler)
+  F(XGetImage) F(XSetErrorHandler) F(XQueryExtension)
 
 // The input method (XIM), when libX11 has it.
 #define XIM_FUNCTIONS(F)                                                                                 \
@@ -173,6 +173,47 @@ struct XextLib {
   }
 };
 
+// XInput 2.2 multi-touch, from libXi, without its headers. The event
+// record is XIDeviceEvent as far as the pointer's place.
+struct XiLib {
+  enum { kAllMasterDevices = 1, kTouchBegin = 18, kTouchUpdate = 19, kTouchEnd = 20 };
+  struct EventMask {
+    int deviceid;
+    int mask_len;
+    unsigned char* mask;
+  };
+  struct DeviceEvent {
+    int type;
+    unsigned long serial;
+    Bool send_event;
+    Display* display;
+    int extension;
+    int evtype;
+    Time time;
+    int deviceid;
+    int sourceid;
+    int detail;  // the touch's ID
+    ::Window root, event, child;
+    double root_x, root_y, event_x, event_y;
+  };
+  Status (*XIQueryVersion)(Display* dpy, int* major, int* minor) = nullptr;
+  Status (*XISelectEvents)(Display* dpy, ::Window w, EventMask* masks, int n) = nullptr;
+  Bool (*XGetEventData)(Display* dpy, XGenericEventCookie* cookie) = nullptr;
+  void (*XFreeEventData)(Display* dpy, XGenericEventCookie* cookie) = nullptr;
+  /// Loads libXi and libX11's event data functions.
+  /// @return true when every function is there.
+  bool Load() {
+    void* lib = dlopen("libXi.so.6", RTLD_NOW | RTLD_LOCAL);
+    if (!lib) return false;
+    XIQueryVersion = (decltype(XIQueryVersion))dlsym(lib, "XIQueryVersion");
+    XISelectEvents = (decltype(XISelectEvents))dlsym(lib, "XISelectEvents");
+    // libXi needs libX11, so these are found through it.
+    XGetEventData = (decltype(XGetEventData))dlsym(lib, "XGetEventData");
+    XFreeEventData = (decltype(XFreeEventData))dlsym(lib, "XFreeEventData");
+    return XIQueryVersion && XISelectEvents && XGetEventData && XFreeEventData;
+  }
+};
+
 // The system cursors' nearest X font cursors.
 unsigned FontCursorFor(int id) {
   switch (id) {
@@ -283,6 +324,8 @@ struct X11Backend : Backend {
   GC argbGc = NULL;
   Atom compositor = 0;
   XextLib xext;
+  XiLib xi;
+  int xiOpcode = -1;  // XInput 2.2's major opcode, when the server has it
   bool haveShape = false;
   int wakePipe[2] = {-1, -1};
   Atom netIcon = 0;
@@ -356,6 +399,12 @@ struct X11Backend : Backend {
     compositor = x.XInternAtom(dpy, cm, False);
     int shapeEvent, shapeError;
     haveShape = xext.Load() && xext.XShapeQueryExtension(dpy, &shapeEvent, &shapeError);
+    int xiEvent, xiError, xiMajor = 2, xiMinor = 2;
+    if (xi.Load() && x.XQueryExtension(dpy, "XInputExtension", &xiOpcode, &xiEvent, &xiError) &&
+        xi.XIQueryVersion(dpy, &xiMajor, &xiMinor) == Success && (xiMajor > 2 || (xiMajor == 2 && xiMinor >= 2)))
+      ;  // multi-touch is there
+    else
+      xiOpcode = -1;
     if (pipe(wakePipe) == 0) {
       fcntl(wakePipe[0], F_SETFL, O_NONBLOCK);
       fcntl(wakePipe[1], F_SETFL, O_NONBLOCK);
@@ -597,6 +646,14 @@ struct X11Backend : Backend {
     } else {
       n->xid = x.XCreateWindow(dpy, root, w->rect.left, w->rect.top, n->width, n->height, 0, CopyFromParent,
                                InputOutput, CopyFromParent, mask, &a);
+    }
+    if (xiOpcode >= 0) {
+      // Touches come as XInput 2.2 events, in place of the pointer events
+      // the server would make from them.
+      unsigned char bits[4] = {0, 0, 0, 0};
+      for (int ev : {XiLib::kTouchBegin, XiLib::kTouchUpdate, XiLib::kTouchEnd}) bits[ev >> 3] |= 1 << (ev & 7);
+      XiLib::EventMask em = {XiLib::kAllMasterDevices, (int)sizeof(bits), bits};
+      xi.XISelectEvents(dpy, n->xid, &em, 1);
     }
     if (n->managed) {
       // No frame from the window manager: the window draws its own.
@@ -1419,7 +1476,34 @@ struct X11Backend : Backend {
     }
   }
 
+  /// Passes an XInput 2.2 touch event to its window as a touch point.
+  void HandleTouch(XEvent& e) {
+    XGenericEventCookie* cookie = &e.xcookie;
+    if (!xi.XGetEventData(dpy, cookie)) return;
+    if (cookie->evtype >= XiLib::kTouchBegin && cookie->evtype <= XiLib::kTouchEnd) {
+      const XiLib::DeviceEvent* de = (const XiLib::DeviceEvent*)cookie->data;
+      Native* n = NULL;
+      {
+        std::lock_guard<std::recursive_mutex> g(lock);
+        auto it = byXid.find(de->event);
+        if (it != byXid.end()) n = it->second;
+      }
+      DWORD flags = cookie->evtype == XiLib::kTouchBegin    ? TOUCHEVENTF_DOWN
+                    : cookie->evtype == XiLib::kTouchUpdate ? TOUCHEVENTF_MOVE
+                                                            : TOUCHEVENTF_UP;
+      if (n != NULL) {
+        POINT p = At(n, (int)de->root_x, (int)de->root_y);
+        TouchInput(n->w, (DWORD)de->detail, p.x, p.y, flags);
+      }
+    }
+    xi.XFreeEventData(dpy, cookie);
+  }
+
   void Handle(XEvent& e) {
+    if (e.type == GenericEvent && xiOpcode >= 0 && e.xcookie.extension == xiOpcode) {
+      HandleTouch(e);
+      return;
+    }
     if (e.xany.window == clipWin && clipWin) {
       if (e.type == SelectionRequest) {
         Request(e.xselectionrequest);

@@ -3283,6 +3283,12 @@ BOOL WINAPI CloseTouchInputHandle(HTOUCHINPUT);
 LRESULT WINAPI WinportSendGesture(HWND hWnd, const GESTUREINFO* pInfo);
 // Sends a touch window WM_TOUCH with a handle to a copy of the points.
 LRESULT WINAPI WinportSendTouch(HWND hWnd, const TOUCHINPUT* pInputs, UINT cInputs);
+// One touch point as a touch screen gives it: dwID the contact, x and y
+// in screen pixels, dwFlags TOUCHEVENTF_DOWN, TOUCHEVENTF_MOVE or
+// TOUCHEVENTF_UP. The points become WM_TOUCH for a touch window, and
+// gestures (pan, zoom, rotate, two-finger tap, press and tap) and mouse
+// clicks for the other windows. Returns FALSE for a point on no window.
+BOOL WINAPI WinportInjectTouch(DWORD dwID, int x, int y, DWORD dwFlags);
 
 #ifdef __cplusplus
 }  // extern "C"

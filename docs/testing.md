@@ -572,7 +572,11 @@ Refer to [Byte order](byte-order.md) for the rules that the tests check.
   (WinportSendGesture, WinportSendTouch): a zoom that the window blocks
   does not come, the zoom delta and the pan points, the rotate angle, a
   gesture that the handler does not take, and touch only after
-  RegisterTouchWindow.
+  RegisterTouchWindow. Then it puts fingers on a window with
+  WinportInjectTouch: a tap that clicks, a long press that clicks the
+  right button, a one-finger pan, a zoom, a rotation, a two-finger tap,
+  a press and tap, a mouse drag where the pan is off, and the points
+  that a touch window gets.
 * `handlertest` (Windows, Linux, macOS and Haiku): the shell's handlers.
   CMFCFilterChunkValueImpl with each type of value; a document's chunks
   (a value takes the place of the value of its key, RemoveChunk,
