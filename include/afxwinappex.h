@@ -91,7 +91,10 @@ public:
   int GetDataVersion() const;
 
   BOOL IsResourceSmartUpdate() const { return m_bResourceSmartUpdate; }
-  void EnableUserTools(UINT, UINT, CRuntimeClass* = NULL, UINT = 0, UINT = 0) {}
+  // Makes the user tools manager (afxUserToolsManager): the tools replace
+  // the menu item uiCmdToolsDummy and have IDs uiCmdFirst to uiCmdLast.
+  void EnableUserTools(const UINT uiCmdToolsDummy, const UINT uiCmdFirst, const UINT uiCmdLast,
+                       CRuntimeClass* pToolRTC = NULL, UINT uArgMenuID = 0, UINT uInitDirMenuID = 0);
   void EnableHtmlHelp() {}
   void EnableTearOffMenus(LPCTSTR, UINT, UINT) {}
   BOOL ShowPopupMenu(UINT uiMenuResId, const CPoint& point, CWnd* pWnd);
@@ -164,9 +167,15 @@ public:
   CKeyboardManager();
   virtual ~CKeyboardManager();
 
+  // The keys of the frame (the main window when NULL), kept in the
+  // "Keyboard" subkey of lpszProfileName (the application's settings).
   BOOL LoadState(LPCTSTR lpszProfileName = NULL, CFrameWnd* pDefaultFrame = NULL);
   BOOL SaveState(LPCTSTR lpszProfileName = NULL, CFrameWnd* pDefaultFrame = NULL);
+  // Gives the frames their keys from their resources again.
   void ResetAll();
+  // Replaces the keys of the document template (or, when it is NULL, of
+  // the frame) with nSize entries of lpAccel.
+  BOOL UpdateAccelTable(CMultiDocTemplate* pTemplate, LPACCEL lpAccel, int nSize, CFrameWnd* pDefaultFrame = NULL);
 
   // The first key of the frame's accelerators (or the application's)
   // that sends uiCmd.
@@ -180,6 +189,12 @@ public:
 
   static BOOL m_bAllAccelerators;
   static CString m_strDelimiter;
+
+protected:
+  // The frame that the keys go to: pFrame, or the main window.
+  static CFrameWnd* _Frame(CFrameWnd* pFrame);
+  // The registry path of the keys.
+  static CString _Path(LPCTSTR lpszProfileName);
 };
 
 // Mouse double-clicks on views, by view.

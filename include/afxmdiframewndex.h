@@ -89,9 +89,15 @@ public:
   BOOL IsFullScreen() const { return m_bFullScreen; }
   void EnableFullScreenMainMenu(BOOL bShowMainMenu) { m_bFullScreenMainMenu = bShowMainMenu; }
   void EnableLoadDockState(BOOL bEnable = TRUE) { m_bLoadDockState = bEnable; }
-  void EnableWindowsDialog(UINT, LPCTSTR, BOOL = FALSE, BOOL = FALSE) {}
-  void EnableWindowsDialog(UINT, UINT, BOOL = FALSE, BOOL = FALSE) {}
-  void ShowWindowsDialog() {}
+  // Adds the item uiMenuId (text lpszMenuText) to the Window menu; it
+  // opens the Windows dialog. Without bShowAllways, the item shows only
+  // when the frame has more than nine child windows.
+  void EnableWindowsDialog(UINT uiMenuId, LPCTSTR lpszMenuText, BOOL bShowAllways = FALSE,
+                           BOOL bShowHelpButton = FALSE);
+  void EnableWindowsDialog(UINT uiMenuId, UINT uiMenuTextResId, BOOL bShowAllways = FALSE,
+                           BOOL bShowHelpButton = FALSE);
+  // Shows CMFCWindowsManagerDialog for the frame's child windows.
+  void ShowWindowsDialog();
   CMFCPopupMenu* GetActivePopup() const { return NULL; }
 
   virtual BOOL LoadFrame(UINT nIDResource, DWORD dwDefaultStyle = WS_OVERLAPPEDWINDOW | FWS_ADDTOTITLE,
@@ -121,6 +127,8 @@ public:
   void _OnChildMenuChanged();
   // Shows the maximized child's buttons on the menu bar, or removes them.
   void _UpdateMenuBarMaximize();
+  // Adds the Windows dialog's item to pMenu when it is the Window menu.
+  void _AddWindowsDialogItem(CMenu* pMenu);
 
 protected:
   afx_msg int OnCreate(LPCREATESTRUCT lpCreateStruct);
@@ -146,6 +154,9 @@ protected:
   CObList m_lstUserToolbars;
   BOOL m_bViewMenuShowsToolbarsOnly;
   CMFCRibbonBar* m_pRibbonBar;
+  UINT m_uiWindowsDlgMenuId;
+  CString m_strWindowsDlgMenuText;
+  BOOL m_bShowWindowsDlgAlways, m_bShowWindowsDlgHelpButton;
 };
 
 #endif  // __AFXMDIFRAMEWNDEX_H__

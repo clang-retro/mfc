@@ -1,0 +1,51 @@
+// fpdialogtest.rc - the menu, keys and prompts of fpdialogtest.
+#include <windows.h>
+#include <afxres.h>
+#include "fpdialogtest.h"
+
+IDR_MAINFRAME MENU
+BEGIN
+  POPUP "&File"
+  BEGIN
+    MENUITEM "&New\tCtrl+N", ID_FILE_NEW
+    MENUITEM "&Open...\tCtrl+O", ID_FILE_OPEN
+    MENUITEM SEPARATOR
+    MENUITEM "E&xit", ID_APP_EXIT
+  END
+  POPUP "&Edit"
+  BEGIN
+    MENUITEM "&Copy\tCtrl+C", ID_EDIT_COPY
+    MENUITEM "&Paste\tCtrl+V", ID_EDIT_PASTE
+  END
+  POPUP "&Tools"
+  BEGIN
+    MENUITEM "&Options...", ID_TOOLS_OPTIONS
+    MENUITEM SEPARATOR
+    MENUITEM "User Tool", ID_TOOLS_ENTRY
+  END
+  POPUP "&Window"
+  BEGIN
+    MENUITEM "&New Window", ID_WINDOW_NEW
+    MENUITEM "&Cascade", ID_WINDOW_CASCADE
+    MENUITEM "&Tile", ID_WINDOW_TILE_HORZ
+  END
+END
+
+IDR_MAINFRAME ACCELERATORS
+BEGIN
+  "N", ID_FILE_NEW, VIRTKEY, CONTROL
+  "O", ID_FILE_OPEN, VIRTKEY, CONTROL
+  "C", ID_EDIT_COPY, VIRTKEY, CONTROL
+  VK_INSERT, ID_EDIT_COPY, VIRTKEY, CONTROL
+  "V", ID_EDIT_PASTE, VIRTKEY, CONTROL
+END
+
+STRINGTABLE
+BEGIN
+  IDR_MAINFRAME "fpdialogtest"
+  ID_FILE_NEW "Create a new document\nNew"
+  ID_FILE_OPEN "Open a document\nOpen"
+  ID_EDIT_COPY "Copy the selection to the clipboard\nCopy"
+  ID_EDIT_PASTE "Insert the clipboard contents\nPaste"
+  ID_APP_EXIT "Quit the application\nExit"
+END

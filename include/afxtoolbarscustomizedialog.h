@@ -15,6 +15,10 @@
 
 class CMFCToolBarsCustomizeDialog : public CDialog {
   DECLARE_DYNAMIC(CMFCToolBarsCustomizeDialog)
+  friend class CMFCKeyMapDialog;
+  friend class CMFCMousePropertyPage;
+  friend class CAfxUserToolsList;
+
 public:
   enum {
     AFX_CUSTOMIZE_MENU_SHADOWS = 0x0001,
@@ -50,6 +54,12 @@ public:
   int ReplaceButton(UINT uiCmd, const CMFCToolBarButton& button);
   BOOL SetUserCategory(LPCTSTR lpszCategory);
   void GetCategoriesList(CStringList& lstCategories) const;
+  // Fill a control with the categories; the item data of each is its
+  // CObList of buttons. bAddEmpty also adds categories with no commands.
+  void FillCategoriesComboBox(CComboBox& wndCategory, BOOL bAddEmpty = TRUE) const;
+  void FillCategoriesListBox(CListBox& wndCategory, BOOL bAddEmpty = TRUE) const;
+  // Fills a list with each command once, with the command ID as item data.
+  virtual void FillAllCommandsList(CListBox& wndListOfCommands) const;
   int GetCountInCategory(LPCTSTR lpszItemName, const CObList& lstCommands) const;
   BOOL GetCommandName(UINT uiCmd, CString& strCommandName) const;
   CFrameWnd* GetParentFrame() const { return m_pParentFrame; }
@@ -77,8 +87,12 @@ protected:
   void _FillList();
   // Fills the commands list with the buttons of the selected category.
   void _FillCommands();
-  // Shows the controls of the Commands (0) or the Toolbars (1) tab.
+  // Shows the controls of the Commands (0), Toolbars (1) or Tools (2) tab.
   void _ShowTab(int iTab);
+  // The Tools tab: the tools' list, and the fields of the selected tool.
+  BOOL _HasToolsTab() const;
+  void _FillTools();
+  void _ShowTool();
   // Adds the "All Commands" category and, when asked, the frame's menus.
   void _AddDefaultCategories();
   CMFCToolBar* _SelectedToolBar() const;
@@ -95,6 +109,8 @@ protected:
   CCheckListBox* m_pList;
   CListBox* m_pCommands;
   CTabCtrl* m_pTabs;
+  CWnd* m_pTools;  // the Tools tab's list (a CVSListBox)
+  BOOL m_bInShowTool;
   CByteArray m_template;
 };
 

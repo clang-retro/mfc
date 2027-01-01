@@ -604,6 +604,10 @@ public:
   BOOL SortItems(PFNLVCOMPARE pfnCompare, DWORD_PTR dwData) {
     return (BOOL)::SendMessage(m_hWnd, LVM_SORTITEMS, dwData, (LPARAM)pfnCompare);
   }
+  // As SortItems, but pfnCompare gets the items' indexes, not their data.
+  BOOL SortItemsEx(PFNLVCOMPARE pfnCompare, DWORD_PTR dwData) {
+    return (BOOL)::SendMessage(m_hWnd, LVM_SORTITEMSEX, dwData, (LPARAM)pfnCompare);
+  }
   virtual void DrawItem(LPDRAWITEMSTRUCT lpDrawItemStruct);
   virtual BOOL OnChildNotify(UINT, WPARAM, LPARAM, LRESULT*);
 };
