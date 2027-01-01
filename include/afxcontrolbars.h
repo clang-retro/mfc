@@ -19,6 +19,11 @@
 #include <afxlinkctrl.h>
 #include <afxmenubutton.h>
 #include <afxcolorbutton.h>
+#include <afxdrawmanager.h>
+#include <afxcolorbar.h>
+#include <afxcolormenubutton.h>
+#include <afxcolorpickerctrl.h>
+#include <afxcolordialog.h>
 #include <afxeditbrowsectrl.h>
 #include <afxmaskededit.h>
 #include <afxfontcombobox.h>

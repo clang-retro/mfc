@@ -17,6 +17,7 @@ class CMFCColorPopupWnd_;
 class CMFCColorButton : public CMFCButton {
   DECLARE_DYNAMIC(CMFCColorButton)
   friend class CMFCColorPopupWnd_;
+  friend class CMFCColorBar;
 
 public:
   CMFCColorButton();
