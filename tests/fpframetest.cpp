@@ -287,7 +287,11 @@ static void TestSDI() {
     pFrame->ClientToScreen(&ptAway);
     ::SetCursorPos(ptAway.x, ptAway.y);
     ::mouse_event(MOUSEEVENTF_MOVE, 0, 0, 0, 0);
-    TestPump();
+    // Windows tells that the mouse left from a timer: wait for it.
+    for (int i = 0; i < 40 && pButton->IsHighlighted(); i++) {
+      ::Sleep(50);
+      TestPump();
+    }
     CHECK(!pButton->IsHighlighted());
     for (int i = 0; i < 40 && pFrame->m_wndOutput.IsSlidOut(); i++) {
       ::Sleep(50);
