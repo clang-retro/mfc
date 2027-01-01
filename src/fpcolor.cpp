@@ -393,7 +393,7 @@ int CMFCColorBar::_HitTest(CPoint pt) const {
   return -1;
 }
 
-/// Finds the item next to iFrom: the one before or after it for left and
+/// Finds the item next to iFrom: the one of the same kind before or after it for left and
 /// right, and the nearest one in the row above or below for up and down.
 int CMFCColorBar::_Neighbor(int iFrom, UINT nDirection) const {
   int nCount = (int)m_items.GetSize();
@@ -403,8 +403,14 @@ int CMFCColorBar::_Neighbor(int iFrom, UINT nDirection) const {
       if (m_items[i].kind == ItemColor) return i;
     return 0;
   }
-  if (nDirection == VK_LEFT) return iFrom == 0 ? nCount - 1 : iFrom - 1;
-  if (nDirection == VK_RIGHT) return iFrom == nCount - 1 ? 0 : iFrom + 1;
+  if (nDirection == VK_LEFT || nDirection == VK_RIGHT) {
+    // Left and right go round the items of the same kind, so that they
+    // wrap from the first color to the last and pass over the buttons.
+    int nStep = nDirection == VK_LEFT ? nCount - 1 : 1;
+    for (int i = (iFrom + nStep) % nCount; i != iFrom; i = (i + nStep) % nCount)
+      if ((m_items[i].kind == ItemColor) == (m_items[iFrom].kind == ItemColor)) return i;
+    return iFrom;
+  }
   const CRect& rectFrom = m_items[iFrom].rect;
   int iBest = iFrom, nBestDy = INT_MAX, nBestDx = INT_MAX;
   for (int i = 0; i < nCount; i++) {
