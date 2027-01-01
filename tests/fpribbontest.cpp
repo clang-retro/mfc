@@ -5,7 +5,7 @@
 // commands the elements run, the state the frame's update handlers give
 // them, panels collapsing as the frame narrows and dropping down from
 // there, the ribbon minimized and a category dropping down from its tab;
-// the key tips, the mini toolbar and the Customize window.
+// the key tips, the mini toolbar, the Customize window and the caption.
 #include <afxwinappex.h>
 #include <afxcontrolbars.h>
 #include "fpribbontest.h"
@@ -498,6 +498,64 @@ static void TestCustomize(CMainFrame* pFrame) {
   ribbon.SetQuickAccessToolbarOnTop(TRUE);
 }
 
+// The caption: with a visual manager that draws captions, the ribbon
+// takes the frame's caption and draws the title and the frame's buttons.
+static void TestCaption(CMainFrame* pFrame) {
+  TestLog("caption...");
+  CMFCRibbonBar& ribbon = pFrame->m_wndRibbon;
+  CHECK(!ribbon.IsReplaceFrameCaption() && ribbon.GetCaptionHeight() == 0);
+  CHECK((pFrame->GetStyle() & WS_CAPTION) == WS_CAPTION);
+  CMFCVisualManager::SetDefaultManager(RUNTIME_CLASS(CMFCVisualManagerOffice2007));
+  ribbon.RecalcLayout();
+  pFrame->RecalcLayout();
+  TestPump();
+  CHECK(ribbon.IsReplaceFrameCaption());
+  CHECK((pFrame->GetStyle() & WS_CAPTION) != WS_CAPTION);
+  int cyCaption = ribbon.GetCaptionHeight();
+  CHECK(cyCaption >= ::GetSystemMetrics(SM_CYCAPTION));
+  CHECK(WindowRectIn(&ribbon, pFrame).Height() == cyCaption + ribbon.GetTabsHeight() + ribbon.GetCategoryHeight());
+  CHECK(ribbon._GetCategoryRect().top == cyCaption + ribbon.GetTabsHeight());
+  // The tabs are under the caption; the quick access toolbar is in it.
+  CHECK(pFrame->m_pHome->GetTab().GetRect().top >= cyCaption);
+  CMFCRibbonBaseElement* pQAT = ribbon.GetQuickAccessElement(0);
+  CHECK(pQAT != NULL && pQAT->GetRect().bottom <= cyCaption);
+  CMFCRibbonCaptionButton* pMax = ribbon.GetCaptionButton(1);
+  CMFCRibbonCaptionButton* pClose = ribbon.GetCaptionButton(2);
+  CRect rcClient;
+  ribbon.GetClientRect(rcClient);
+  CHECK(pClose->GetCommand() == SC_CLOSE && pClose->GetRect().right > rcClient.right - 10);
+  CHECK(pMax->GetCommand() == SC_MAXIMIZE && pMax->GetRect().right <= pClose->GetRect().left);
+  CHECK(pMax->GetRect().bottom <= cyCaption);
+  pFrame->SetWindowText(_T("Caption Test"));
+  TestPump();
+  TestSaveWindowBitmap(pFrame->m_hWnd, _T("fpribbon-caption.bmp"));
+
+  // The maximize button maximizes the frame, then restores it.
+  ClickElement(pMax);
+  TestPump();
+  CHECK(pFrame->IsZoomed() && pMax->GetCommand() == SC_RESTORE);
+  ClickElement(pMax);
+  TestPump();
+  CHECK(!pFrame->IsZoomed());
+  // A double-click on the empty caption does the same.
+  CRect rcText = ribbon._GetCaptionRect();
+  CPoint ptEmpty(rcText.CenterPoint().x, rcText.CenterPoint().y);
+  CHECK(ribbon.HitTest(ptEmpty) == NULL);
+  ribbon.SendMessage(WM_LBUTTONDBLCLK, MK_LBUTTON, MAKELPARAM(ptEmpty.x, ptEmpty.y));
+  TestPump();
+  CHECK(pFrame->IsZoomed());
+  pFrame->SendMessage(WM_SYSCOMMAND, SC_RESTORE);
+  TestPump();
+
+  // Back to the default look: the frame gets its caption again.
+  CMFCVisualManager::SetDefaultManager(RUNTIME_CLASS(CMFCVisualManager));
+  ribbon.RecalcLayout();
+  TestPump();
+  CHECK(!ribbon.IsReplaceFrameCaption() && ribbon.GetCaptionHeight() == 0);
+  CHECK((pFrame->GetStyle() & WS_CAPTION) == WS_CAPTION);
+  CHECK(ribbon._GetCategoryRect().top == ribbon.GetTabsHeight());
+}
+
 static void TestRibbon() {
   TestLog("ribbon frame...");
   CMainFrame* pFrame = new CMainFrame;
@@ -818,6 +876,7 @@ static void TestRibbon() {
   TestKeyTips(pFrame);
   TestMiniToolBar(pFrame);
   TestCustomize(pFrame);
+  TestCaption(pFrame);
 
   pFrame->DestroyWindow();
   AfxGetApp()->m_pMainWnd = NULL;

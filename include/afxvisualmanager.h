@@ -37,6 +37,7 @@ class CMFCRibbonButton;
 class CMFCRibbonStatusBar;
 class CMFCRibbonStatusBarPane;
 class CMFCRibbonSlider;
+class CMFCRibbonCaptionButton;
 class CMFCRibbonProgressBar;
 class CMFCCaptionBar;
 class CMFCTasksPaneTaskGroup;
@@ -133,6 +134,14 @@ public:
 
   // ----- The ribbon.
   virtual COLORREF OnDrawRibbonTabsFrame(CDC* pDC, CMFCRibbonBar* pWndRibbonBar, CRect rectTab);
+  // TRUE if the ribbon draws the frame's caption (when its constructor
+  // asks for that).
+  virtual BOOL IsOwnerDrawCaption() { return FALSE; }
+  // The ribbon's caption row: its background, and the frame's title in
+  // rectText. bActive: the frame is the active window.
+  virtual void OnDrawRibbonCaption(CDC* pDC, CMFCRibbonBar* pBar, CRect rectCaption, CRect rectText);
+  // A minimize, maximize, restore or close button of the ribbon's caption.
+  virtual void OnDrawRibbonCaptionButton(CDC* pDC, CMFCRibbonCaptionButton* pButton);
   virtual void OnDrawRibbonCategory(CDC* pDC, CMFCRibbonCategory* pCategory, CRect rectCategory);
   virtual COLORREF OnDrawRibbonCategoryTab(CDC* pDC, CMFCRibbonTab* pTab, BOOL bIsActive);
   virtual COLORREF OnDrawRibbonPanel(CDC* pDC, CMFCRibbonPanel* pPanel, CRect rectPanel, CRect rectCaption);
@@ -271,6 +280,7 @@ public:
 
   CMFCVisualManagerOffice2007();
   virtual void OnUpdateSystemColors();
+  virtual BOOL IsOwnerDrawCaption() { return TRUE; }
   static BOOL AFXAPI SetStyle(Style style, LPCTSTR lpszPath = NULL);
   static Style AFXAPI GetStyle() { return m_Style; }
   static void AFXAPI SetCustomColor(COLORREF clrStyle) { m_clrCustom = clrStyle; }

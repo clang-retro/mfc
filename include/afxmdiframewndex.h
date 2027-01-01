@@ -140,6 +140,9 @@ protected:
   afx_msg BOOL OnPaneCheck(UINT nID);
   afx_msg void OnDestroy();
   afx_msg BOOL OnEraseBkgnd(CDC* pDC);
+  // The title and the active state, for a ribbon that draws the caption.
+  afx_msg LRESULT OnSetText(WPARAM wParam, LPARAM lParam);
+  afx_msg BOOL OnNcActivate(BOOL bActive);
   afx_msg void OnInitMenuPopup(CMenu* pPopupMenu, UINT nIndex, BOOL bSysMenu);
   virtual void OnIdleUpdateCmdUI();
   DECLARE_MESSAGE_MAP()

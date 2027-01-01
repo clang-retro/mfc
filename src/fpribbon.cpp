@@ -1998,8 +1998,19 @@ CMFCRibbonBar::CMFCRibbonBar(BOOL bReplaceFrameCaption)
       m_bKeyTips(TRUE), m_bPrintPreview(TRUE), m_bQuickAccessToolbarOnTop(TRUE), m_bWindows7Look(FALSE),
       m_bMinimized(FALSE), m_bTracking(FALSE), m_bReplaceFrameCaption(bReplaceFrameCaption), m_hMenuSaved(NULL),
       m_pToolTip(NULL), m_pToolTipElem(NULL), m_nKeyTipsLevel(-1), m_bAltDown(FALSE) {
+  m_bCaptionReplaced = FALSE;
+  m_bFrameActive = TRUE;
+  m_nCaptionHeight = 0;
+  m_rectCaption.SetRectEmpty();
+  m_rectCaptionText.SetRectEmpty();
   m_btnQATMenu.SetParentRibbonBar(this);
   m_btnMinimize.SetParentRibbonBar(this);
+  CMFCRibbonCaptionButton* arButtons[] = {&m_btnSysMin, &m_btnSysMax, &m_btnSysClose};
+  UINT arCmds[] = {SC_MINIMIZE, SC_MAXIMIZE, SC_CLOSE};
+  for (int i = 0; i < 3; i++) {
+    arButtons[i]->SetID(arCmds[i]);
+    arButtons[i]->SetParentRibbonBar(this);
+  }
 }
 
 CMFCRibbonBar::~CMFCRibbonBar() {
@@ -2444,7 +2455,7 @@ CSize CMFCRibbonBar::CalcFixedLayout(BOOL, BOOL) {
   int nRow = _AfxRibbonRow();
   int cyTabs = nRow + 6;
   int cyCategory = nRow * 3 + _AfxRibbonTextHeight() + 12;
-  int cy = cyTabs + (m_bMinimized ? 0 : cyCategory);
+  int cy = _CalcCaptionHeight() + cyTabs + (m_bMinimized ? 0 : cyCategory);
   if (!m_bQuickAccessToolbarOnTop && m_arQAT.GetSize() > 0) cy += nRow + 4;
   return CSize(32767, cy);
 }
@@ -2453,7 +2464,7 @@ void CMFCRibbonBar::_LayoutTabsRow(CDC* pDC) {
   CRect rectClient;
   GetClientRect(rectClient);
   int nRow = m_nRowHeight;
-  int yTop = 2, yBottom = m_nTabsHeight;
+  int yTop = m_nCaptionHeight + 2, yBottom = m_nCaptionHeight + m_nTabsHeight;
   int x = 2;
   // The application button.
   if (m_pMainButton != NULL) {
@@ -2466,7 +2477,11 @@ void CMFCRibbonBar::_LayoutTabsRow(CDC* pDC) {
   // The quick access toolbar, here or below the ribbon.
   int yQAT = yTop + (yBottom - yTop - nRow) / 2;
   int xQAT = x;
-  if (!m_bQuickAccessToolbarOnTop) {
+  if (m_bCaptionReplaced && m_bQuickAccessToolbarOnTop) {
+    // In the caption, after the frame's icon.
+    yQAT = (m_nCaptionHeight - nRow) / 2;
+    xQAT = 4 + ::GetSystemMetrics(SM_CXSMICON) + 4;
+  } else if (!m_bQuickAccessToolbarOnTop) {
     yQAT = rectClient.bottom - nRow - 2;
     xQAT = 4;
   }
@@ -2479,7 +2494,7 @@ void CMFCRibbonBar::_LayoutTabsRow(CDC* pDC) {
   m_btnQATMenu.SetRect(CRect(xQAT, yQAT, xQAT + 14, yQAT + nRow));
   xQAT += 14;
   m_rectQAT.right = xQAT;
-  if (m_bQuickAccessToolbarOnTop) x = xQAT + 8;
+  if (m_bQuickAccessToolbarOnTop && !m_bCaptionReplaced) x = xQAT + 8;
   // The elements at the right, then the minimize button.
   int xRight = rectClient.right - 2;
   m_btnMinimize.SetRect(CRect(xRight - 16, yTop + (yBottom - yTop - nRow) / 2, xRight,
@@ -2527,15 +2542,19 @@ void CMFCRibbonBar::_LayoutTabsRow(CDC* pDC) {
 
 void CMFCRibbonBar::RecalcLayout() {
   if (m_hWnd == NULL) return;
+  _UpdateCaption();
   CClientDC dc(this);
   CFont* pOld = dc.SelectObject(_GetFont());
   m_nRowHeight = _AfxRibbonRow();
   m_nTabsHeight = m_nRowHeight + 6;
   m_nCategoryHeight = m_nRowHeight * 3 + _AfxRibbonTextHeight() + 12;
+  m_nCaptionHeight = _CalcCaptionHeight();
   CRect rectClient;
   GetClientRect(rectClient);
   _LayoutTabsRow(&dc);
-  m_rectCategory.SetRect(rectClient.left, m_nTabsHeight, rectClient.right, m_nTabsHeight + m_nCategoryHeight);
+  _LayoutCaption(&dc);
+  int yCategory = m_nCaptionHeight + m_nTabsHeight;
+  m_rectCategory.SetRect(rectClient.left, yCategory, rectClient.right, yCategory + m_nCategoryHeight);
   for (int i = 0; i < m_arCategories.GetSize(); i++)
     if (m_arCategories[i] != m_pActiveCategory || m_bMinimized) m_arCategories[i]->_Show(FALSE);
   if (m_pActiveCategory != NULL && !m_bMinimized) {
@@ -2558,7 +2577,13 @@ void CMFCRibbonBar::_DrawRibbon(CDC* pDC, BOOL bCategory) {
   CRect rectClient;
   GetClientRect(rectClient);
   pDC->FillSolidRect(rectClient, pVM->GetRibbonBackgroundColor());
-  CRect rectTabsRow(rectClient.left, rectClient.top, rectClient.right, m_nTabsHeight);
+  if (m_bCaptionReplaced) {
+    pVM->OnDrawRibbonCaption(pDC, this, m_rectCaption, m_rectCaptionText);
+    m_btnSysMin.OnDraw(pDC);
+    m_btnSysMax.OnDraw(pDC);
+    m_btnSysClose.OnDraw(pDC);
+  }
+  CRect rectTabsRow(rectClient.left, m_nCaptionHeight, rectClient.right, m_nCaptionHeight + m_nTabsHeight);
   pVM->OnDrawRibbonTabsFrame(pDC, this, rectTabsRow);
   if (bCategory && m_pActiveCategory != NULL && !m_bMinimized) m_pActiveCategory->OnDraw(pDC);
   for (int i = 0; i < m_arCategories.GetSize(); i++)
@@ -2594,6 +2619,11 @@ CMFCRibbonBaseElement* CMFCRibbonBar::_ElementAt(CPoint point) {
     if (m_arQAT[i]->GetRect().PtInRect(point)) return m_arQAT[i];
   if (m_btnQATMenu.GetRect().PtInRect(point)) return &m_btnQATMenu;
   if (m_btnMinimize.GetRect().PtInRect(point)) return &m_btnMinimize;
+  if (m_bCaptionReplaced) {
+    CMFCRibbonCaptionButton* arButtons[] = {&m_btnSysMin, &m_btnSysMax, &m_btnSysClose};
+    for (int i = 0; i < 3; i++)
+      if (arButtons[i]->GetRect().PtInRect(point)) return arButtons[i];
+  }
   for (int i = 0; i < m_arTabElements.GetSize(); i++) {
     CMFCRibbonBaseElement* p = m_arTabElements[i]->HitTest(point);
     if (p != NULL) return p;
@@ -2608,6 +2638,151 @@ CMFCRibbonBaseElement* CMFCRibbonBar::_ElementAt(CPoint point) {
 }
 
 CMFCRibbonBaseElement* CMFCRibbonBar::HitTest(CPoint point, BOOL, BOOL) { return _ElementAt(point); }
+
+// ---------------------------------------------------------------------
+// The caption in place of the frame's
+
+CMFCRibbonCaptionButton* CMFCRibbonBar::GetCaptionButton(int nIndex) {
+  switch (nIndex) {
+    case 0: return &m_btnSysMin;
+    case 1: return &m_btnSysMax;
+    case 2: return &m_btnSysClose;
+  }
+  return NULL;
+}
+
+void CMFCRibbonBar::_UpdateCaption() {
+  CFrameWnd* pFrame = DYNAMIC_DOWNCAST(CFrameWnd, GetParent());
+  BOOL bTopLevel = pFrame != NULL && pFrame->GetSafeHwnd() != NULL && !(pFrame->GetStyle() & WS_CHILD);
+  BOOL bWant = m_bReplaceFrameCaption && bTopLevel && CMFCVisualManager::GetInstance()->IsOwnerDrawCaption();
+  if (bWant == m_bCaptionReplaced) return;
+  if (bWant && (pFrame->GetStyle() & WS_CAPTION) != WS_CAPTION) return;  // a frame with no caption keeps none
+  // The state first: the frame's new size comes back here.
+  m_bCaptionReplaced = bWant;
+  if (bWant)
+    pFrame->ModifyStyle(WS_CAPTION, 0, SWP_FRAMECHANGED);
+  else if (bTopLevel)
+    pFrame->ModifyStyle(0, WS_CAPTION, SWP_FRAMECHANGED);
+  if (bTopLevel) pFrame->RecalcLayout();
+}
+
+int CMFCRibbonBar::_CalcCaptionHeight() const {
+  if (!m_bCaptionReplaced) return 0;
+  return max(::GetSystemMetrics(SM_CYCAPTION), _AfxRibbonRow() + 4);
+}
+
+void CMFCRibbonBar::_LayoutCaption(CDC* pDC) {
+  CMFCRibbonCaptionButton* arButtons[] = {&m_btnSysMin, &m_btnSysMax, &m_btnSysClose};
+  if (!m_bCaptionReplaced) {
+    m_rectCaption.SetRectEmpty();
+    m_rectCaptionText.SetRectEmpty();
+    for (int i = 0; i < 3; i++) arButtons[i]->SetRect(CRect(0, 0, 0, 0));
+    return;
+  }
+  CRect rectClient;
+  GetClientRect(rectClient);
+  m_rectCaption.SetRect(rectClient.left, 0, rectClient.right, m_nCaptionHeight);
+  // The buttons at the right, close last.
+  int x = rectClient.right - 2;
+  for (int i = 2; i >= 0; i--) {
+    arButtons[i]->_SetHost(this);
+    CSize size = arButtons[i]->GetRegularSize(pDC);
+    int y = (m_nCaptionHeight - size.cy) / 2;
+    arButtons[i]->SetRect(CRect(x - size.cx, y, x, y + size.cy));
+    x -= size.cx + (i == 2 ? 2 : 0);
+  }
+  // The title between the quick access toolbar (or the icon) and the buttons.
+  int xLeft = m_bQuickAccessToolbarOnTop ? m_rectQAT.right : 4 + ::GetSystemMetrics(SM_CXSMICON);
+  m_rectCaptionText.SetRect(xLeft + 8, 0, x - 8, m_nCaptionHeight);
+}
+
+void CMFCRibbonBar::_OnFrameChanged(int nActive) {
+  if (nActive >= 0) m_bFrameActive = nActive != 0;
+  if (!m_bCaptionReplaced || m_hWnd == NULL) return;
+  RecalcLayout();
+  RedrawWindow(m_rectCaption, NULL, RDW_INVALIDATE | RDW_UPDATENOW);
+}
+
+// ---------------------------------------------------------------------
+// CMFCRibbonCaptionButton
+
+IMPLEMENT_DYNCREATE(CMFCRibbonCaptionButton, CMFCRibbonButton)
+
+CMFCRibbonCaptionButton::CMFCRibbonCaptionButton(UINT uiCmd, HWND hwndMDIChild)
+    : m_uiCmd(uiCmd), m_hwndMDIChild(hwndMDIChild) {
+  m_nID = uiCmd;
+}
+
+UINT CMFCRibbonCaptionButton::GetCommand() const {
+  UINT uiCmd = m_nID != 0 ? m_nID : m_uiCmd;
+  if (uiCmd != SC_MAXIMIZE) return uiCmd;
+  HWND hWnd = m_hwndMDIChild;
+  if (hWnd == NULL && m_pRibbonBar != NULL && m_pRibbonBar->_GetFrame() != NULL) hWnd = m_pRibbonBar->_GetFrame()->m_hWnd;
+  return hWnd != NULL && ::IsZoomed(hWnd) ? SC_RESTORE : SC_MAXIMIZE;
+}
+
+CSize CMFCRibbonCaptionButton::GetRegularSize(CDC*) {
+  return CSize(::GetSystemMetrics(SM_CXSIZE), ::GetSystemMetrics(SM_CYSIZE) - 2);
+}
+
+void CMFCRibbonCaptionButton::OnDraw(CDC* pDC) {
+  if (m_rect.IsRectEmpty()) return;
+  CMFCVisualManager::GetInstance()->OnDrawRibbonCaptionButton(pDC, this);
+}
+
+void CMFCRibbonCaptionButton::OnClick(CPoint) {
+  HWND hWnd = m_hwndMDIChild;
+  if (hWnd == NULL && m_pRibbonBar != NULL && m_pRibbonBar->_GetFrame() != NULL) hWnd = m_pRibbonBar->_GetFrame()->m_hWnd;
+  if (hWnd != NULL) ::PostMessage(hWnd, WM_SYSCOMMAND, GetCommand(), 0);
+}
+
+CString CMFCRibbonCaptionButton::GetToolTipText() const {
+  switch (GetCommand()) {
+    case SC_MINIMIZE: return _T("Minimize");
+    case SC_MAXIMIZE: return _T("Maximize");
+    case SC_RESTORE: return _T("Restore Down");
+    case SC_CLOSE: return _T("Close");
+  }
+  return CString();
+}
+
+void CMFCVisualManager::OnDrawRibbonCaption(CDC* pDC, CMFCRibbonBar* pBar, CRect rectCaption, CRect rectText) {
+  CFrameWnd* pFrame = pBar->_GetFrame();
+  BOOL bActive = pBar->_IsFrameActive();
+  pDC->FillSolidRect(rectCaption, ::GetSysColor(bActive ? COLOR_ACTIVECAPTION : COLOR_INACTIVECAPTION));
+  if (pFrame == NULL) return;
+  // The frame's small icon at the left.
+  HICON hIcon = pFrame->GetIcon(FALSE);
+  if (hIcon == NULL) hIcon = pFrame->GetIcon(TRUE);
+  int cxIcon = ::GetSystemMetrics(SM_CXSMICON), cyIcon = ::GetSystemMetrics(SM_CYSMICON);
+  if (hIcon != NULL)
+    ::DrawIconEx(pDC->GetSafeHdc(), rectCaption.left + 4, rectCaption.top + (rectCaption.Height() - cyIcon) / 2, hIcon,
+                 cxIcon, cyIcon, 0, NULL, DI_NORMAL);
+  CString strTitle;
+  pFrame->GetWindowText(strTitle);
+  LOGFONT lf;
+  CMFCRibbonBar::_GetFont()->GetLogFont(&lf);
+  lf.lfWeight = FW_BOLD;
+  CFont font;
+  font.CreateFontIndirect(&lf);
+  CFont* pOld = pDC->SelectObject(&font);
+  pDC->SetBkMode(TRANSPARENT);
+  pDC->SetTextColor(::GetSysColor(bActive ? COLOR_CAPTIONTEXT : COLOR_INACTIVECAPTIONTEXT));
+  pDC->DrawText(strTitle, rectText, DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
+  pDC->SelectObject(pOld);
+}
+
+void CMFCVisualManager::OnDrawRibbonCaptionButton(CDC* pDC, CMFCRibbonCaptionButton* pButton) {
+  UINT nState = DFCS_CAPTIONCLOSE;
+  switch (pButton->GetCommand()) {
+    case SC_MINIMIZE: nState = DFCS_CAPTIONMIN; break;
+    case SC_MAXIMIZE: nState = DFCS_CAPTIONMAX; break;
+    case SC_RESTORE: nState = DFCS_CAPTIONRESTORE; break;
+  }
+  if (pButton->IsPressed() && pButton->IsHighlighted()) nState |= DFCS_PUSHED;
+  CRect rect = pButton->GetRect();
+  pDC->DrawFrameControl(rect, DFC_CAPTION, nState);
+}
 
 void CMFCRibbonBar::_SetHot(CMFCRibbonBaseElement* pElem) {
   if (pElem == m_pHot) return;
@@ -2641,6 +2816,15 @@ LRESULT CMFCRibbonBar::OnMouseLeave(WPARAM, LPARAM) {
 
 void CMFCRibbonBar::OnLButtonDown(UINT, CPoint point) {
   CMFCRibbonBaseElement* pHit = _ElementAt(point);
+  CFrameWnd* pFrame = _GetFrame();
+  if (pHit == NULL && m_bCaptionReplaced && m_rectCaption.PtInRect(point) && pFrame != NULL) {
+    // The caption's empty part moves the frame, as the frame's own caption does.
+    CPoint pt = point;
+    ClientToScreen(&pt);
+    ::ReleaseCapture();
+    pFrame->SendMessage(WM_NCLBUTTONDOWN, HTCAPTION, MAKELPARAM(pt.x, pt.y));
+    return;
+  }
   if (pHit == NULL || pHit->IsDisabled()) return;
   _AfxRibbonTracker::Press(this, m_pPressed, pHit, point);
 }
@@ -2665,6 +2849,12 @@ void CMFCRibbonBar::OnLButtonUp(UINT, CPoint point) {
 
 void CMFCRibbonBar::OnLButtonDblClk(UINT, CPoint point) {
   CMFCRibbonBaseElement* pHit = _ElementAt(point);
+  CFrameWnd* pFrame = _GetFrame();
+  if (pHit == NULL && m_bCaptionReplaced && m_rectCaption.PtInRect(point) && pFrame != NULL) {
+    // A double-click on the caption maximizes the frame or restores it.
+    pFrame->SendMessage(WM_SYSCOMMAND, pFrame->IsZoomed() ? SC_RESTORE : SC_MAXIMIZE);
+    return;
+  }
   if (pHit != NULL) pHit->OnLButtonDblClk(point);
 }
 
@@ -2672,6 +2862,18 @@ void CMFCRibbonBar::OnRButtonUp(UINT, CPoint point) {
   CMFCRibbonBaseElement* pHit = _ElementAt(point);
   CPoint pt = point;
   ClientToScreen(&pt);
+  CFrameWnd* pFrame = _GetFrame();
+  if (m_bCaptionReplaced && m_rectCaption.PtInRect(point) && (pHit == NULL || pHit->IsKindOf(RUNTIME_CLASS(CMFCRibbonCaptionButton))) &&
+      pFrame != NULL) {
+    // The caption: the frame's system menu.
+    CMenu* pMenu = pFrame->GetSystemMenu(FALSE);
+    if (pMenu != NULL) {
+      UINT nCmd = (UINT)::TrackPopupMenu(pMenu->m_hMenu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0,
+                                         pFrame->m_hWnd, NULL);
+      if (nCmd != 0) pFrame->SendMessage(WM_SYSCOMMAND, nCmd);
+    }
+    return;
+  }
   OnShowRibbonContextMenu(this, pt.x, pt.y, pHit);
 }
 
@@ -2893,7 +3095,7 @@ void CMFCRibbonBar::_PopupCategory(CMFCRibbonCategory* pCategory) {
   GetWindowRect(rect);
   _AfxRibbonPopup popup(this, _AfxRibbonPopup::kCategory);
   popup.m_pCategory = pCategory;
-  popup.Run(CPoint(rect.left, rect.top + m_nTabsHeight), CSize(rect.Width(), m_nCategoryHeight + 2));
+  popup.Run(CPoint(rect.left, rect.top + m_nCaptionHeight + m_nTabsHeight), CSize(rect.Width(), m_nCategoryHeight + 2));
   Invalidate();
 }
 

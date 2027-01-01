@@ -495,7 +495,10 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
   frame closes it. Then the Customize window: a command added to the
   quick access toolbar and moved up, the toolbar put below the ribbon,
   and in the keyboard dialog a new key for a command that the frame then
-  has.
+  has. Then the caption: with the Office 2007 look the frame loses its
+  own caption and the ribbon draws one, with the quick access toolbar in
+  it; its maximize button and a double-click maximize and restore the
+  frame; the default look gives the frame its caption again.
 * `fpribbonxmltest` (Windows, Linux and macOS): the ribbon from the
   ribbon designer's XML. A CMFCRibbonBar and a CMFCRibbonStatusBar load
   an RT_RIBBON_XML resource: the application button, the main category
