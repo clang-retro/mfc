@@ -903,13 +903,15 @@ int main() {
   CHECK(bTlb && SUCCEEDED(::LoadTypeLib(szTlb, &spLib)));
   if (spLib != NULL) CHECK(SUCCEEDED(::RegisterTypeLib(spLib, szTlb, NULL)));
 
-  // The server, beside this program.
+#ifndef __EMSCRIPTEN__
+  // The server, beside this program. (The web has no DLLs.)
   WCHAR szDll[MAX_PATH];
   DWORD n = ::GetModuleFileNameW(NULL, szDll, MAX_PATH);
   while (n > 0 && szDll[n - 1] != L'\\' && szDll[n - 1] != L'/') n--;
   szDll[n] = 0;
   lstrcatW(szDll, kDllName);
   TestServer(szDll);
+#endif
 
   if (spLib != NULL) {
     ::UnRegisterTypeLib(LIBID_AtlTestLib, 1, 0, LOCALE_NEUTRAL, SYS_WIN32);

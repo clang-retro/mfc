@@ -155,8 +155,16 @@ void AFXAPI AfxWinTerm() {
 int AFXAPI AfxWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLine,
                       int nCmdShow) {
   int nReturnCode = -1;
-  CWinThread* pThread = AfxGetThread();
   CWinApp* pApp = AfxGetApp();
+#ifdef __EMSCRIPTEN__
+  // On the web the static constructors run on the page's thread and
+  // WinMain on a worker, so the application object is adopted here.
+  if (pApp != NULL && AfxGetThread() == NULL) {
+    AfxGetThreadState()->m_pCurrentWinThread = pApp;
+    pApp->m_nThreadID = ::GetCurrentThreadId();
+  }
+#endif
+  CWinThread* pThread = AfxGetThread();
 
   if (!AfxWinInit(hInstance, hPrevInstance, lpCmdLine, nCmdShow)) goto InitFailure;
   if (pThread == NULL) {

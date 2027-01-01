@@ -11,7 +11,7 @@ Classes API. With it, you can build MFC programs with clang or
 MinGW-w64, without Visual C++. MFC programs compile and link without
 changes, as far as standard C++ permits. The programs operate on
 Windows, 16-bit Windows, 32-bit DOS, classic Mac OS, Mac OS X, macOS,
-Linux and Haiku. We wrote it from the public MFC documentation and from
+Linux, Haiku and web browsers. We wrote it from the public MFC documentation and from
 the behavior of programs. It does not use or copy source code from
 Microsoft.
 

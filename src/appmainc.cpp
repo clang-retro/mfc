@@ -15,7 +15,14 @@
 #ifdef _WINPORT
 // Linux and macOS: the program's own WinMain if it has one (a program that
 // is not built on CWinApp), else the library's, which runs AfxWinMain.
+#ifdef __wasm__
+// WebAssembly names main by its parameters. The C library's start calls
+// main() without them, which calls main(argc, argv): this one only when
+// the program has no main of its own.
+int main(int, char**) {
+#else
 int main() {
+#endif
   _WinportAttachLinkedLibraries();  // the DllMains Windows calls before this
   LPSTR p = ::GetCommandLineA();
   if (*p == '"') {

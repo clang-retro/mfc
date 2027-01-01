@@ -102,6 +102,10 @@ The libraries also build for Haiku (`TARGET=x86_64-unknown-haiku` or
 `i586-pc-haiku`, with a sysroot from clang-retro/unix-sdk), where the
 windows show with the Be API. Refer to [Haiku](haiku.md).
 
+The libraries also build for web browsers with Emscripten
+(`TARGET=wasm32-unknown-emscripten`). A program becomes a web page, and its
+windows show on a canvas. Refer to [The web](web.md).
+
 `make install` (to `/usr/local`, or `PREFIX=dir`; `DESTDIR` works too)
 puts the headers in `include/libmfc` (the portable layer's in
 `include/libmfc/winport`), the static libraries in `lib`, the shared

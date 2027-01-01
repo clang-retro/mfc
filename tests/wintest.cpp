@@ -4694,7 +4694,8 @@ static void TestTheme() {
     }
   }
 
-  // A program started now sees them.
+#ifndef __EMSCRIPTEN__
+  // A program started now sees them. (The web has no other processes.)
   WCHAR exe[MAX_PATH], cmd[MAX_PATH + 16];
   ::GetModuleFileNameW(NULL, exe, MAX_PATH);
   wsprintfW(cmd, L"\"%s\" -theme", exe);
@@ -4721,6 +4722,7 @@ static void TestTheme() {
     CHECK(QueryValue(L"Software\\WinTest", L"Face", &type, face, sizeof face - sizeof(WCHAR)));
     CHECK(wcscmp(face, L"Tahoma") == 0);
   }
+#endif
   ::RegDeleteKeyW(HKEY_CURRENT_USER, L"Control Panel\\Desktop\\WindowMetrics");
   ::RegDeleteKeyW(HKEY_CURRENT_USER, L"Control Panel\\Colors");
   ::RegDeleteKeyW(HKEY_CURRENT_USER, L"Control Panel\\Desktop");
@@ -4805,8 +4807,13 @@ static void TestTheme() {
 
   // The registry file changed while the window is open, as an editor
   // saves it: the window takes the new caption color and height once it
-  // looks for messages, and a color the program set itself stays.
+  // looks for messages, and a color the program set itself stays. (On the
+  // web, no other program can change the file, and nothing watches it.)
+#ifdef __EMSCRIPTEN__
+  const char* path = NULL;
+#else
   const char* path = getenv("WINPORT_REGISTRY");
+#endif
   if (path) {
     INT hi = COLOR_HIGHLIGHT;
     COLORREF highlight = ::GetSysColor(COLOR_HIGHLIGHT), mine = RGB(1, 2, 3);
@@ -4916,7 +4923,10 @@ int main() {
   TestCWnd();
 #ifdef _WINPORT
   TestClickThroughGroupBox();
+#ifndef __EMSCRIPTEN__
+  // WinHelp starts the help command (WINPORT_HELP), another process.
   TestWinHelp();
+#endif
   TestPlgBlt();
   TestDisplayAndDrawing();
 #ifdef _WINPORT

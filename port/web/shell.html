@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<!--
+  shell.html - the page of an MFC program on the web: link the program
+  with em++ ... -o app.html --shell-file shell.html. The page shows the
+  program's screen on a canvas and gives it the mouse and the keys; see
+  port/src/backend_web.cpp and docs/web.md.
+
+  fonts.js, when it is beside the page, loads the font package that
+  `make web-fonts` makes. Without it, text uses the built-in bitmap font.
+
+  Part of clang-retro MFC, an independent implementation of the MFC API.
+  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MFC program</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #008080; }
+  canvas { display: block; outline: none; cursor: default; }
+  #status { position: fixed; left: 8px; bottom: 8px; font: 13px sans-serif; color: #fff; }
+</style>
+</head>
+<body>
+<canvas id="screen" tabindex="0"></canvas>
+<div id="status">Loading…</div>
+<script>
+'use strict';
+const canvas = document.getElementById('screen');
+const status = document.getElementById('status');
+const ctx = canvas.getContext('2d');
+
+// The screen has the size of the window when the program starts.
+canvas.width = Math.max(640, window.innerWidth);
+canvas.height = Math.max(480, window.innerHeight);
+
+// The modifier bits that backend_web.cpp reads.
+const SHIFT = 1, CTRL = 2, ALT = 4, CHAR_FOLLOWS = 8;
+const mods = e => (e.shiftKey ? SHIFT : 0) | (e.ctrlKey ? CTRL : 0) | (e.altKey ? ALT : 0);
+
+// Gives the character that a key makes, as UTF-16 units; empty for none.
+function charsOf(e) {
+  if (e.ctrlKey || e.altKey || e.metaKey) return '';
+  if ([...e.key].length === 1) return e.key;
+  return { Enter: '\r', Escape: '\x1b', Backspace: '\b', Tab: '\t' }[e.key] || '';
+}
+
+// Copies the changed part of the program's screen to the canvas.
+function drawFrame() {
+  const screen = Module._web_screen();
+  const dirty = screen && Module._web_take_dirty();
+  if (dirty) {
+    const heap32 = Module.HEAP32, heap8 = Module.HEAPU8;
+    const w = Module._web_screen_width();
+    const [l, t, r, b] = heap32.subarray(dirty >> 2, (dirty >> 2) + 4);
+    const img = ctx.createImageData(r - l, b - t);
+    // The memory is shared with the program's worker, so each row is copied.
+    for (let y = t; y < b; y++) {
+      const start = screen + (y * w + l) * 4;
+      img.data.set(heap8.subarray(start, start + (r - l) * 4), (y - t) * (r - l) * 4);
+    }
+    ctx.putImageData(img, l, t);
+  }
+  const n = Module._web_title(titleBuf, 256);
+  const title = n ? Module.UTF8ToString(titleBuf, n) : '';
+  if (title && document.title !== title) document.title = title;
+  requestAnimationFrame(drawFrame);
+}
+
+// Sends the mouse to the program, in canvas pixels.
+function sendMouse(e) {
+  const box = canvas.getBoundingClientRect();
+  const x = Math.floor((e.clientX - box.left) * canvas.width / box.width);
+  const y = Math.floor((e.clientY - box.top) * canvas.height / box.height);
+  Module._web_mouse(x, y, e.buttons, mods(e));
+}
+
+let titleBuf = 0;
+var Module = {
+  preRun: [m => { m.ENV.WINPORT_SCREEN = canvas.width + 'x' + canvas.height; }],
+  // The program's name (argv[0]), as the name of its .exe on Windows: the
+  // name of the script that the runtime is in, without ".js".
+  get thisProgram() {
+    const src = document.currentScript ? document.currentScript.src : location.pathname;
+    return src.replace(/[?#].*$/, '').replace(/^.*\//, '').replace(/\.[^.]*$/, '') || 'program';
+  },
+  onRuntimeInitialized() {
+    status.remove();
+    titleBuf = Module._malloc(256);
+    requestAnimationFrame(drawFrame);
+    canvas.addEventListener('mousemove', sendMouse);
+    canvas.addEventListener('mousedown', e => { canvas.focus(); sendMouse(e); e.preventDefault(); });
+    window.addEventListener('mouseup', sendMouse);
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+    // keyCode is the Windows virtual key for most keys.
+    canvas.addEventListener('keydown', e => {
+      const chars = charsOf(e);
+      Module._web_key(1, e.keyCode, mods(e) | (chars ? CHAR_FOLLOWS : 0));
+      for (let i = 0; i < chars.length; i++) Module._web_key(3, chars.charCodeAt(i), mods(e));
+      e.preventDefault();
+    });
+    canvas.addEventListener('keyup', e => { Module._web_key(2, e.keyCode, mods(e)); e.preventDefault(); });
+    canvas.focus();
+  },
+  printErr(text) { console.error(text); },
+};
+if (!window.crossOriginIsolated)
+  status.textContent = 'The server must send the headers Cross-Origin-Opener-Policy: same-origin ' +
+                       'and Cross-Origin-Embedder-Policy: require-corp (see docs/web.md).';
+</script>
+<script src="fonts.js" onerror="this.remove()"></script>
+{{{ SCRIPT }}}
+</body>
+</html>

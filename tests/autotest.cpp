@@ -785,7 +785,10 @@ int main(int argc, char** argv) {
   TestInterfaceMap();
   TestFactoryInProcess();
   TestRegistry();
+#ifndef __EMSCRIPTEN__
+  // COM starts a local server as another process; the web has none.
   TestLocalServer();
+#endif
   CHECK(COleObjectFactory::UpdateRegistryAll(FALSE));
   CHECK(RegValue(CString(szClsidKey) + _T("\\ProgID")) == _T("<none>"));
   ::OleUninitialize();

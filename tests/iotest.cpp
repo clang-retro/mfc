@@ -438,6 +438,7 @@ static DWORD RunNamedChild(const char* what, HANDLE* process = NULL) {
 }
 
 static void TestNamedObjects() {
+#ifndef __EMSCRIPTEN__  // (The web has no other processes.)
   // A mutex another process owns, then waits for.
   HANDLE m = ::CreateMutexA(NULL, TRUE, "Local\\IoTestMutex");
   CHECK(m != NULL && ::GetLastError() == 0);
@@ -493,6 +494,7 @@ static void TestNamedObjects() {
   LONG prev = -1;
   CHECK(::ReleaseSemaphore(s, 1, &prev) && prev == 2);
   ::CloseHandle(s);
+#endif
 
   // A name is one kind of object.
   HANDLE e = ::CreateEventA(NULL, FALSE, FALSE, "Local\\IoTestKind");
@@ -505,13 +507,15 @@ int main(int argc, char** argv) {
   if (argc > 1 && argv[1][0] == '-') return NamedChild(argv[1]);
   TestPipes();
   printf("pipes: %d failure(s) so far\n", g_failures);
+#ifndef __EMSCRIPTEN__  // (The web has no other processes.)
   TestChild();
   printf("child: %d failure(s) so far\n", g_failures);
+#endif
   TestBuildDcb();
   TestEnvironment();
   TestNamedObjects();
   printf("named objects: %d failure(s) so far\n", g_failures);
-#ifdef _WINPORT
+#if defined(_WINPORT) && !defined(__EMSCRIPTEN__)  // (The web has no terminals.)
   TestPort();
   printf("port: %d failure(s) so far\n", g_failures);
 #endif
