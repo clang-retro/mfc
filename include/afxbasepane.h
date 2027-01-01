@@ -118,6 +118,7 @@ protected:
   BOOL m_bVisibleState;         // shown, as far as the layout goes
   BOOL m_bSameRowAsPrev;        // docked beside the pane before it
   CSize m_sizeDock;             // the size docked (resizable panes)
+  LPCTSTR m_lpszBarTemplateName;  // a dialog template: CreateEx makes the pane from it
 };
 
 #endif  // __AFXBASEPANE_H__

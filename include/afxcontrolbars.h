@@ -32,6 +32,7 @@
 #include <afxpropertysheet.h>
 #include <afxtabview.h>
 #include <afxvslistbox.h>
+#include <afxpanedialog.h>
 #include <afxeditbrowsectrl.h>
 #include <afxmaskededit.h>
 #include <afxfontcombobox.h>

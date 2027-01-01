@@ -1,0 +1,14 @@
+// fppanetest.rc - the pane dialog of fppanetest.
+#include <windows.h>
+#include <afxres.h>
+#include "fppanetest.h"
+
+IDD_PANE_SEARCH DIALOGEX 0, 0, 120, 60
+STYLE DS_SETFONT | WS_CHILD
+FONT 8, "MS Shell Dlg"
+BEGIN
+  LTEXT "Find:", -1, 4, 6, 24, 8
+  EDITTEXT IDC_SEARCH_TEXT, 30, 4, 86, 14, ES_AUTOHSCROLL
+  AUTOCHECKBOX "Match case", IDC_SEARCH_CASE, 4, 24, 80, 10
+  PUSHBUTTON "Go", IDC_SEARCH_GO, 66, 40, 50, 14
+END

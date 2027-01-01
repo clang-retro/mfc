@@ -145,7 +145,8 @@ END_MESSAGE_MAP()
 
 CBasePane::CBasePane()
     : m_dwStyle(0), m_dwControlBarStyle(0), m_dwEnabledAlignment(0), m_pDockSite(NULL), m_pMiniFrame(NULL),
-      m_pTabbedParent(NULL), m_bVisibleState(TRUE), m_bSameRowAsPrev(FALSE), m_sizeDock(200, 200) {}
+      m_pTabbedParent(NULL), m_bVisibleState(TRUE), m_bSameRowAsPrev(FALSE), m_sizeDock(200, 200),
+      m_lpszBarTemplateName(NULL) {}
 
 CBasePane::~CBasePane() {}
 
@@ -161,8 +162,20 @@ BOOL CBasePane::CreateEx(DWORD dwStyleEx, LPCTSTR lpszClassName, LPCTSTR lpszWin
   DWORD dwWndStyle = (dwStyle & ~CBRS_ALL) | WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN;
   if (lpszClassName == NULL) lpszClassName = _AfxPaneClass();
   CRect r(rect);
-  if (!CWnd::CreateEx(dwStyleEx, lpszClassName, lpszWindowName, dwWndStyle, r, pParentWnd, nID, pContext))
+  if (m_lpszBarTemplateName != NULL) {
+    // A pane made from a dialog template (CPaneDialog): the pane is the
+    // dialog, so the controls notify it. It takes the template's size.
+    if (!CreateDlg(m_lpszBarTemplateName, pParentWnd)) return FALSE;
+    SetDlgCtrlID(nID);
+    if (lpszWindowName != NULL) SetWindowText(lpszWindowName);
+    ModifyStyle(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | DS_MODALFRAME | WS_VISIBLE,
+                dwWndStyle & ~WS_VISIBLE, 0);
+    ModifyStyleEx(WS_EX_DLGMODALFRAME | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE, dwStyleEx, SWP_FRAMECHANGED);
+    GetWindowRect(r);
+    if (dwWndStyle & WS_VISIBLE) ShowWindow(SW_SHOWNOACTIVATE);
+  } else if (!CWnd::CreateEx(dwStyleEx, lpszClassName, lpszWindowName, dwWndStyle, r, pParentWnd, nID, pContext)) {
     return FALSE;
+  }
   if (r.Width() > 0 && r.Height() > 0) m_sizeDock = r.Size();
   m_bVisibleState = (dwStyle & WS_VISIBLE) != 0;
   CDockingManager* pManager = GetDockingManagerOf(pParentWnd);
