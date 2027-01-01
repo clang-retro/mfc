@@ -242,8 +242,12 @@
   slides the pane out. CMFCReBar is a rebar control as a pane, with
   toolbars and other windows in its bands. A CMFCDropDownToolBarButton
   drops a CMFCDropDownToolBar down under itself; the command picked runs
-  and becomes the button's command. CMDIFrameWndEx draws MDI tabs over
-  its children. While a menu of the menu bar is open, the mouse over another
+  and becomes the button's command. The toolbars and the menu bar count
+  each command that runs (CMFCCmdUsageCount). With recently used menus
+  on, a menu bar's menu first shows the commands used often and a More
+  Commands item that shows the whole menu. LoadToolBarEx takes a
+  CMFCToolBarInfo with the image resources. CMDIFrameWndEx draws MDI tabs
+  over its children. While a menu of the menu bar is open, the mouse over another
   item, or Left and Right, open the next menu. A maximized MDI child puts
   its icon (CMFCToolBarSystemMenuButton) and its minimize, restore and
   close buttons (CMFCToolBarMenuButtonsButton) on the menu bar. Not there

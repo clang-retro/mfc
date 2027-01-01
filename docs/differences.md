@@ -204,6 +204,10 @@
 * CMFCDropDownToolBarButton drops its toolbar down when the user clicks
   its arrow. It does not drop it down when the user holds the button.
   CMFCDropDownFrame derives from CWnd, not from CMiniFrameWnd.
+* The personalized menus show a More Commands item at the end of the
+  short menu, in place of the chevron. The usage counts are not kept in
+  the registry between runs; CMFCCmdUsageCount::Serialize keeps them in
+  an archive.
 * CMFCTasksPane shows scroll buttons when its groups do not fit. A group
   collapses at once, with no animation.
 * CMFCOutlookBar changes its page at once, with no animation.

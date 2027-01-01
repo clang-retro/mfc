@@ -430,7 +430,11 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
   CMDIFrameWndEx without tabs: Left, Right and the mouse move the open
   menu along the menu bar (wrapping at the ends, and into a submenu),
   and a maximized child's icon and buttons show on the menu bar (restore
-  removes them, a double click on the icon closes the child). The
+  removes them, a double click on the icon closes the child). The menu
+  part posts its keys from the frame's WM_ENTERIDLE, one step each time
+  the menu waits, and presses Escape when no step is left. It also
+  checks the usage counts (kept in an archive and read back) and the
+  personalized menus (the short menu, More Commands, basic commands). The
   auto-hide part also moves the mouse over the pane's button: the pane
   slides out after the delay, and back when the mouse goes.
 * `fppanetest` (Windows, Linux and macOS): CPaneDialog (the dialog
