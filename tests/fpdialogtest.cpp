@@ -44,10 +44,7 @@ static BOOL IsScriptTimer(CWnd* pWnd, UINT message, WPARAM wParam) {
 }
 
 // Paints a window and its controls, then saves its picture.
-static void SnapWindow(CWnd* pWnd, LPCTSTR lpszName) {
-  pWnd->RedrawWindow(NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW | RDW_ALLCHILDREN | RDW_FRAME);
-  TestSaveWindowBitmap(pWnd->m_hWnd, lpszName);
-}
+static void SnapWindow(CWnd* pWnd, LPCTSTR lpszName) { TestSnapWindow(pWnd->m_hWnd, lpszName); }
 
 // The popup of the frame's menu whose title is lpszTitle.
 static CMenu* FindPopup(CWnd* pFrame, LPCTSTR lpszTitle) {

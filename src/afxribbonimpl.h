@@ -17,6 +17,8 @@ static const int kMenuArrow = 10;
 // The text as it shows, without its key's &.
 CString _AfxRibbonLabel(const CString& strText);
 void _AfxDrawArrow(CDC* pDC, CRect rect, COLORREF clr);
+// The prompt and the tip of a command's string resource.
+BOOL _AfxCommandStrings(UINT nID, CString& strPrompt, CString& strTip);
 COLORREF _AfxTextColor(const CMFCRibbonBaseElement* pElem);
 // The frame the ribbon's commands go to: the main frame for MDI.
 CFrameWnd* _AfxRibbonFrame(CWnd* pWnd);

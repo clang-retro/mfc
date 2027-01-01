@@ -152,6 +152,10 @@ public:
   void SetQuickAccessToolbarOnTop(BOOL bOnTop);
   int GetQuickAccessElementCount() const { return (int)m_arQAT.GetSize(); }
   CMFCRibbonBaseElement* GetQuickAccessElement(int nIndex) const;
+  const CMFCRibbonQuickAccessToolBarDefaultState& _GetQATDefaultState() const { return m_QATDefaultState; }
+  // The Customize window: the frame gets AFX_WM_ON_RIBBON_CUSTOMIZE first,
+  // and shows its own window when it returns non-zero.
+  virtual void OnCustomizeQAT();
 
   // ----- Finding elements.
   CMFCRibbonBaseElement* FindByID(UINT uiCmdID, BOOL bVisibleOnly = TRUE, BOOL bExcludeQAT = FALSE) const;

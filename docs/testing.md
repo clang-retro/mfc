@@ -492,7 +492,10 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
   its commands, a command's key runs it, Escape goes back a level, and
   the application button's key opens its menu. Then the mini toolbar: a
   click on a command runs it and closes the toolbar, and a click in the
-  frame closes it.
+  frame closes it. Then the Customize window: a command added to the
+  quick access toolbar and moved up, the toolbar put below the ribbon,
+  and in the keyboard dialog a new key for a command that the frame then
+  has.
 * `fpribbonxmltest` (Windows, Linux and macOS): the ribbon from the
   ribbon designer's XML. A CMFCRibbonBar and a CMFCRibbonStatusBar load
   an RT_RIBBON_XML resource: the application button, the main category

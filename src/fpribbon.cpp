@@ -16,6 +16,7 @@
 #include <afxglobals.h>
 #include <afxframewndex.h>
 #include <afxmdiframewndex.h>
+#include <afxribboncustomizedialog.h>
 #include "afxribbonimpl.h"
 
 UINT AFX_WM_ON_CHANGE_RIBBON_CATEGORY = ::RegisterWindowMessage(_T("AFX_WM_ON_CHANGE_RIBBON_CATEGORY"));
@@ -68,7 +69,7 @@ CString _AfxRibbonLabel(const CString& strText) {
 }
 
 // The prompt and the tip of a command's string resource.
-static BOOL _AfxCommandStrings(UINT nID, CString& strPrompt, CString& strTip) {
+BOOL _AfxCommandStrings(UINT nID, CString& strPrompt, CString& strTip) {
   strPrompt.Empty();
   strTip.Empty();
   if (nID == 0 || nID == (UINT)-1) return FALSE;
@@ -2773,7 +2774,7 @@ void CMFCRibbonBar::OnUpdateCmdUI(CFrameWnd* pTarget, BOOL bDisableIfNoHndler) {
 }
 
 BOOL CMFCRibbonBar::OnShowRibbonContextMenu(CWnd* pWnd, int x, int y, CMFCRibbonBaseElement* pHit) {
-  enum { kAdd = 1, kRemove, kBelow, kMinimize };
+  enum { kAdd = 1, kRemove, kBelow, kMinimize, kCustomize };
   HMENU hMenu = ::CreatePopupMenu();
   CMFCRibbonBaseElement* pOriginal = pHit != NULL && pHit->GetOriginal() != NULL ? pHit->GetOriginal() : pHit;
   BOOL bInQAT = pHit != NULL && pHit->IsQATMode();
@@ -2782,6 +2783,7 @@ BOOL CMFCRibbonBar::OnShowRibbonContextMenu(CWnd* pWnd, int x, int y, CMFCRibbon
   else if (pOriginal != NULL && pOriginal->CanBeAddedToQuickAccessToolBar())
     ::AppendMenu(hMenu, MF_STRING | (m_lstQATCommands.Find(pOriginal->GetID()) != NULL ? MF_GRAYED : 0), kAdd,
                  _T("Add to Quick Access Toolbar"));
+  ::AppendMenu(hMenu, MF_STRING, kCustomize, _T("Customize Quick Access Toolbar..."));
   ::AppendMenu(hMenu, MF_STRING, kBelow,
                m_bQuickAccessToolbarOnTop ? _T("Show Quick Access Toolbar Below the Ribbon")
                                           : _T("Show Quick Access Toolbar Above the Ribbon"));
@@ -2808,12 +2810,20 @@ BOOL CMFCRibbonBar::OnShowRibbonContextMenu(CWnd* pWnd, int x, int y, CMFCRibbon
     }
     case kBelow: SetQuickAccessToolbarOnTop(!m_bQuickAccessToolbarOnTop); break;
     case kMinimize: ToggleMimimizeState(); break;
+    case kCustomize: OnCustomizeQAT(); break;
   }
   return TRUE;
 }
 
+void CMFCRibbonBar::OnCustomizeQAT() {
+  CFrameWnd* pFrame = _GetFrame();
+  if (pFrame != NULL && pFrame->SendMessage(AFX_WM_ON_RIBBON_CUSTOMIZE, 0, (LPARAM)this) != 0) return;
+  CMFCRibbonCustomizeDialog dlg(pFrame != NULL ? (CWnd*)pFrame : (CWnd*)this, this);
+  dlg.DoModal();
+}
+
 BOOL CMFCRibbonBar::OnShowRibbonQATMenu(CWnd* pWnd, int x, int y, CMFCRibbonBaseElement*) {
-  enum { kBelow = 1000, kMinimize };
+  enum { kBelow = 1000, kMinimize, kCustomize };
   HMENU hMenu = ::CreatePopupMenu();
   ::AppendMenu(hMenu, MF_STRING | MF_GRAYED, 0, _T("Customize Quick Access Toolbar"));
   for (int i = 0; i < m_QATDefaultState.m_arCommands.GetSize(); i++) {
@@ -2825,6 +2835,7 @@ BOOL CMFCRibbonBar::OnShowRibbonQATMenu(CWnd* pWnd, int x, int y, CMFCRibbonBase
     ::AppendMenu(hMenu, MF_STRING | (m_lstQATCommands.Find(nID) != NULL ? MF_CHECKED : 0), i + 1, strText);
   }
   ::AppendMenu(hMenu, MF_SEPARATOR, 0, NULL);
+  ::AppendMenu(hMenu, MF_STRING, kCustomize, _T("More Commands..."));
   ::AppendMenu(hMenu, MF_STRING, kBelow,
                m_bQuickAccessToolbarOnTop ? _T("Show Below the Ribbon") : _T("Show Above the Ribbon"));
   ::AppendMenu(hMenu, MF_STRING | (m_bMinimized ? MF_CHECKED : 0), kMinimize, _T("Minimize the Ribbon"));
@@ -2855,6 +2866,8 @@ BOOL CMFCRibbonBar::OnShowRibbonQATMenu(CWnd* pWnd, int x, int y, CMFCRibbonBase
     SetQuickAccessToolbarOnTop(!m_bQuickAccessToolbarOnTop);
   } else if (nCmd == kMinimize) {
     ToggleMimimizeState();
+  } else if (nCmd == kCustomize) {
+    OnCustomizeQAT();
   }
   return TRUE;
 }

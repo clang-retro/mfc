@@ -5,7 +5,7 @@
 // commands the elements run, the state the frame's update handlers give
 // them, panels collapsing as the frame narrows and dropping down from
 // there, the ribbon minimized and a category dropping down from its tab;
-// the key tips and the mini toolbar.
+// the key tips, the mini toolbar and the Customize window.
 #include <afxwinappex.h>
 #include <afxcontrolbars.h>
 #include "fpribbontest.h"
@@ -254,6 +254,86 @@ static void OnMainMenuPopup() {
   ::EndMenu();
 }
 
+// Sends a button's click to its dialog.
+static void ClickButton(CWnd* pDlg, UINT nID) {
+  pDlg->SendMessage(WM_COMMAND, MAKEWPARAM(nID, BN_CLICKED), (LPARAM)pDlg->GetDlgItem(nID)->GetSafeHwnd());
+}
+
+// Selects an item of a list box and tells its dialog.
+static void SelectListItem(CWnd* pDlg, CListBox& wndList, int nItem) {
+  wndList.SetCurSel(nItem);
+  pDlg->SendMessage(WM_COMMAND, MAKEWPARAM(wndList.GetDlgCtrlID(), LBN_SELCHANGE), (LPARAM)wndList.m_hWnd);
+}
+
+// The modal window with this caption, as the window object MFC made.
+static CWnd* FindDialog(LPCTSTR lpszCaption) {
+  HWND hWnd = ::FindWindow(NULL, lpszCaption);
+  return hWnd != NULL ? CWnd::FromHandlePermanent(hWnd) : NULL;
+}
+
+static int g_nKeyboardKeys = -1;
+
+// In the keyboard dialog: Ctrl+K for Cut.
+static void OnKeyboardDialog() {
+  CMFCRibbonKeyboardCustomizeDialog* pDlg = (CMFCRibbonKeyboardCustomizeDialog*)FindDialog(_T("Customize Keyboard"));
+  if (pDlg == NULL) {
+    TestLog("no keyboard dialog");
+    return;
+  }
+  int nCut = pDlg->m_wndCommandsList.GetCommandIndex(ID_CUT);
+  CHECK(nCut >= 0 && pDlg->m_wndCommandsList.GetCount() > 10);
+  SelectListItem(pDlg, pDlg->m_wndCommandsList, nCut);
+  pDlg->m_wndNewKey.SetHotKey('K', HOTKEYF_CONTROL);
+  pDlg->SendMessage(WM_COMMAND, MAKEWPARAM(CMFCRibbonKeyboardCustomizeDialog::IDC_NEW_KEY, EN_CHANGE),
+                    (LPARAM)pDlg->m_wndNewKey.m_hWnd);
+  CHECK(pDlg->GetDlgItem(CMFCRibbonKeyboardCustomizeDialog::IDC_ASSIGN)->IsWindowEnabled());
+  ClickButton(pDlg, CMFCRibbonKeyboardCustomizeDialog::IDC_ASSIGN);
+  g_nKeyboardKeys = pDlg->m_wndCurrentKeysList.GetCount();
+  CString strKey;
+  if (g_nKeyboardKeys > 0) pDlg->m_wndCurrentKeysList.GetText(0, strKey);
+  TestLog("Cut keys: %d %s", g_nKeyboardKeys, (LPCSTR)CStringA(strKey));
+  CHECK(strKey.Find(_T("K")) >= 0);
+  // A modal dialog shows when its loop is idle: now, for its picture.
+  pDlg->ShowWindow(SW_SHOW);
+  TestSnapWindow(pDlg->m_hWnd, _T("fpribbon-keyboard.bmp"));
+  pDlg->EndDialog(IDCANCEL);
+}
+
+// In the Customize window: Cut added to the quick access toolbar and
+// moved to the top, the toolbar below the ribbon, a key for Cut.
+static void OnCustomizeDialog() {
+  CMFCRibbonCustomizeDialog* pSheet = (CMFCRibbonCustomizeDialog*)FindDialog(_T("Options"));
+  if (pSheet == NULL || pSheet->GetPage()->GetSafeHwnd() == NULL) {
+    TestLog("no customize window");
+    return;
+  }
+  CMFCRibbonCustomizePropertyPage* pPage = pSheet->GetPage();
+  CHECK(pPage->m_wndCategoryCombo.GetCount() >= 4);
+  CHECK(pPage->m_wndQATList.GetCount() == 1);
+  // The Home category.
+  for (int i = 0; i < pPage->m_wndCategoryCombo.GetCount(); i++) {
+    CString str;
+    pPage->m_wndCategoryCombo.GetLBText(i, str);
+    if (str == _T("Home")) pPage->m_wndCategoryCombo.SetCurSel(i);
+  }
+  pPage->SendMessage(WM_COMMAND, MAKEWPARAM(CMFCRibbonCustomizePropertyPage::IDC_CATEGORIES, CBN_SELENDOK),
+                     (LPARAM)pPage->m_wndCategoryCombo.m_hWnd);
+  int nCut = pPage->m_wndCommandsList.GetCommandIndex(ID_CUT);
+  CHECK(nCut >= 0 && pPage->m_wndCommandsList.GetCommandIndex(ID_ZOOM) < 0);
+  SelectListItem(pPage, pPage->m_wndCommandsList, nCut);
+  ClickButton(pPage, CMFCRibbonCustomizePropertyPage::IDC_ADD);
+  CHECK(pPage->m_wndQATList.GetCount() == 2 && pPage->m_wndQATList.GetCurSel() == 1);
+  ClickButton(pPage, CMFCRibbonCustomizePropertyPage::IDC_UP);
+  CHECK(pPage->m_wndQATList.GetCommand(0) != NULL && pPage->m_wndQATList.GetCommand(0)->GetID() == ID_CUT);
+  pPage->CheckDlgButton(CMFCRibbonCustomizePropertyPage::IDC_QAT_BELOW, BST_CHECKED);
+  TestSnapWindow(pSheet->m_hWnd, _T("fpribbon-customize.bmp"));
+  // The keyboard dialog, from its button.
+  g_pfnTimer = OnKeyboardDialog;
+  g_pFrame->SetTimer(kTimerID, 100, NULL);
+  ClickButton(pPage, CMFCRibbonCustomizePropertyPage::IDC_KEYBOARD);
+  pSheet->PostMessage(WM_COMMAND, IDOK);
+}
+
 // Sends a key, as the message loop gives it to the frame first.
 static BOOL Key(CFrameWnd* pFrame, UINT message, WPARAM vk) {
   MSG msg = {pFrame->m_hWnd, message, vk, (message == WM_SYSKEYDOWN || message == WM_SYSKEYUP) ? 0x20000000 : 0};
@@ -389,6 +469,33 @@ static void TestMiniToolBar(CMainFrame* pFrame) {
   pFrame->PostMessage(WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(500, 400));
   TestPump();
   CHECK(!::IsWindow(hMini));
+}
+
+// The Customize window and the keyboard dialog, from the ribbon's
+// context menu command.
+static void TestCustomize(CMainFrame* pFrame) {
+  TestLog("customize...");
+  CMFCRibbonBar& ribbon = pFrame->m_wndRibbon;
+  g_pfnTimer = OnCustomizeDialog;
+  pFrame->SetTimer(kTimerID, 200, NULL);
+  ribbon.OnCustomizeQAT();
+  TestPump();
+  CList<UINT, UINT> lstQAT;
+  ribbon.GetQuickAccessCommands(lstQAT);
+  CHECK(lstQAT.GetCount() == 2 && lstQAT.GetHead() == ID_CUT && lstQAT.GetTail() == ID_PASTE);
+  CHECK(!ribbon.IsQuickAccessToolbarOnTop());
+  CHECK(g_nKeyboardKeys == 1);
+  // The frame has the key now.
+  BOOL bKey = FALSE;
+  int nSize = pFrame->m_hAccelTable != NULL ? ::CopyAcceleratorTable(pFrame->m_hAccelTable, NULL, 0) : 0;
+  CArray<ACCEL, ACCEL&> arAccel;
+  arAccel.SetSize(nSize);
+  if (nSize > 0) ::CopyAcceleratorTable(pFrame->m_hAccelTable, arAccel.GetData(), nSize);
+  for (int i = 0; i < nSize; i++)
+    if (arAccel[i].cmd == ID_CUT && arAccel[i].key == 'K' && (arAccel[i].fVirt & FCONTROL)) bKey = TRUE;
+  CHECK(bKey);
+  TestSaveWindowBitmap(pFrame->m_hWnd, _T("fpribbon-qatbelow.bmp"));
+  ribbon.SetQuickAccessToolbarOnTop(TRUE);
 }
 
 static void TestRibbon() {
@@ -710,6 +817,7 @@ static void TestRibbon() {
 
   TestKeyTips(pFrame);
   TestMiniToolBar(pFrame);
+  TestCustomize(pFrame);
 
   pFrame->DestroyWindow();
   AfxGetApp()->m_pMainWnd = NULL;

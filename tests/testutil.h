@@ -97,6 +97,13 @@ static BOOL TestSaveWindowBitmap(HWND hWnd, LPCTSTR lpszName) {
   return bOK;
 }
 
+// Paints a window and its controls, then saves its picture. For a modal
+// dialog that its script snaps before it paints on its own.
+static BOOL TestSnapWindow(HWND hWnd, LPCTSTR lpszName) {
+  ::RedrawWindow(hWnd, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW | RDW_ALLCHILDREN | RDW_FRAME);
+  return TestSaveWindowBitmap(hWnd, lpszName);
+}
+
 // Lets pending messages (paint, idle updates) run.
 static void TestPump() {
   MSG msg;

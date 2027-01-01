@@ -293,8 +293,14 @@
   toolbar first, then on the commands of the tab that you choose.
   CMFCRibbonMiniToolBar shows copies of ribbon commands near the mouse,
   alone or above a context menu, and fades as the mouse moves away.
-  Not there yet: the ribbon drawn in the frame's caption, and
-  customizing the ribbon. Then the later widgets:
+  The Customize window (CMFCRibbonCustomizeDialog with
+  CMFCRibbonCustomizePropertyPage) sets the commands of the quick access
+  toolbar, their order and the place of the toolbar. It opens from "More
+  Commands..." on the toolbar's menu, after the frame gets
+  AFX_WM_ON_RIBBON_CUSTOMIZE. CMFCRibbonKeyboardCustomizeDialog gives
+  the commands new shortcut keys. Both show the commands in a
+  CMFCRibbonCommandsListBox. Not there yet: the ribbon drawn in the
+  frame's caption. Then the later widgets:
   CDrawingManager (gradients, shadows, highlights and color changes),
   the color controls (CMFCColorBar, CMFCColorMenuButton,
   CMFCColorPickerCtrl and CMFCColorDialog), CMFCCaptionBar (also as a
