@@ -1,9 +1,11 @@
 // fppanetest.cpp - the Feature Pack's docking parts that fpframetest does
-// not reach: CPaneDialog.
+// not reach: CPaneDialog, and smart docking with its markers.
 #include <afxwinappex.h>
 #include <afxcontrolbars.h>
 #include "testutil.h"
 #include "fppanetest.h"
+
+static BOOL Near(int a, int b, int nTolerance = 2) { return abs(a - b) <= nTolerance; }
 
 // ---------------------------------------------------------------------
 // A pane dialog whose button and check box the test watches.
@@ -142,6 +144,119 @@ static void TestPaneDialog(CMainFrame* pFrame) {
 }
 
 // ---------------------------------------------------------------------
+// Smart docking
+
+// The center of a window, in screen coordinates.
+static CPoint CenterOf(CWnd* pWnd) {
+  CRect r;
+  pWnd->GetWindowRect(r);
+  return r.CenterPoint();
+}
+
+// Floats a pane and gives its frame.
+static CWnd* Float(CDockablePane* pPane, CPoint pt) {
+  CRect rect;
+  pPane->GetWindowRect(rect);
+  pPane->FloatPane(CRect(pt, CSize(160, 120)));
+  TestPump();
+  return (CWnd*)pPane->GetParentMiniFrame();
+}
+
+static void TestSmartDocking(CMainFrame* pFrame) {
+  TestLog("smart docking...");
+  CDockingManager* pManager = pFrame->GetDockingManager();
+  CDockingManager::SetDockingMode(DT_SMART);
+  CSmartDockingManager* pSD = pManager->GetSmartDockingManager();
+  CHECK(pSD != NULL && !pSD->IsStarted());
+  if (pSD == NULL) return;
+
+  // A drag starts: the four side markers show at the client area's edges.
+  CEditPane& output = pFrame->m_wndOutput;
+  CWnd* pMini = Float(&output, CPoint(250, 150));
+  CHECK(pMini != NULL && output.IsFloating());
+  if (pMini == NULL) return;
+  pManager->StartSDocking(pMini);
+  CHECK(pSD->IsStarted());
+  CRect rectClient;
+  pFrame->GetClientRect(rectClient);
+  pFrame->ClientToScreen(rectClient);
+  // The left marker, at the middle of the left edge.
+  CPoint ptLeft(rectClient.left + 24, rectClient.CenterPoint().y);
+  pSD->OnMouseMove(ptLeft);
+  CHECK(pSD->GetHighlightedGuideNo() == sdLEFT);
+  TestPump();
+  TestSaveWindowBitmap(::GetDesktopWindow(), _T("fppanetest-smartdock.bmp"));
+
+  // Over the Files pane: the central group, whose center makes tabs.
+  CPoint ptFiles = CenterOf(&pFrame->m_wndFiles);
+  pSD->OnMouseMove(ptFiles);
+  CHECK(pSD->GetTargetPane() == &pFrame->m_wndFiles && pSD->GetHighlightedGuideNo() == sdCMIDDLE);
+  TestPump();
+  TestSaveWindowBitmap(::GetDesktopWindow(), _T("fppanetest-smartdock-tab.bmp"));
+  // Its top arm docks above the pane.
+  pSD->OnMouseMove(ptFiles + CSize(0, -36));
+  CHECK(pSD->GetHighlightedGuideNo() == sdCTOP);
+  CHECK(pManager->DockPaneAtDrop(&output, ptFiles + CSize(0, -36)));
+  pManager->StopSDocking();
+  pFrame->RecalcLayout();
+  TestPump();
+  CHECK(output.IsDocked() && !pSD->IsStarted());
+  CRect rOut, rFiles;
+  output.GetWindowRect(rOut);
+  pFrame->m_wndFiles.GetWindowRect(rFiles);
+  TestLog("docked above: output %d..%d, files %d..%d", rOut.top, rOut.bottom, rFiles.top, rFiles.bottom);
+  CHECK(rOut.bottom <= rFiles.top + 1 && Near(rOut.left, rFiles.left));
+
+  // The center: a tab with the Files pane.
+  pMini = Float(&output, CPoint(250, 150));
+  pManager->StartSDocking(pMini);
+  ptFiles = CenterOf(&pFrame->m_wndFiles);
+  pSD->OnMouseMove(ptFiles);
+  CHECK(pSD->GetHighlightedGuideNo() == sdCMIDDLE);
+  CHECK(pManager->DockPaneAtDrop(&output, ptFiles));
+  pManager->StopSDocking();
+  TestPump();
+  CHECK(output.IsTabbed() && pFrame->m_wndFiles.IsTabbed());
+
+  // The left side marker, through the floating frame's drag messages.
+  pMini = Float(&pFrame->m_wndFiles, CPoint(250, 150));
+  CHECK(pMini != NULL);
+  if (pMini != NULL) {
+    pFrame->GetClientRect(rectClient);
+    pFrame->ClientToScreen(rectClient);
+    CPoint ptBottom(rectClient.CenterPoint().x, rectClient.bottom - 24);
+    pMini->SendMessage(WM_ENTERSIZEMOVE);
+    ::SetCursorPos(ptBottom.x, ptBottom.y);
+    CRect r;
+    pMini->GetWindowRect(r);
+    pMini->SendMessage(WM_MOVING, 0, (LPARAM)&r);
+    CHECK(pSD->GetHighlightedGuideNo() == sdBOTTOM);
+    pMini->SendMessage(WM_EXITSIZEMOVE);
+    TestPump();
+    pFrame->RecalcLayout();
+    TestPump();
+    CHECK(pFrame->m_wndFiles.IsDocked() && pFrame->m_wndFiles.GetCurrentAlignment() == CBRS_ALIGN_BOTTOM);
+    CRect rFilesNow, rClientNow;
+    pFrame->m_wndFiles.GetWindowRect(rFilesNow);
+    pFrame->GetClientRect(rClientNow);
+    pFrame->ClientToScreen(rClientNow);
+    // The outer edge: as wide as the frame.
+    CHECK(rFilesNow.bottom == rClientNow.bottom && rFilesNow.Width() == rClientNow.Width());
+  }
+  TestSaveWindowBitmap(pFrame->m_hWnd, _T("fppanetest-smartdock-done.bmp"));
+
+  // Without smart docking, a drop near an edge docks on it.
+  CDockingManager::SetDockingMode(DT_STANDARD);
+  pMini = Float(&pFrame->m_wndFiles, CPoint(250, 150));
+  pFrame->GetClientRect(rectClient);
+  pFrame->ClientToScreen(rectClient);
+  CHECK(!pManager->DockPaneAtDrop(&pFrame->m_wndFiles, rectClient.CenterPoint()));
+  CHECK(pManager->DockPaneAtDrop(&pFrame->m_wndFiles, CPoint(rectClient.right - 5, rectClient.CenterPoint().y)));
+  TestPump();
+  CHECK(pFrame->m_wndFiles.IsDocked() && pFrame->m_wndFiles.GetCurrentAlignment() == CBRS_ALIGN_RIGHT);
+}
+
+// ---------------------------------------------------------------------
 
 class CTestApp : public CWinAppEx {
 public:
@@ -162,6 +277,7 @@ public:
     TestPump();
 
     TestPaneDialog(pFrame);
+    TestSmartDocking(pFrame);
 
     pFrame->DestroyWindow();
     m_pMainWnd = NULL;

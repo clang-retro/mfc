@@ -15,6 +15,7 @@
 #include <afxframewndex.h>
 #include <afxmdiframewndex.h>
 #include <afxvisualmanager.h>
+#include <afxsmartdockingmanager.h>
 
 static const int kDivider = 4;       // the dockable pane's resizing edge
 static const int kMinDockSize = 24;  // the least a resizable pane shrinks to
@@ -301,7 +302,7 @@ BOOL CPane::CreateEx(DWORD dwStyleEx, LPCTSTR lpszClassName, DWORD dwStyle, cons
   return TRUE;
 }
 
-BOOL CPane::DockToFrameWindow(DWORD dwAlignment, LPCRECT lpRect, DWORD, CBasePane*, int, BOOL) {
+BOOL CPane::DockToFrameWindow(DWORD dwAlignment, LPCRECT lpRect, DWORD, CBasePane*, int, BOOL bOuterEdge) {
   CDockingManager* pManager = GetDockingManager();
   if (pManager == NULL) return FALSE;
   UINT nID = 0;
@@ -311,7 +312,7 @@ BOOL CPane::DockToFrameWindow(DWORD dwAlignment, LPCRECT lpRect, DWORD, CBasePan
     case CBRS_ALIGN_LEFT: nID = AFX_IDW_DOCKBAR_LEFT; break;
     case CBRS_ALIGN_RIGHT: nID = AFX_IDW_DOCKBAR_RIGHT; break;
   }
-  pManager->DockPane(this, nID, lpRect);
+  pManager->_DockPane(this, nID, bOuterEdge);
   return TRUE;
 }
 
@@ -406,6 +407,7 @@ CSize CPane::CalcSize(BOOL) {
 // CDockingManager
 
 AFX_DOCK_TYPE CDockingManager::m_dockModeGlobal = DT_IMMEDIATE;
+AFX_SMARTDOCK_THEME CDockingManager::m_smartDockingTheme = AFX_SDT_DEFAULT;
 BOOL CDockingManager::m_bGlobalDockSiteMenu = FALSE;
 UINT CDockingManager::m_nTimeOutBeforeToolBarDock = 200;
 UINT CDockingManager::m_nTimeOutBeforeDockingBarDock = 220;
@@ -418,12 +420,13 @@ CDockingManager::CDockingManager()
     : m_pParentWnd(NULL), m_pMenuBar(NULL), m_dwEnabledDockingAlignment(0), m_dwEnabledSlideAlignment(0),
       m_rectClientAreaBounds(0, 0, 0, 0), m_bDockSiteMenu(FALSE), m_bPaneContextMenu(FALSE),
       m_bPaneContextMenuToolbarsOnly(FALSE), m_bDisableRestoreDockState(FALSE), m_bIsPrintPreviewMode(FALSE),
-      m_bLockUpdate(FALSE), m_bInLayout(FALSE), m_uiCustomizeCmd(0) {
+      m_bLockUpdate(FALSE), m_bInLayout(FALSE), m_uiCustomizeCmd(0), m_pSDManager(NULL) {
   for (int i = 0; i < 4; i++) m_pAutoHideBars[i] = NULL;
 }
 
 CDockingManager::~CDockingManager() {
   for (int i = 0; i < 4; i++) delete m_pAutoHideBars[i];
+  delete m_pSDManager;
 }
 
 BOOL CDockingManager::Create(CFrameWnd* pParentWnd) {
@@ -431,8 +434,78 @@ BOOL CDockingManager::Create(CFrameWnd* pParentWnd) {
   return pParentWnd != NULL;
 }
 
-void AFXAPI CDockingManager::SetDockingMode(AFX_DOCK_TYPE dockMode, AFX_SMARTDOCK_THEME) {
+void AFXAPI CDockingManager::SetDockingMode(AFX_DOCK_TYPE dockMode, AFX_SMARTDOCK_THEME theme) {
   m_dockModeGlobal = dockMode;
+  m_smartDockingTheme = theme;
+}
+
+/// @return The smart docking manager, made on first use. NULL when the
+/// docking mode is not DT_SMART.
+CSmartDockingManager* CDockingManager::GetSmartDockingManager() {
+  if (!(m_dockModeGlobal & DT_SMART) || m_pParentWnd == NULL) return NULL;
+  if (m_pSDManager == NULL) {
+    m_pSDManager = new CSmartDockingManager;
+    m_pSDManager->Create(m_pParentWnd);
+  }
+  return m_pSDManager;
+}
+
+/// Shows the markers for a drag.
+/// @param pDockingWnd The floating frame that the mouse drags.
+void CDockingManager::StartSDocking(CWnd* pDockingWnd) {
+  CSmartDockingManager* pSD = GetSmartDockingManager();
+  if (pSD != NULL) pSD->Start(pDockingWnd);
+}
+
+void CDockingManager::StopSDocking() {
+  if (m_pSDManager != NULL) m_pSDManager->Stop();
+}
+
+/// Docks a pane where a drag of its floating frame ended.
+/// @param pBar     The floating pane.
+/// @param ptScreen The mouse, in screen coordinates.
+BOOL CDockingManager::DockPaneAtDrop(CBasePane* pBar, CPoint ptScreen) {
+  CDockablePane* pDockable = DYNAMIC_DOWNCAST(CDockablePane, pBar);
+  CPane* pPane = DYNAMIC_DOWNCAST(CPane, pBar);
+  if (pPane == NULL || m_pParentWnd == NULL) return FALSE;
+  DWORD dwAllowed = pBar->GetEnabledAlignment();
+  if (m_dwEnabledDockingAlignment != 0) dwAllowed &= m_dwEnabledDockingAlignment;
+  static const DWORD kAlign[4] = {CBRS_ALIGN_LEFT, CBRS_ALIGN_RIGHT, CBRS_ALIGN_TOP, CBRS_ALIGN_BOTTOM};
+
+  if (m_pSDManager != NULL && (m_dockModeGlobal & DT_SMART)) {
+    AFX_SD_MARKER_LOCATION nMarker = m_pSDManager->GetHighlightedGuideNo();
+    CDockablePane* pTarget = m_pSDManager->GetTargetPane();
+    if (nMarker == sdNONE) return FALSE;
+    if (nMarker <= sdBOTTOM) {
+      // The markers at the frame's edges dock outside the other panes.
+      if (!(dwAllowed & kAlign[nMarker])) return FALSE;
+      return pPane->DockToFrameWindow(kAlign[nMarker], NULL, 0, NULL, -1, TRUE);
+    }
+    if (nMarker == sdCMIDDLE) {
+      if (pDockable == NULL || pTarget == NULL) return FALSE;
+      return pDockable->AttachToTabWnd(pTarget, DM_MOUSE) != NULL;
+    }
+    DWORD dwAlign = kAlign[nMarker - sdCLEFT];
+    if (pTarget != NULL && pDockable != NULL) return pDockable->DockToWindow(pTarget, dwAlign);
+    // Over the client area: dock next to it, inside the other panes.
+    if (!(dwAllowed & dwAlign)) return FALSE;
+    return pPane->DockToFrameWindow(dwAlign);
+  }
+
+  // Without smart docking: a drop near an edge of the client area docks
+  // on that side.
+  CRect rectClient;
+  m_pParentWnd->GetClientRect(rectClient);
+  m_pParentWnd->ClientToScreen(rectClient);
+  if (!rectClient.PtInRect(ptScreen)) return FALSE;
+  const int kEdge = 24;
+  int aDist[4] = {ptScreen.x - rectClient.left, rectClient.right - ptScreen.x, ptScreen.y - rectClient.top,
+                  rectClient.bottom - ptScreen.y};
+  int iBest = -1;
+  for (int i = 0; i < 4; i++)
+    if (aDist[i] < kEdge && (dwAllowed & kAlign[i]) && (iBest < 0 || aDist[i] < aDist[iBest])) iBest = i;
+  if (iBest < 0) return FALSE;
+  return pPane->DockToFrameWindow(kAlign[iBest], NULL, 0, NULL, -1, TRUE);
 }
 
 BOOL CDockingManager::EnableDocking(DWORD dwStyle) {
@@ -561,7 +634,14 @@ void CDockingManager::RemovePaneFromDockManager(CBasePane* pWnd, BOOL bDestroy, 
   if (bAdjustLayout) _RecalcFrame();
 }
 
-void CDockingManager::DockPane(CBasePane* pBar, UINT nDockBarID, LPCRECT) {
+void CDockingManager::DockPane(CBasePane* pBar, UINT nDockBarID, LPCRECT) { _DockPane(pBar, nDockBarID, FALSE); }
+
+/// Docks a pane on a side.
+/// @param pBar       The pane.
+/// @param nDockBarID An AFX_IDW_DOCKBAR_ ID, or 0 for the pane's own side.
+/// @param bOuterEdge TRUE to dock it outside the other panes, at the
+///                   frame's edge. FALSE docks it next to the client area.
+void CDockingManager::_DockPane(CBasePane* pBar, UINT nDockBarID, BOOL bOuterEdge) {
   if (pBar == NULL || pBar->GetSafeHwnd() == NULL) return;
   DWORD dwAlign = _AfxAlignFromDockBarID(nDockBarID);
   if (dwAlign == 0) dwAlign = pBar->GetCurrentAlignment();
@@ -595,7 +675,12 @@ void CDockingManager::DockPane(CBasePane* pBar, UINT nDockBarID, LPCRECT) {
   CPane* pPane = DYNAMIC_DOWNCAST(CPane, pBar);
   if (pPane != NULL) pPane->m_dwRecentAlignment = dwAlign;
   pBar->m_bSameRowAsPrev = FALSE;
-  m_lstDocked.AddTail(pBar);
+  if (bOuterEdge) {
+    // The first pane on this side keeps its row but is no longer first.
+    m_lstDocked.AddHead(pBar);
+  } else {
+    m_lstDocked.AddTail(pBar);
+  }
   if (pDockable != NULL) pDockable->_UpdateNonClient();
   _RecalcFrame();
 }
@@ -1734,14 +1819,21 @@ int CTabbedPane::OnCreate(LPCREATESTRUCT lpCreateStruct) {
 
 IMPLEMENT_SERIAL(CPaneFrameWnd, CWnd, VERSIONABLE_SCHEMA | 2)
 
+// Posted to a floating frame when a drag of it ends.
+static UINT _afxDockAtDropMsg = ::RegisterWindowMessage(_T("AfxDockAtDrop"));
+
 BEGIN_MESSAGE_MAP(CPaneFrameWnd, CWnd)
   ON_WM_SIZE()
   ON_WM_CLOSE()
   ON_WM_NCLBUTTONDBLCLK()
   ON_WM_MOVE()
+  ON_MESSAGE(WM_ENTERSIZEMOVE, OnEnterSizeMove)
+  ON_MESSAGE(WM_MOVING, OnMoving)
+  ON_MESSAGE(WM_EXITSIZEMOVE, OnExitSizeMove)
+  ON_REGISTERED_MESSAGE(_afxDockAtDropMsg, OnDockAtDrop)
 END_MESSAGE_MAP()
 
-CPaneFrameWnd::CPaneFrameWnd() : m_pPane(NULL), m_pDockSite(NULL), m_pDockManager(NULL) {}
+CPaneFrameWnd::CPaneFrameWnd() : m_pPane(NULL), m_pDockSite(NULL), m_pDockManager(NULL), m_bMoving(FALSE) {}
 
 CPaneFrameWnd::~CPaneFrameWnd() {}
 
@@ -1840,6 +1932,52 @@ void CPaneFrameWnd::OnNcLButtonDblClk(UINT nHitTest, CPoint point) {
     return;
   }
   CWnd::OnNcLButtonDblClk(nHitTest, point);
+}
+
+/// A drag of the frame starts: smart docking shows its markers.
+LRESULT CPaneFrameWnd::OnEnterSizeMove(WPARAM, LPARAM) {
+  m_bMoving = TRUE;
+  CDockingManager* pManager = m_pDockManager != NULL ? m_pDockManager : CBasePane::GetDockingManagerOf(m_pDockSite);
+  if (pManager != NULL && m_pPane != NULL && m_pPane->IsKindOf(RUNTIME_CLASS(CDockablePane)))
+    pManager->StartSDocking(this);
+  return Default();
+}
+
+/// The frame moves with the mouse: the markers follow it.
+LRESULT CPaneFrameWnd::OnMoving(WPARAM, LPARAM) {
+  CDockingManager* pManager = m_pDockManager != NULL ? m_pDockManager : CBasePane::GetDockingManagerOf(m_pDockSite);
+  CSmartDockingManager* pSD = pManager != NULL ? pManager->GetSmartDockingManagerPermanent() : NULL;
+  if (pSD != NULL && pSD->IsStarted()) {
+    CPoint pt;
+    ::GetCursorPos(&pt);
+    pSD->OnMouseMove(pt);
+  }
+  return Default();
+}
+
+/// The drag ends. The pane docks after the move loop is over, because
+/// docking destroys this frame.
+LRESULT CPaneFrameWnd::OnExitSizeMove(WPARAM, LPARAM) {
+  LRESULT lResult = Default();
+  if (!m_bMoving) return lResult;
+  m_bMoving = FALSE;
+  CPoint pt;
+  ::GetCursorPos(&pt);
+  PostMessage(_afxDockAtDropMsg, 0, MAKELPARAM((short)pt.x, (short)pt.y));
+  return lResult;
+}
+
+/// Docks the pane where the drag ended, then hides the markers.
+LRESULT CPaneFrameWnd::OnDockAtDrop(WPARAM, LPARAM lParam) {
+  CDockingManager* pManager = m_pDockManager != NULL ? m_pDockManager : CBasePane::GetDockingManagerOf(m_pDockSite);
+  if (pManager == NULL) return 0;
+  CPoint pt((short)LOWORD(lParam), (short)HIWORD(lParam));
+  CBasePane* pPane = m_pPane;
+  // Docking may destroy this frame: nothing uses it after the call.
+  BOOL bDocked = pPane != NULL && pManager->DockPaneAtDrop(pPane, pt);
+  pManager->StopSDocking();
+  if (bDocked) pPane->SetFocus();
+  return 0;
 }
 
 void CPaneFrameWnd::OnMove(int x, int y) {

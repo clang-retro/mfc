@@ -38,11 +38,16 @@ protected:
   afx_msg void OnClose();
   afx_msg void OnNcLButtonDblClk(UINT nHitTest, CPoint point);
   afx_msg void OnMove(int x, int y);
+  afx_msg LRESULT OnEnterSizeMove(WPARAM wParam, LPARAM lParam);
+  afx_msg LRESULT OnMoving(WPARAM wParam, LPARAM lParam);
+  afx_msg LRESULT OnExitSizeMove(WPARAM wParam, LPARAM lParam);
+  afx_msg LRESULT OnDockAtDrop(WPARAM wParam, LPARAM lParam);
   DECLARE_MESSAGE_MAP()
 
   CBasePane* m_pPane;
   CFrameWnd* m_pDockSite;
   CDockingManager* m_pDockManager;
+  BOOL m_bMoving;  // in a drag of the caption
 };
 
 typedef CPaneFrameWnd CMultiPaneFrameWnd;

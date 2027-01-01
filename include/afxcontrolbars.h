@@ -33,6 +33,7 @@
 #include <afxtabview.h>
 #include <afxvslistbox.h>
 #include <afxpanedialog.h>
+#include <afxsmartdockingmanager.h>
 #include <afxeditbrowsectrl.h>
 #include <afxmaskededit.h>
 #include <afxfontcombobox.h>

@@ -15,6 +15,8 @@ class CPane;
 class CDockablePane;
 class CMFCMenuBar;
 class CMFCAutoHideBar;
+class CSmartDockingManager;
+class CSmartDockingInfo;
 
 class CDockingManager : public CObject {
   friend class CBasePane;
@@ -82,6 +84,19 @@ public:
 
   static void AFXAPI SetDockingMode(AFX_DOCK_TYPE dockMode, AFX_SMARTDOCK_THEME theme = AFX_SDT_DEFAULT);
   static AFX_DOCK_TYPE AFXAPI GetDockingMode() { return m_dockModeGlobal; }
+  static AFX_SMARTDOCK_THEME AFXAPI GetSmartDockingTheme() { return m_smartDockingTheme; }
+  static void AFXAPI SetSmartDockingParams(CSmartDockingInfo& params);
+  static CSmartDockingInfo& AFXAPI GetSmartDockingParams();
+
+  // ----- Smart docking: the markers while a floating pane is dragged.
+  CSmartDockingManager* GetSmartDockingManager();
+  CSmartDockingManager* GetSmartDockingManagerPermanent() const { return m_pSDManager; }
+  void StartSDocking(CWnd* pDockingWnd);
+  void StopSDocking();
+  // Docks a floating pane where the drag ended: on a marker of smart
+  // docking, or near an edge of the frame's client area without it.
+  // @return TRUE when the pane docked.
+  BOOL DockPaneAtDrop(CBasePane* pBar, CPoint ptScreen);
   static void AFXAPI EnableDockSiteMenu(BOOL bEnable, BOOL) { m_bGlobalDockSiteMenu = bEnable; }
 
   static UINT m_nTimeOutBeforeToolBarDock, m_nTimeOutBeforeDockingBarDock;
@@ -97,6 +112,7 @@ protected:
   // Puts pNew where pOld is docked (pOld stays a known pane).
   void _ReplaceDocked(CBasePane* pOld, CBasePane* pNew);
   void _RecalcFrame();
+  void _DockPane(CBasePane* pBar, UINT nDockBarID, BOOL bOuterEdge);
 
 public:
   // Command UI for the panes that float (their windows are not the
@@ -118,7 +134,10 @@ protected:
   CString m_strCustomizeText;
   CObList m_lstHiddenPanes;  // hidden for print preview or ShowPanes(FALSE)
 
+  CSmartDockingManager* m_pSDManager;
+
   static AFX_DOCK_TYPE m_dockModeGlobal;
+  static AFX_SMARTDOCK_THEME m_smartDockingTheme;
   static BOOL m_bGlobalDockSiteMenu;
 };
 
