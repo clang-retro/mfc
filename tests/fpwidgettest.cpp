@@ -430,6 +430,14 @@ static void TestCaptionBar(CPaneFrame* pFrame) {
   CHECK(bar.IsWindowVisible());
 }
 
+/// Lets the tasks pane's animation run to its end (at most 2 seconds).
+static void WaitTasksAnimation(CMFCTasksPane& pane) {
+  for (int i = 0; i < 200 && pane._IsAnimating(); i++) {
+    ::Sleep(10);
+    TestPump();
+  }
+}
+
 static void TestTasksPane(CPaneFrame* pFrame) {
   CMFCTasksPane& pane = pFrame->m_wndTasks;
   int g0 = pane.AddGroup(_T("File tasks"), FALSE, TRUE);
@@ -500,13 +508,35 @@ static void TestTasksPane(CPaneFrame* pFrame) {
   pane.ShowTaskByCmdId(ID_TASK_HIDDEN, TRUE);
   CHECK(pane.GetTask(g0, 4)->m_rect.top == yLabel);
 
-  // A click on a caption collapses the group and hides its window.
+  // A click on a caption collapses the group and hides its window. The
+  // group closes a step at a time; the groups under it follow.
+  CHECK(pane.IsAnimationEnabled());
   CHECK(pane.GroupCaptionHitTest(p1->m_rect.CenterPoint()) == p1);
+  int cyOpen = p1->m_rectGroup.Height(), yBottomOpen = p3->m_rect.top;
   TestClick(&pane, p1->m_rect.CenterPoint());
-  CHECK(p1->m_bIsCollapsed && !pFrame->m_wndEmbedded.IsWindowVisible());
+  CHECK(p1->m_bIsCollapsed && !pFrame->m_wndEmbedded.IsWindowVisible() && pane._IsAnimating());
+  for (int i = 0; i < 100 && p1->m_rectGroup.Height() >= cyOpen; i++) {
+    ::Sleep(10);
+    TestPump();
+  }
+  TestLog("tasks animation: %d of %d", p1->m_rectGroup.Height(), cyOpen);
+  CHECK(p1->m_rectGroup.Height() < cyOpen && (p1->m_rectGroup.Height() > 0 || !pane._IsAnimating()));
+  CHECK(p3->m_rect.top < yBottomOpen);
+  WaitTasksAnimation(pane);
+  CHECK(!pane._IsAnimating() && p1->m_rectGroup.Height() == 0);
   CHECK(p3->m_rect.top < p1->m_rect.bottom + 30);
   TestClick(&pane, p1->m_rect.CenterPoint());
+  CHECK(!p1->m_bIsCollapsed && pane._IsAnimating() && !pFrame->m_wndEmbedded.IsWindowVisible());
+  WaitTasksAnimation(pane);
+  CHECK(pFrame->m_wndEmbedded.IsWindowVisible() && p1->m_rectGroup.Height() == cyOpen);
+  CHECK(p3->m_rect.top == yBottomOpen);
+  // Without animation the group closes at once.
+  pane.EnableAnimation(FALSE);
+  TestClick(&pane, p1->m_rect.CenterPoint());
+  CHECK(p1->m_bIsCollapsed && !pane._IsAnimating() && p1->m_rectGroup.Height() == 0);
+  TestClick(&pane, p1->m_rect.CenterPoint());
   CHECK(!p1->m_bIsCollapsed && pFrame->m_wndEmbedded.IsWindowVisible());
+  pane.EnableAnimation(TRUE);
 
   // The pages and the history: page 2, back, forward, home.
   pane.SetActivePage(nPage);
@@ -675,9 +705,22 @@ static void TestToolBarControls(CPaneFrame* pFrame) {
 // ---------------------------------------------------------------------
 // A frame with an Outlook bar: two pages of large buttons and a list.
 
+// An Outlook bar that counts its page animations.
+class CTestOutlookBar : public CMFCOutlookBar {
+public:
+  int m_nBefore, m_nAfter;
+  BOOL m_bAllow;
+  CTestOutlookBar() : m_nBefore(0), m_nAfter(0), m_bAllow(TRUE) {}
+  virtual BOOL OnBeforeAnimation(int) {
+    m_nBefore++;
+    return m_bAllow;
+  }
+  virtual void OnAfterAnimation(int) { m_nAfter++; }
+};
+
 class COutlookFrame : public CFrameWndEx {
 public:
-  CMFCOutlookBar m_wndOutlook;
+  CTestOutlookBar m_wndOutlook;
   CListBox m_wndList;
   CMFCOutlookBarPane* m_pMail;
   CMFCOutlookBarPane* m_pMore;
@@ -775,6 +818,22 @@ static void TestOutlookBar() {
   CRect r1b;
   pTabs->GetTabRect(1, r1b);
   CHECK(r1b.top == r0.bottom);
+
+  // With animation the buttons slide; the bar can say no.
+  CMFCOutlookBarTabCtrl::EnableAnimation(TRUE);
+  CHECK(CMFCOutlookBarTabCtrl::IsAnimation());
+  DWORD dwStart = ::GetTickCount();
+  CHECK(pTabs->SetActiveTab(0));
+  DWORD dwTime = ::GetTickCount() - dwStart;
+  TestLog("outlook animation: %u ms", (unsigned)dwTime);
+  CHECK(pFrame->m_wndOutlook.m_nBefore == 1 && pFrame->m_wndOutlook.m_nAfter == 1);
+  CRect r1c;
+  pTabs->GetTabRect(1, r1c);
+  CHECK(r1c == r1 && pMail->IsWindowVisible() && !pFrame->m_wndList.IsWindowVisible());
+  pFrame->m_wndOutlook.m_bAllow = FALSE;
+  CHECK(pTabs->SetActiveTab(1) && pTabs->GetActiveTab() == 1);
+  CHECK(pFrame->m_wndOutlook.m_nBefore == 2 && pFrame->m_wndOutlook.m_nAfter == 1);
+  CMFCOutlookBarTabCtrl::EnableAnimation(FALSE);
 
   // The page of many buttons scrolls.
   pTabs->SetActiveTab(2);
@@ -996,6 +1055,7 @@ public:
     return str;
   }
   void ClickButton(UINT uiID) { TestClick(this, GetButtonRect(GetButtonNum(uiID)).CenterPoint()); }
+  CToolTipCtrl& ToolTip() { return m_wndToolTip; }
   // Types text into the edit of the item and presses a key.
   void FinishEdit(LPCTSTR pszText, UINT nKey) {
     CEdit* pEdit = GetListCtrl()->GetEditControl();
@@ -1019,6 +1079,13 @@ static void TestVSListBox(CHostWnd* pHost) {
   lb.GetListCtrl()->GetWindowRect(rList);
   lb.ScreenToClient(rList);
   CHECK(rList.top >= rDown.bottom && rList.bottom == 200);
+  // Each button has its tip at its place.
+  CHECK(lb.ToolTip().GetSafeHwnd() != NULL && lb.ToolTip().GetToolCount() == 4);
+  CString strTip;
+  lb.ToolTip().GetText(strTip, &lb, 1);
+  CHECK(strTip == _T("New (Insert)"));
+  CToolInfo ti;
+  CHECK(lb.ToolTip().GetToolInfo(ti, &lb, 4) && CRect(ti.rect) == rDown);
 
   lb.AddItem(_T("alpha"), 1);
   lb.AddItem(_T("beta"), 2);

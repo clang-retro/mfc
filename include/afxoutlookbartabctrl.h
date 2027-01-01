@@ -47,7 +47,7 @@ public:
   void SetBorderSize(int nBorderSize);
   int GetBorderSize() const { return m_nBorderSize; }
   int GetPageButtonHeight() const { return m_nPageButtonHeight; }
-  // Sliding pages; here the page changes at once.
+  // The page buttons slide when the page changes (classic look only).
   static void AFXAPI EnableAnimation(BOOL bEnable = TRUE) { m_bEnableAnimation = bEnable; }
   static BOOL AFXAPI IsAnimation() { return m_bEnableAnimation; }
   void EnableScrollButtons(BOOL bEnable = TRUE, BOOL bIsUp = TRUE, BOOL bIsDown = TRUE);

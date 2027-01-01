@@ -344,15 +344,16 @@
   CMFCColorPickerCtrl and CMFCColorDialog), CMFCCaptionBar (also as a
   message bar), the desktop alert (CMFCDesktopAlertWnd and
   CMFCDesktopAlertDialog), CMFCTasksPane (pages of task groups with
-  links and controls), the toolbar's control buttons
+  links and controls; a group opens and closes with animation), the toolbar's control buttons
   (CMFCToolBarEditBoxButton, CMFCToolBarSpinEditBoxButton,
   CMFCToolBarFontComboBox, CMFCToolBarFontSizeComboBox and
   CMFCToolBarDateTimeCtrl), the Outlook bar (CMFCOutlookBar,
   CMFCOutlookBarTabCtrl and CMFCOutlookBarPane, in the classic and the
-  Office 2003 layout), CMFCPropertySheet and CMFCPropertyPage (pages on
+  Office 2003 layout; in the classic layout the page buttons can slide
+  when the page changes), CMFCPropertySheet and CMFCPropertyPage (pages on
   tabs, a list, a tree, an Outlook bar or OneNote tabs, with a page
   header), CTabView (views on tabs) and CVSListBox (a list to edit, with
-  buttons to add, delete and move items). `afxcontrolbars.h` includes
+  buttons to add, delete and move items, and their tooltips). `afxcontrolbars.h` includes
   them all.
 * `afxinet.h`: the internet classes over WinINet: CInternetSession
   (OpenURL, options, cookies, the status callback), CHttpConnection and

@@ -468,11 +468,13 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
   button, picker and dialog; the desktop alert (its link, its close
   button, the last position, fading and closing); the caption bar as a
   message bar; the toolbar's edit, spin, font, font size and date
-  buttons; the tasks pane (groups, links, update handlers, scrolling);
-  the Outlook bar in both layouts (page buttons, pages, scrolling, the
-  2003 splitter and small buttons); CMFCPropertySheet in each look (where
+  buttons; the tasks pane (groups, links, update handlers, scrolling,
+  a group that closes and opens a step at a time, and at once without
+  animation); the Outlook bar in both layouts (page buttons, pages,
+  scrolling, the sliding buttons and OnBeforeAnimation, the 2003
+  splitter and small buttons); CMFCPropertySheet in each look (where
   the page goes, the navigation and the page kept in step); CVSListBox
-  (its buttons and keys, a new item, a rename, a canceled edit, the
+  (its buttons, their tooltips and keys, a new item, a rename, a canceled edit, the
   browse button); CTabView in a frame with a document (the active
   view, a tab click, a view added and removed). The test saves a
   screenshot of each widget.

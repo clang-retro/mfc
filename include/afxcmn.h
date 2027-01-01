@@ -233,6 +233,12 @@ public:
 // ---------------------------------------------------------------------
 // Tooltips
 
+// A tool's information with room for its text (CToolTipCtrl::GetToolInfo).
+class CToolInfo : public TOOLINFO {
+public:
+  TCHAR szText[256];
+};
+
 class CToolTipCtrl : public CWnd {
   DECLARE_DYNAMIC(CToolTipCtrl)
 public:
@@ -259,6 +265,13 @@ public:
   void SetToolInfo(LPTOOLINFO lpToolInfo) { ::SendMessage(m_hWnd, TTM_SETTOOLINFO, 0, (LPARAM)lpToolInfo); }
   BOOL GetToolInfo(LPTOOLINFO lpToolInfo) const {
     return (BOOL)::SendMessage(m_hWnd, TTM_GETTOOLINFO, 0, (LPARAM)lpToolInfo);
+  }
+  /// Gets the information and the text of the tool nIDTool of pWnd.
+  BOOL GetToolInfo(CToolInfo& ToolInfo, CWnd* pWnd, UINT_PTR nIDTool = 0) const {
+    FillInToolInfo(ToolInfo, pWnd, nIDTool);
+    ToolInfo.szText[0] = 0;
+    ToolInfo.lpszText = ToolInfo.szText;
+    return (BOOL)::SendMessage(m_hWnd, TTM_GETTOOLINFO, 0, (LPARAM)(TOOLINFO*)&ToolInfo);
   }
   void SetToolRect(CWnd* pWnd, UINT_PTR nIDTool, LPCRECT lpRect) {
     TOOLINFO ti;

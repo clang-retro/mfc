@@ -105,6 +105,9 @@ protected:
   void _AttachBrowseEdit(HWND hWndEdit);
 
   virtual void PreSubclassWindow();
+  virtual BOOL PreTranslateMessage(MSG* pMsg);
+  // Gives each button with a tip a tool in the tooltip control.
+  void _UpdateToolTips();
   afx_msg int OnCreate(LPCREATESTRUCT lpCreateStruct);
   afx_msg void OnDestroy();
   afx_msg void OnSize(UINT nType, int cx, int cy);
@@ -127,6 +130,8 @@ protected:
   int m_iEditItem;  // the item being edited, or -1
   BOOL m_bInitialized, m_bNewItem, m_bBrowseButton;
   CVSListBoxEditCtrl m_wndEdit;
+  CToolTipCtrl m_wndToolTip;  // the buttons' tips
+  int m_nToolTips;            // the tools in it, with IDs 1 to m_nToolTips
 };
 
 class CVSListBox : public CVSListBoxBase {

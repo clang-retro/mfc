@@ -89,7 +89,45 @@ void CMFCOutlookBarTabCtrl::AddControl(CWnd* pWndCtrl, LPCTSTR lpszName, int nIm
   AddTab(pWndCtrl, lpszName, nImageID >= 0 ? (UINT)nImageID : (UINT)-1, bDetachable);
 }
 
-BOOL CMFCOutlookBarTabCtrl::SetActiveTab(int iTab) { return CMFCBaseTabCtrl::SetActiveTab(iTab); }
+// The slide of the page buttons: so many frames, so many milliseconds apart.
+enum { kOutlookAnimSteps = 8, kOutlookAnimDelay = 12 };
+
+/// Activates a page. With animation on (EnableAnimation) in the classic
+/// look, the page buttons slide to their new places first; the Outlook
+/// bar can stop that in OnBeforeAnimation.
+/// @param iTab the page.
+BOOL CMFCOutlookBarTabCtrl::SetActiveTab(int iTab) {
+  CMFCOutlookBar* pBar = DYNAMIC_DOWNCAST(CMFCOutlookBar, GetParent());
+  BOOL bAnimate = m_bEnableAnimation && !m_bIsMode2003 && m_hWnd != NULL && IsWindowVisible() &&
+                  iTab != m_iActiveTab && iTab >= 0 && iTab < GetTabsNum() && m_iActiveTab >= 0 &&
+                  (pBar == NULL || pBar->OnBeforeAnimation(iTab));
+  CArray<CRect, CRect&> arFrom;
+  if (bAnimate)
+    for (int i = 0; i < GetTabsNum(); i++) arFrom.Add(m_arTabs[i]->m_rect);
+  if (!CMFCBaseTabCtrl::SetActiveTab(iTab)) return FALSE;
+  if (!bAnimate) return TRUE;
+
+  // Each frame puts the buttons part of the way; the page shows after.
+  CArray<CRect, CRect&> arTo;
+  for (int i = 0; i < GetTabsNum(); i++) arTo.Add(m_arTabs[i]->m_rect);
+  CWnd* pWndActive = GetActiveWnd();
+  if (pWndActive != NULL) pWndActive->ShowWindow(SW_HIDE);
+  for (int nStep = 1; nStep < kOutlookAnimSteps; nStep++) {
+    for (int i = 0; i < GetTabsNum(); i++) {
+      CRect& r = m_arTabs[i]->m_rect;
+      const CRect& a = arFrom[i];
+      const CRect& b = arTo[i];
+      int dy = (b.top - a.top) * nStep / kOutlookAnimSteps;
+      r.SetRect(b.left, a.top + dy, b.right, a.top + dy + b.Height());
+    }
+    RedrawWindow(NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW);
+    ::Sleep(kOutlookAnimDelay);
+  }
+  RecalcLayout();
+  if (pWndActive != NULL) pWndActive->ShowWindow(SW_SHOW);
+  if (pBar != NULL) pBar->OnAfterAnimation(iTab);
+  return TRUE;
+}
 
 void CMFCOutlookBarTabCtrl::SetPageButtonTextAlign(UINT uiAlign, BOOL bRedraw) {
   m_nPageButtonTextAlign = uiAlign;

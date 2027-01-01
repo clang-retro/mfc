@@ -104,7 +104,7 @@ END_MESSAGE_MAP()
 
 CVSListBoxBase::CVSListBoxBase()
     : m_uiStandardBtns(0), m_rectCaption(0, 0, 0, 0), m_iHotButton(-1), m_iPressedButton(-1), m_iEditItem(-1),
-      m_bInitialized(FALSE), m_bNewItem(FALSE), m_bBrowseButton(FALSE) {
+      m_bInitialized(FALSE), m_bNewItem(FALSE), m_bBrowseButton(FALSE), m_nToolTips(0) {
   m_wndEdit.m_pOwner = this;
 }
 
@@ -138,6 +138,7 @@ void CVSListBoxBase::Init() {
 
 void CVSListBoxBase::OnDestroy() {
   if (m_wndEdit.m_hWnd != NULL) m_wndEdit.UnsubclassWindow();
+  m_nToolTips = 0;
   CStatic::OnDestroy();
 }
 
@@ -256,7 +257,32 @@ void CVSListBoxBase::AdjustLayout() {
   if (pList != NULL && pList->GetSafeHwnd() != NULL)
     pList->SetWindowPos(NULL, rectClient.left, m_rectCaption.bottom, rectClient.Width(),
                         max(0, rectClient.bottom - m_rectCaption.bottom), SWP_NOZORDER | SWP_NOACTIVATE);
+  _UpdateToolTips();
   Invalidate();
+}
+
+/// Makes the tooltip control on first use and gives it one tool for
+/// each button that has a tip, at the button's place.
+void CVSListBoxBase::_UpdateToolTips() {
+  if (m_hWnd == NULL) return;
+  if (m_wndToolTip.m_hWnd == NULL) {
+    if (!m_wndToolTip.Create(this, TTS_ALWAYSTIP)) return;
+    m_wndToolTip.Activate(TRUE);
+  }
+  for (int i = 1; i <= m_nToolTips; i++) m_wndToolTip.DelTool(this, (UINT_PTR)i);
+  m_nToolTips = 0;
+  for (int i = 0; i < m_arButtons.GetSize(); i++) {
+    const ButtonInfo* pInfo = m_arButtons[i];
+    m_nToolTips = i + 1;
+    if (!pInfo->strTooltip.IsEmpty()) m_wndToolTip.AddTool(this, pInfo->strTooltip, pInfo->rect, (UINT_PTR)(i + 1));
+  }
+}
+
+BOOL CVSListBoxBase::PreTranslateMessage(MSG* pMsg) {
+  if (m_wndToolTip.m_hWnd != NULL && pMsg->hwnd == m_hWnd && pMsg->message >= WM_MOUSEFIRST &&
+      pMsg->message <= WM_MOUSELAST)
+    m_wndToolTip.RelayEvent(pMsg);
+  return CStatic::PreTranslateMessage(pMsg);
 }
 
 void CVSListBoxBase::OnSize(UINT nType, int cx, int cy) {

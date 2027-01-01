@@ -219,15 +219,15 @@
 * CMFCImageEditorDialog edits a copy with 32-bit pixels, whatever the
   bitmap's format. OK copies the image back into the bitmap. The toolbars drag
   buttons with the mouse capture, not with OLE drag and drop.
-* CMFCTasksPane shows scroll buttons when its groups do not fit. A group
-  collapses at once, with no animation.
-* CMFCOutlookBar changes its page at once, with no animation.
+* CMFCTasksPane shows scroll buttons when its groups do not fit.
+* CMFCOutlookBar animates its page buttons only in the classic look. In
+  the Office 2003 look the page changes at once.
 * CMFCPropertySheet moves the property sheet's pages to the side of its
   list, tree or Outlook bar. Each CMFCPropertyPage keeps itself at that
   place when the sheet moves it. The OneNote look puts an empty window
   on each tab and shows the page below the tabs.
 * CVSListBox draws the glyphs of its standard buttons. It does not load
-  them from bitmap resources, and its buttons show no tooltips.
+  them from bitmap resources.
 * CMFCRibbonInfo keeps each bar as its XML. It does not have the
   XElement classes (XRibbonBar, XCategory, XElementButton and the
   others) that describe each part. To change a ribbon, change the
