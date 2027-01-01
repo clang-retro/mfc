@@ -191,3 +191,14 @@
   back to SHBrowseForFolder there. The portable layer has the Vista
   dialog too: its own file dialog with the program's added controls in a
   panel below the standard ones.
+* CMFCColorBar derives from CPane, not from CMFCPopupMenuBar. It is a
+  pane in a frame, or the content of the color button's popup.
+* CMFCTasksPane shows scroll buttons when its groups do not fit. A group
+  collapses at once, with no animation.
+* CMFCOutlookBar changes its page at once, with no animation.
+* CMFCPropertySheet moves the property sheet's pages to the side of its
+  list, tree or Outlook bar. Each CMFCPropertyPage keeps itself at that
+  place when the sheet moves it. The OneNote look puts an empty window
+  on each tab and shows the page below the tabs.
+* CVSListBox draws the glyphs of its standard buttons. It does not load
+  them from bitmap resources, and its buttons show no tooltips.

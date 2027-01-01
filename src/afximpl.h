@@ -290,6 +290,12 @@ HWND AFXAPI _AfxChildWindowFromPoint(HWND hWnd, POINT pt);
 LPCTSTR AFXAPI _AfxLoadDefaultString(UINT nID);  // built-in text for AFX_IDS_ ids
 BOOL AFXAPI AfxLoadString(UINT nIDS, CString& rString);  // with that fallback
 BOOL AFXAPI _AfxIsSplitterWnd(CWnd* pWnd);  // defined with CSplitterWnd
+// The window that a bar's commands go to: its frame, the main one for MDI.
+CWnd* AFXAPI _AfxBarCommandWnd(CWnd* pBar);
+// Puts the control of a toolbar button in the button's place (hidden
+// when the bar is vertical). cyExtra adds to its height (a drop list).
+class CMFCToolBarButton;
+void AFXAPI _AfxPlaceToolBarCtrl(CMFCToolBarButton* pButton, CWnd* pCtrl, int cyExtra, BOOL bCenterVert);
 
 class CDialogBar;
 

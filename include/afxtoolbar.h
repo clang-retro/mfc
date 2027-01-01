@@ -172,7 +172,8 @@ protected:
   CFrameWnd* _CommandTarget() const;
   void _SendCommand(CMFCToolBarButton* pButton);
   // Lays the buttons out across or down; the size it takes.
-  CSize _Layout(BOOL bHorz, BOOL bApply);
+  // Places the buttons (bApply) and returns the size they need.
+  virtual CSize _Layout(BOOL bHorz, BOOL bApply);
   CRect _GripperRect() const;
   CRect _CustomizeRect() const;
   void _ShowCustomizeMenu();

@@ -38,6 +38,10 @@ class CMFCRibbonStatusBar;
 class CMFCRibbonStatusBarPane;
 class CMFCRibbonSlider;
 class CMFCRibbonProgressBar;
+class CMFCCaptionBar;
+class CMFCTasksPaneTaskGroup;
+class CMFCTasksPaneTask;
+class CMFCDesktopAlertWnd;
 struct CMFCStatusBarPaneInfo;
 
 // The spin button parts' states for OnDrawSpinButtons.
@@ -149,6 +153,40 @@ public:
                                        CRect rectChunk, BOOL bInfiniteMode);
   virtual COLORREF GetRibbonBackgroundColor() const;
   virtual COLORREF GetRibbonCategoryColor() const;
+
+  // ----- Caption bars.
+  virtual void OnDrawCaptionBarBorder(CDC* pDC, CMFCCaptionBar* pBar, CRect rect, COLORREF clrBarBorder,
+                                      BOOL bFlatBorder);
+  virtual void OnDrawCaptionBarButtonBorder(CDC* pDC, CMFCCaptionBar* pBar, CRect rect, BOOL bIsPressed,
+                                            BOOL bIsHighlighted, BOOL bIsDisabled, BOOL bHasDropDownArrow,
+                                            BOOL bIsSysButton);
+  virtual COLORREF GetCaptionBarTextColor(CMFCCaptionBar* pBar);
+
+  // ----- Tasks panes.
+  virtual void OnFillTasksPaneBackground(CDC* pDC, CRect rectWorkArea);
+  virtual void OnDrawTasksGroupCaption(CDC* pDC, CMFCTasksPaneTaskGroup* pGroup, BOOL bIsHighlighted = FALSE,
+                                       BOOL bIsSelected = FALSE, BOOL bCanCollapse = FALSE);
+  virtual void OnFillTasksGroupInterior(CDC* pDC, CRect rect, BOOL bSpecial = FALSE);
+  virtual void OnDrawTasksGroupAreaBorder(CDC* pDC, CRect rect, BOOL bSpecial = FALSE, BOOL bNoTitle = FALSE);
+  virtual void OnDrawTask(CDC* pDC, CMFCTasksPaneTask* pTask, CImageList* pIcons, BOOL bIsHighlighted = FALSE,
+                          BOOL bIsSelected = FALSE);
+
+  // ----- Outlook bars.
+  // Fills a page button; clrText gets the color of its text.
+  virtual void OnFillOutlookPageButton(CDC* pDC, const CRect& rect, BOOL bIsHighlighted, BOOL bIsPressed,
+                                       COLORREF& clrText);
+  virtual void OnDrawOutlookPageButtonBorder(CDC* pDC, CRect& rectBtn, BOOL bIsHighlighted, BOOL bIsPressed);
+  virtual void OnDrawOutlookBarSplitter(CDC* pDC, CRect rectSplitter);
+  // Fills the caption of the page (Outlook 2003 mode); clrText gets the color of its text.
+  virtual void OnFillOutlookBarCaption(CDC* pDC, CRect rectCaption, COLORREF& clrText);
+
+  // ----- Desktop alerts.
+  virtual void OnFillPopupWindowBackground(CDC* pDC, CRect rect);
+  virtual void OnDrawPopupWindowBorder(CDC* pDC, CRect rect);
+  // Returns the caption's text color.
+  virtual COLORREF OnDrawPopupWindowCaption(CDC* pDC, CRect rectCaption, CMFCDesktopAlertWnd* pPopupWnd);
+  virtual void OnDrawPopupWindowButton(CDC* pDC, CRect rect, BOOL bIsHighlighted, BOOL bIsPressed, BOOL bIsClose);
+  virtual COLORREF GetPopupWindowLinkTextColor(CMFCDesktopAlertWnd* pPopupWnd, BOOL bIsHover);
 
   // ----- Colors of the look.
   virtual COLORREF GetHighlightColor() const { return m_clrHighlight; }
