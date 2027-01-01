@@ -488,6 +488,11 @@ in this mode on Linux, for x86_64 and arm64, against the clean-room
   collapsing in a narrow frame and one dropping down to run a command
   from there, the ribbon minimized with a category dropping down from
   its tab, and the status bar's panes, slider and the frame's prompts.
+  Then the key tips: Alt shows them, a tab's key shows the key tips of
+  its commands, a command's key runs it, Escape goes back a level, and
+  the application button's key opens its menu. Then the mini toolbar: a
+  click on a command runs it and closes the toolbar, and a click in the
+  frame closes it.
 * `fpribbonxmltest` (Windows, Linux and macOS): the ribbon from the
   ribbon designer's XML. A CMFCRibbonBar and a CMFCRibbonStatusBar load
   an RT_RIBBON_XML resource: the application button, the main category

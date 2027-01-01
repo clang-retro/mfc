@@ -79,6 +79,8 @@
 #include <afxmdichildwndex.h>
 #include <afxtoolbarscustomizedialog.h>
 #include <afxribbonbar.h>
+#include <afxribbonminitoolbar.h>
+#include <afxribbonkeytip.h>
 #include <afxribbonquickaccesstoolbar.h>
 #include <afxribbonbuttonsgroup.h>
 #include <afxribboncheckbox.h>

@@ -298,6 +298,7 @@ void CFrameWndEx::OnUpdateFrameMenu(HMENU hMenuAlt) {
 }
 
 BOOL CFrameWndEx::PreTranslateMessage(MSG* pMsg) {
+  if (m_pRibbonBar != NULL && m_pRibbonBar->_ProcessKeyTips(pMsg)) return TRUE;
   if (_AfxMenuBarKeys(GetMenuBar(), pMsg)) return TRUE;
   return CFrameWnd::PreTranslateMessage(pMsg);
 }
@@ -640,6 +641,7 @@ void CMDIFrameWndEx::_UpdateMenuBarMaximize() {
 }
 
 BOOL CMDIFrameWndEx::PreTranslateMessage(MSG* pMsg) {
+  if (m_pRibbonBar != NULL && m_pRibbonBar->_ProcessKeyTips(pMsg)) return TRUE;
   if (_AfxMenuBarKeys(GetMenuBar(), pMsg)) return TRUE;
   return CMDIFrameWnd::PreTranslateMessage(pMsg);
 }

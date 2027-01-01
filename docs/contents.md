@@ -288,8 +288,13 @@
   RT_RIBBON_XML resource, or LoadFromBuffer) and write it back
   (SaveToXMLBuffer, SaveToXMLFile); the designer's helper classes
   (CMFCRibbonInfo, CMFCRibbonCollector, CMFCRibbonConstructor) are not
-  there. Not there yet: key tips, the ribbon drawn in the frame's
-  caption, and customizing the ribbon. Then the later widgets:
+  there. Key tips (CMFCRibbonKeyTip) show when you push and release Alt
+  or F10: on the application button, the tabs and the quick access
+  toolbar first, then on the commands of the tab that you choose.
+  CMFCRibbonMiniToolBar shows copies of ribbon commands near the mouse,
+  alone or above a context menu, and fades as the mouse moves away.
+  Not there yet: the ribbon drawn in the frame's caption, and
+  customizing the ribbon. Then the later widgets:
   CDrawingManager (gradients, shadows, highlights and color changes),
   the color controls (CMFCColorBar, CMFCColorMenuButton,
   CMFCColorPickerCtrl and CMFCColorDialog), CMFCCaptionBar (also as a

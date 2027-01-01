@@ -4,7 +4,8 @@
 // category, the quick access toolbar) and a ribbon status bar; the
 // commands the elements run, the state the frame's update handlers give
 // them, panels collapsing as the frame narrows and dropping down from
-// there, the ribbon minimized and a category dropping down from its tab.
+// there, the ribbon minimized and a category dropping down from its tab;
+// the key tips and the mini toolbar.
 #include <afxwinappex.h>
 #include <afxcontrolbars.h>
 #include "fpribbontest.h"
@@ -245,6 +246,149 @@ static void OnCategoryPopup() {
                    g_pPopupElem->GetParentWnd()->m_hWnd == g_hPopup;
   if (g_hPopup != NULL) TestSaveWindowBitmap(g_hPopup, _T("fpribbon-category.bmp"));
   g_pFrame->PostMessage(WM_KEYDOWN, VK_ESCAPE);
+}
+
+// The application button's menu, a popup menu: it closes.
+static void OnMainMenuPopup() {
+  g_hPopup = ::FindWindow(_T("#32768"), NULL);
+  ::EndMenu();
+}
+
+// Sends a key, as the message loop gives it to the frame first.
+static BOOL Key(CFrameWnd* pFrame, UINT message, WPARAM vk) {
+  MSG msg = {pFrame->m_hWnd, message, vk, (message == WM_SYSKEYDOWN || message == WM_SYSKEYUP) ? 0x20000000 : 0};
+  if (message == WM_SYSKEYUP || message == WM_KEYUP) msg.lParam |= 0xC0000000;
+  return pFrame->PreTranslateMessage(&msg);
+}
+
+// Alt pressed and released alone.
+static void AltTap(CFrameWnd* pFrame) {
+  Key(pFrame, WM_SYSKEYDOWN, VK_MENU);
+  Key(pFrame, WM_SYSKEYUP, VK_MENU);
+}
+
+// The key tips: Alt shows them on the tabs, the application button and the
+// quick access toolbar; a tab's key shows its commands' key tips; a
+// command's key runs it; Escape goes back a level.
+static void TestKeyTips(CMainFrame* pFrame) {
+  TestLog("key tips...");
+  CMFCRibbonBar& ribbon = pFrame->m_wndRibbon;
+  CHECK(ribbon.GetKeyboardNavigationLevel() == -1);
+  AltTap(pFrame);
+  TestPump();
+  CHECK(ribbon.GetKeyboardNavigationLevel() == 0);
+  CHECK(ribbon.GetKeyTipCount() == 5);
+  CMFCRibbonKeyTip* pHome = ribbon.FindKeyTip(_T("H"));
+  CMFCRibbonKeyTip* pView = ribbon.FindKeyTip(_T("V"));
+  CMFCRibbonKeyTip* pApp = ribbon.FindKeyTip(_T("F"));
+  CMFCRibbonKeyTip* pQat = ribbon.FindKeyTip(_T("1"));
+  CHECK(pHome != NULL && pHome->GetElement() == &pFrame->m_pHome->GetTab());
+  CHECK(pView != NULL && pView->GetElement() == &pFrame->m_pView->GetTab());
+  CHECK(pApp != NULL && pApp->GetElement() == &pFrame->m_MainButton);
+  CHECK(pQat != NULL && pQat->GetElement()->GetID() == ID_PASTE);
+  CHECK(pHome != NULL && pHome->GetSafeHwnd() != NULL && pHome->IsWindowVisible());
+  TestSaveWindowBitmap(::GetDesktopWindow(), _T("fpribbon-keytips.bmp"));
+
+  // A tab's key: its category, and the key tips of its commands.
+  CHECK(Key(pFrame, WM_KEYDOWN, 'V'));
+  TestPump();
+  CHECK(ribbon.GetActiveCategory() == pFrame->m_pView);
+  CHECK(ribbon.GetKeyboardNavigationLevel() == 1);
+  CMFCRibbonKeyTip* pUndo = NULL;
+  for (int i = 0; i < ribbon.GetKeyTipCount(); i++)
+    if (ribbon.GetKeyTip(i)->GetElement()->GetID() == ID_UNDO) pUndo = ribbon.GetKeyTip(i);
+  CHECK(pUndo != NULL && !pUndo->GetKeys().IsEmpty());
+  // Escape: back to the tabs, then away.
+  CHECK(Key(pFrame, WM_KEYDOWN, VK_ESCAPE));
+  CHECK(ribbon.GetKeyboardNavigationLevel() == 0);
+  CHECK(Key(pFrame, WM_KEYDOWN, VK_ESCAPE));
+  CHECK(ribbon.GetKeyboardNavigationLevel() == -1 && ribbon.GetKeyTipCount() == 0);
+
+  // Alt, H, X: the Home tab's Cut.
+  int nCut = Cmd(ID_CUT);
+  AltTap(pFrame);
+  Key(pFrame, WM_KEYDOWN, 'H');
+  TestPump();
+  CHECK(ribbon.GetActiveCategory() == pFrame->m_pHome);
+  CMFCRibbonKeyTip* pCut = ribbon.FindKeyTip(_T("X"));
+  CHECK(pCut != NULL && pCut->GetElement()->GetID() == ID_CUT);
+  CMFCRibbonKeyTip* pPaste = ribbon.FindKeyTip(_T("V"));
+  CHECK(pPaste != NULL && pPaste->GetElement()->GetID() == ID_PASTE);
+  TestSaveWindowBitmap(::GetDesktopWindow(), _T("fpribbon-keytips-home.bmp"));
+  Key(pFrame, WM_KEYDOWN, 'X');
+  TestPump();
+  CHECK(Cmd(ID_CUT) == nCut + 1);
+  CHECK(ribbon.GetKeyboardNavigationLevel() == -1);
+
+  // Alt, F: the application button's menu; Escape closes it.
+  g_hPopup = NULL;
+  g_pfnTimer = OnMainMenuPopup;
+  pFrame->SetTimer(kTimerID, 200, NULL);
+  AltTap(pFrame);
+  Key(pFrame, WM_KEYDOWN, 'F');
+  TestPump();
+  CHECK(g_hPopup != NULL && !::IsWindowVisible(g_hPopup));
+  CHECK(ribbon.GetKeyboardNavigationLevel() == -1);
+
+  // A second Alt, or a click, hides them.
+  AltTap(pFrame);
+  CHECK(ribbon.GetKeyboardNavigationLevel() == 0);
+  AltTap(pFrame);
+  CHECK(ribbon.GetKeyboardNavigationLevel() == -1);
+  AltTap(pFrame);
+  Key(pFrame, WM_LBUTTONDOWN, 0);
+  CHECK(ribbon.GetKeyboardNavigationLevel() == -1);
+  // Alt held with another key is no tap.
+  Key(pFrame, WM_SYSKEYDOWN, VK_MENU);
+  Key(pFrame, WM_SYSKEYDOWN, 'Q');
+  Key(pFrame, WM_SYSKEYUP, VK_MENU);
+  CHECK(ribbon.GetKeyboardNavigationLevel() == -1);
+}
+
+// The mini toolbar: copies of ribbon commands near the mouse; a click
+// runs one and closes the toolbar.
+static void TestMiniToolBar(CMainFrame* pFrame) {
+  TestLog("mini toolbar...");
+  CMFCRibbonBar& ribbon = pFrame->m_wndRibbon;
+  CList<UINT, UINT> lstCmds;
+  lstCmds.AddTail(ID_CUT);
+  lstCmds.AddTail(ID_COPY);
+  lstCmds.AddTail(ID_BOLD);
+  lstCmds.AddTail(ID_SIZE);
+  CMFCRibbonMiniToolBar* pMini = new CMFCRibbonMiniToolBar;
+  pMini->SetCommands(&ribbon, lstCmds);
+  CRect rcFrame;
+  pFrame->GetWindowRect(rcFrame);
+  CPoint pt(rcFrame.left + 300, rcFrame.top + 300);
+  ::SetCursorPos(pt.x, pt.y);
+  CHECK(pMini->Show(pt.x, pt.y));
+  TestPump();
+  CHECK(CMFCRibbonMiniToolBar::GetActiveMiniToolBar() == pMini);
+  CHECK(pMini->GetElementCount() == 4);
+  CMFCRibbonBaseElement* pCut = pMini->GetElement(0);
+  CHECK(pCut != NULL && pCut->GetID() == ID_CUT && pCut != ribbon.FindByID(ID_CUT, FALSE, TRUE));
+  CHECK(pCut != NULL && pCut->GetParentWnd() == pMini && !pCut->GetRect().IsRectEmpty());
+  CHECK(pMini->IsWindowVisible());
+  CRect rcMini;
+  pMini->GetWindowRect(rcMini);
+  CHECK(rcMini.bottom <= pt.y + 2);
+  TestSaveWindowBitmap(pMini->m_hWnd, _T("fpribbon-mini.bmp"));
+  int nCut = Cmd(ID_CUT);
+  HWND hMini = pMini->m_hWnd;
+  if (pCut != NULL) ClickElement(pCut);
+  TestPump();
+  CHECK(Cmd(ID_CUT) == nCut + 1);
+  CHECK(!::IsWindow(hMini) && CMFCRibbonMiniToolBar::GetActiveMiniToolBar() == NULL);
+
+  // A click elsewhere closes it too.
+  pMini = new CMFCRibbonMiniToolBar;
+  pMini->SetCommands(&ribbon, lstCmds);
+  CHECK(pMini->Show(pt.x, pt.y));
+  hMini = pMini->m_hWnd;
+  TestPump();
+  pFrame->PostMessage(WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(500, 400));
+  TestPump();
+  CHECK(!::IsWindow(hMini));
 }
 
 static void TestRibbon() {
@@ -563,6 +707,9 @@ static void TestRibbon() {
   TestPump();
   CHECK(!ribbon.IsMinimized());
   CHECK(WindowRectIn(&ribbon, pFrame).Height() == ribbon.GetTabsHeight() + ribbon.GetCategoryHeight());
+
+  TestKeyTips(pFrame);
+  TestMiniToolBar(pFrame);
 
   pFrame->DestroyWindow();
   AfxGetApp()->m_pMainWnd = NULL;

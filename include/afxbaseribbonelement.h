@@ -43,6 +43,7 @@ class CMFCRibbonBaseElement : public CObject {
   friend class _AfxRibbonPopup;
   friend class CMFCRibbonButtonsGroup;
   friend class _AfxRibbonTracker;
+  friend class CMFCRibbonMiniToolBar;
 
 public:
   CMFCRibbonBaseElement();
