@@ -47,7 +47,7 @@ python3 port/tools/res2cpp.py -I include app.rc -o app-res.cpp
 em++ -std=c++17 -pthread -fexceptions -D_GNU_SOURCE -O2 \
   -Iinclude -Iport/include app.cpp app-res.cpp -L$OUT -lmfc -lwinport \
   -pthread -sPROXY_TO_PTHREAD -sGLOBAL_BASE=65536 -sALLOW_MEMORY_GROWTH \
-  -sFORCE_FILESYSTEM -sEXPORTED_FUNCTIONS=_main,_malloc \
+  -sSTACK_SIZE=1MB -sDEFAULT_PTHREAD_STACK_SIZE=1MB -sFORCE_FILESYSTEM -sEXPORTED_FUNCTIONS=_main,_malloc \
   -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP32,ENV,UTF8ToString \
   --shell-file port/web/shell.html -o site/index.html
 cp $OUT/web/fonts.data $OUT/web/fonts.js $OUT/web/fonts-LICENSE.txt site/
@@ -70,6 +70,7 @@ Each option has a reason:
 | `-fexceptions` | MFC uses C++ exceptions. |
 | `-sPROXY_TO_PTHREAD` | `main` runs on a worker. `GetMessage`, `DoModal` and `MessageBox` can then wait as on Windows. |
 | `-sGLOBAL_BASE=65536` | WebAssembly puts data at low addresses. `IS_INTRESOURCE` reads a pointer below 64 KB as a resource number. With this option, no data is below 64 KB. |
+| `-sSTACK_SIZE=1MB`, `-sDEFAULT_PTHREAD_STACK_SIZE=1MB` | Each thread gets a stack of 1 MB, as on Windows. The default of Emscripten is 64 KB. A stack that is too small overwrites other memory, without an error. |
 | `-sFORCE_FILESYSTEM` | The font package loads its files into the file system. |
 | `-sEXPORTED_FUNCTIONS`, `-sEXPORTED_RUNTIME_METHODS` | The page uses these to read the screen and the title. |
 

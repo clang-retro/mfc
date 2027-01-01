@@ -90,8 +90,10 @@ STDLIB =
 WEB_FLAGS = -pthread -fexceptions -D_GNU_SOURCE
 # The link options of every web program; the pkg-config and CMake files
 # give them too. GLOBAL_BASE keeps all data above 64 KB, where
-# IS_INTRESOURCE cannot take a pointer for a resource number.
+# IS_INTRESOURCE cannot take a pointer for a resource number. Each thread
+# gets a stack of 1 MB, as on Windows (Emscripten's default is 64 KB).
 WEB_LDFLAGS = -pthread -sPROXY_TO_PTHREAD -sGLOBAL_BASE=65536 -sALLOW_MEMORY_GROWTH \
+  -sSTACK_SIZE=1MB -sDEFAULT_PTHREAD_STACK_SIZE=1MB \
   -sFORCE_FILESYSTEM -sEXPORTED_FUNCTIONS=_main,_malloc \
   -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAP32,ENV,UTF8ToString
 # The fonts of the font package (web-fonts): TrueType files with a license
