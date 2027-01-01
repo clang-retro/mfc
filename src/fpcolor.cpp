@@ -1236,7 +1236,7 @@ void CMFCColorPickerCtrl::_DrawPicker(CDC* pDC, const CRect& rect) {
     double s = cy > 1 ? 1. - (double)y / (cy - 1) : 1.;
     for (int x = 0; x < cx; x++) {
       COLORREF c = CDrawingManager::HLStoRGB_ONE(cx > 1 ? (double)x / (cx - 1) : 0., .5, s);
-      pBits[y * cx + x] = ((DWORD)GetRValue(c) << 16) | ((DWORD)GetGValue(c) << 8) | GetBValue(c);
+      pBits[y * cx + x] = _AfxRGBToDib(c);
     }
   }
   CDC dcMem;

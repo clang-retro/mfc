@@ -7,11 +7,6 @@
 #include <afxdrawmanager.h>
 #include <math.h>
 
-// The pixels of a 32-bit DIB are 0x00RRGGBB; a COLORREF is 0x00BBGGRR.
-static inline COLORREF _AfxDibToRGB(DWORD px) { return RGB((px >> 16) & 0xFF, (px >> 8) & 0xFF, px & 0xFF); }
-static inline DWORD _AfxRGBToDib(COLORREF clr) {
-  return ((DWORD)GetRValue(clr) << 16) | ((DWORD)GetGValue(clr) << 8) | GetBValue(clr);
-}
 static inline int _AfxClamp255(int n) { return n < 0 ? 0 : (n > 255 ? 255 : n); }
 
 // Mixes two colors: nPercent of clr1 and the rest of clr2.
@@ -68,8 +63,8 @@ HBITMAP AFXAPI CDrawingManager::CreateBitmap_32(HBITMAP bitmap, COLORREF clrTran
   ::DeleteDC(hdcDst);
   DWORD dwTransparent = clrTransparent == (COLORREF)-1 ? 0xFFFFFFFF : _AfxRGBToDib(clrTransparent);
   for (int i = 0; i < bm.bmWidth * bm.bmHeight; i++) {
-    DWORD px = pBits[i] & 0x00FFFFFF;
-    pBits[i] = px == dwTransparent ? 0 : (px | 0xFF000000);
+    DWORD px = pBits[i] & _AfxDibPixel(0x00FFFFFF);
+    pBits[i] = px == dwTransparent ? 0 : (px | _AfxDibPixel(0xFF000000));
   }
   return hbm;
 }
@@ -647,12 +642,12 @@ void CDrawingManager::DrawAlpha(CDC* pDstDC, const CRect& rectDst, CDC* pSrcDC, 
     ::GdiFlush();
     for (int i = 0; i < cx * cy; i++) {
       // Premultiplied: dst = src + dst * (255 - alpha) / 255, per channel.
-      DWORD s = pSrc[i], d = pDst[i];
+      DWORD s = _AfxDibPixel(pSrc[i]), d = _AfxDibPixel(pDst[i]);
       DWORD nInv = 255 - (s >> 24);
       DWORD r = 0;
       for (int nShift = 0; nShift < 24; nShift += 8)
         r |= min(255u, ((s >> nShift) & 0xFF) + ((d >> nShift) & 0xFF) * nInv / 255) << nShift;
-      pDst[i] = r;
+      pDst[i] = _AfxDibPixel(r);
     }
     ::BitBlt(pDstDC->m_hDC, rectDst.left, rectDst.top, cx, cy, dc.m_hDC, 0, 0, SRCCOPY);
     ::SelectObject(dc.m_hDC, hOld);

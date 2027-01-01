@@ -108,15 +108,17 @@ void CMFCDynamicLayout::Adjust() {
 BOOL AFXAPI CMFCDynamicLayout::LoadResource(CWnd* pHostWnd, LPVOID lpResource, DWORD dwSize) {
   if (pHostWnd == NULL || pHostWnd->m_pDynamicLayout == NULL || lpResource == NULL || dwSize < sizeof(WORD))
     return FALSE;
+  // The data of the resource is little-endian on all processors.
   const WORD* pw = (const WORD*)lpResource;
+  auto ratio = [&](int i) { return (int)(short)_AfxLeOrder(pw[i]); };
   if (pw[0] != 0) return FALSE;  // the version
   UINT nEntries = (UINT)((dwSize / sizeof(WORD) - 1) / 4);
   pw++;
   CMFCDynamicLayout* pLayout = pHostWnd->m_pDynamicLayout;
   HWND hwnd = ::GetWindow(pHostWnd->m_hWnd, GW_CHILD);
   for (UINT i = 0; i < nEntries && hwnd != NULL; i++, pw += 4, hwnd = ::GetWindow(hwnd, GW_HWNDNEXT)) {
-    MoveSettings move = MoveHorizontalAndVertical((short)pw[0], (short)pw[1]);
-    SizeSettings size = SizeHorizontalAndVertical((short)pw[2], (short)pw[3]);
+    MoveSettings move = MoveHorizontalAndVertical(ratio(0), ratio(1));
+    SizeSettings size = SizeHorizontalAndVertical(ratio(2), ratio(3));
     if (!move.IsNone() || !size.IsNone()) pLayout->AddItem(hwnd, move, size);
   }
   return TRUE;

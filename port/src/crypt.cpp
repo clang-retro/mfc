@@ -11,6 +11,7 @@
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#include "byteorder.h"
 #include "winport.h"
 
 #include <wincrypt.h>
@@ -686,12 +687,35 @@ void Append(std::vector<BYTE>* out, const Big& v, DWORD n) {
   out->insert(out->end(), b.begin(), b.end());
 }
 
+// Key blobs are little-endian on all processors, because programs store
+// them and send them.
+
+// Writes the header of a blob.
+//   p:   where it goes.
+//   hdr: the header in the order of the processor.
+void PutHeader(BYTE* p, BLOBHEADER hdr) {
+  hdr.reserved = winport::LeOrder(hdr.reserved);
+  hdr.aiKeyAlg = winport::LeOrder(hdr.aiKeyAlg);
+  memcpy(p, &hdr, sizeof hdr);
+}
+
+// Reads the header of a blob.
+BLOBHEADER GetHeader(const BYTE* p) {
+  BLOBHEADER hdr;
+  memcpy(&hdr, p, sizeof hdr);
+  hdr.reserved = winport::LeOrder(hdr.reserved);
+  hdr.aiKeyAlg = winport::LeOrder(hdr.aiKeyAlg);
+  return hdr;
+}
+
 std::vector<BYTE> KeyBlob(const RsaKey& k, ALG_ID alg, bool priv) {
   BLOBHEADER hdr = {(BYTE)(priv ? PRIVATEKEYBLOB : PUBLICKEYBLOB), CUR_BLOB_VERSION, 0, alg};
   RSAPUBKEY pub = {priv ? kRsa2 : kRsa1, k.bits, k.e};
   std::vector<BYTE> out(sizeof hdr + sizeof pub);
-  memcpy(out.data(), &hdr, sizeof hdr);
-  memcpy(out.data() + sizeof hdr, &pub, sizeof pub);
+  PutHeader(out.data(), hdr);
+  winport::StoreLe(out.data() + sizeof hdr, pub.magic);
+  winport::StoreLe(out.data() + sizeof hdr + 4, pub.bitlen);
+  winport::StoreLe(out.data() + sizeof hdr + 8, pub.pubexp);
   Append(&out, k.n, Bytes(k));
   if (priv) {
     for (const Big* v : {&k.p, &k.q, &k.dp, &k.dq, &k.qinv}) Append(&out, *v, Half(k));
@@ -704,7 +728,10 @@ std::vector<BYTE> KeyBlob(const RsaKey& k, ALG_ID alg, bool priv) {
 bool ParseKeyBlob(const BYTE* data, DWORD len, bool priv, RsaKey* k) {
   if (len < sizeof(BLOBHEADER) + sizeof(RSAPUBKEY)) return false;
   RSAPUBKEY pub;
-  memcpy(&pub, data + sizeof(BLOBHEADER), sizeof pub);
+  const BYTE* numbers = data + sizeof(BLOBHEADER);
+  pub.magic = winport::LoadLe<DWORD>(numbers);
+  pub.bitlen = winport::LoadLe<DWORD>(numbers + 4);
+  pub.pubexp = winport::LoadLe<DWORD>(numbers + 8);
   if (pub.magic != (priv ? kRsa2 : kRsa1) || pub.bitlen < 64 || pub.bitlen > 16384) return false;
   if (pub.pubexp < 3 || !(pub.pubexp & 1)) return false;
   k->bits = pub.bitlen;
@@ -1518,8 +1545,8 @@ BOOL WINAPI CryptExportKey(HCRYPTKEY hKey, HCRYPTKEY hExpKey, DWORD type, DWORD 
     BLOBHEADER hdr = {(BYTE)SIMPLEBLOB, CUR_BLOB_VERSION, 0, k->alg};
     ALG_ID enc = CALG_RSA_KEYX;
     std::vector<BYTE> blob(sizeof hdr + sizeof enc);
-    memcpy(blob.data(), &hdr, sizeof hdr);
-    memcpy(blob.data() + sizeof hdr, &enc, sizeof enc);
+    PutHeader(blob.data(), hdr);
+    winport::StoreLe(blob.data() + sizeof hdr, enc);
     blob.insert(blob.end(), out.begin(), out.end());
     return Out(blob.data(), (DWORD)blob.size(), data, len);
   }
@@ -1527,9 +1554,9 @@ BOOL WINAPI CryptExportKey(HCRYPTKEY hKey, HCRYPTKEY hExpKey, DWORD type, DWORD 
   if (!(k->permissions & CRYPT_EXPORT)) return Fail(NTE_BAD_KEY_STATE);
   std::vector<BYTE> blob(sizeof(BLOBHEADER) + sizeof(DWORD) + k->material.size());
   BLOBHEADER hdr = {(BYTE)PLAINTEXTKEYBLOB, CUR_BLOB_VERSION, 0, k->alg};
-  memcpy(blob.data(), &hdr, sizeof hdr);
+  PutHeader(blob.data(), hdr);
   DWORD n = (DWORD)k->material.size();
-  memcpy(blob.data() + sizeof hdr, &n, sizeof n);
+  winport::StoreLe(blob.data() + sizeof hdr, n);
   memcpy(blob.data() + sizeof hdr + sizeof n, k->material.data(), n);
   return Out(blob.data(), (DWORD)blob.size(), data, len);
 }
@@ -1540,8 +1567,7 @@ BOOL WINAPI CryptImportKey(HCRYPTPROV hProv, const BYTE* data, DWORD len, HCRYPT
   if (!p) return Fail(NTE_BAD_UID);
   if (!data || !phKey) return FailW(ERROR_INVALID_PARAMETER);
   if (len < sizeof(BLOBHEADER) + sizeof(DWORD)) return Fail(NTE_BAD_DATA);
-  BLOBHEADER hdr;
-  memcpy(&hdr, data, sizeof hdr);
+  BLOBHEADER hdr = GetHeader(data);
   if (hdr.bType == PUBLICKEYBLOB || hdr.bType == PRIVATEKEYBLOB) {
     bool priv = hdr.bType == PRIVATEKEYBLOB;
     if (!IsRsa(hdr.aiKeyAlg)) return Fail(NTE_BAD_ALGID);
@@ -1561,8 +1587,7 @@ BOOL WINAPI CryptImportKey(HCRYPTPROV hProv, const BYTE* data, DWORD len, HCRYPT
     if (!x || !x->rsa || !x->rsa->hasPrivate || x->alg != CALG_RSA_KEYX) return Fail(NTE_BAD_KEY);
     if (!IsCipher(hdr.aiKeyAlg)) return Fail(NTE_BAD_ALGID);
     DWORD kb = Bytes(*x->rsa);
-    ALG_ID enc;
-    memcpy(&enc, data + sizeof hdr, sizeof enc);
+    ALG_ID enc = winport::LoadLe<ALG_ID>(data + sizeof hdr);
     if (enc != CALG_RSA_KEYX) return Fail(NTE_BAD_ALGID);
     if (len < sizeof hdr + sizeof enc + kb) return Fail(NTE_BAD_DATA);
     std::vector<BYTE> in(data + sizeof hdr + sizeof enc, data + sizeof hdr + sizeof enc + kb), em, m;
@@ -1577,9 +1602,8 @@ BOOL WINAPI CryptImportKey(HCRYPTPROV hProv, const BYTE* data, DWORD len, HCRYPT
     return TRUE;
   }
   if (hdr.bType != PLAINTEXTKEYBLOB || hPubKey) return Fail(NTE_BAD_TYPE);
-  DWORD n;
-  memcpy(&n, data + sizeof hdr, sizeof n);
-  if (len < sizeof hdr + sizeof n + n) return Fail(NTE_BAD_DATA);
+  DWORD n = winport::LoadLe<DWORD>(data + sizeof hdr);
+  if (n > len - sizeof hdr - sizeof n) return Fail(NTE_BAD_DATA);
   // An HMAC key may be any length, and of any algorithm (RC2, usually):
   // it is only ever hashed.
   if (!(flags & CRYPT_IPSEC_HMAC_KEY)) {

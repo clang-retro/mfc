@@ -375,8 +375,9 @@
   REFLECTED_ handlers, REFLECT_NOTIFICATIONS, FORWARD_NOTIFICATIONS,
   DEFAULT_REFLECTION_HANDLER); CWindowImpl over its own window class
   (DECLARE_WND_CLASS, DECLARE_WND_CLASS_EX) or a superclass
-  (DECLARE_WND_SUPERCLASS), with the window procedure thunks of x86 and
-  x86-64, SubclassWindow and OnFinalMessage; the CWinTraits styles;
+  (DECLARE_WND_SUPERCLASS), with the window procedure thunks of x86,
+  x86-64 and arm64 (and fixed functions on WebAssembly, PowerPC and 68k),
+  SubclassWindow and OnFinalMessage; the CWinTraits styles;
   CContainedWindow; CDialogImpl and CSimpleDialog.
 * ATL's utilities: `atlstr.h` (CString, CStringA and CStringW for
   programs without MFC, and CAtlString for any; the same CStringT as

@@ -479,12 +479,12 @@ static void TestDIBSections() {
   HBITMAP dib = ::CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &p, NULL, 0);
   CHECK(dib && p);
   DWORD* px = (DWORD*)p;
-  px[1 * 8 + 2] = 0x00336699;  // (2, 1)
+  px[1 * 8 + 2] = _AfxLeOrder<DWORD>(0x00336699);  // (2, 1)
   HGDIOBJ old = ::SelectObject(mem, dib);
   CHECK(::GetPixel(mem, 2, 1) == RGB(0x33, 0x66, 0x99));
   ::SetPixel(mem, 3, 2, RGB(1, 2, 3));
   ::GdiFlush();
-  CHECK((px[2 * 8 + 3] & 0xFFFFFF) == 0x010203);
+  CHECK((_AfxLeOrder<DWORD>(px[2 * 8 + 3]) & 0xFFFFFF) == 0x010203);
   DIBSECTION ds;
   CHECK(::GetObjectW(dib, sizeof ds, &ds) == sizeof ds && ds.dsBm.bmBits == p && ds.dsBmih.biBitCount == 32);
   ::SelectObject(mem, old);
@@ -614,14 +614,14 @@ struct Canvas {
   }
   DWORD At(int x, int y) {
     ::GdiFlush();
-    return bits[y * w + x] & 0xFFFFFF;
+    return _AfxLeOrder<DWORD>(bits[y * w + x]) & 0xFFFFFF;
   }
   // Whether any pixel in the rectangle differs from white.
   bool Inked(int l, int t, int r, int b) {
     ::GdiFlush();
     for (int y = t; y < b; y++)
       for (int x = l; x < r; x++)
-        if (x >= 0 && y >= 0 && x < w && y < h && (bits[y * w + x] & 0xFFFFFF) != 0xFFFFFF) return true;
+        if (x >= 0 && y >= 0 && x < w && y < h && (_AfxLeOrder<DWORD>(bits[y * w + x]) & 0xFFFFFF) != 0xFFFFFF) return true;
     return false;
   }
 };
@@ -2866,7 +2866,7 @@ static int CaptionPixels(HWND h, COLORREF c) {
 // The caption's system menu box shows the window's small icon, or its
 // class's, and draws again when the icon changes.
 static void TestCaptionIcon() {
-  std::vector<DWORD> red(16 * 16, 0x00FF0000), blue(16 * 16, 0x000000FF);
+  std::vector<DWORD> red(16 * 16, _AfxLeOrder<DWORD>(0x00FF0000)), blue(16 * 16, _AfxLeOrder<DWORD>(0x000000FF));
   BYTE zeros[16 * 16 / 8] = {0};
   ICONINFO ii = {TRUE, 0, 0, ::CreateBitmap(16, 16, 1, 1, zeros), ::CreateBitmap(16, 16, 1, 32, red.data())};
   HICON redIcon = ::CreateIconIndirect(&ii);
@@ -3438,7 +3438,7 @@ static void TestLayeredWindows() {
   HBITMAP dib = ::CreateDIBSection(NULL, &bi, DIB_RGB_COLORS, (void**)&bits, NULL, 0);
   CHECK(dib != NULL);
   for (int y = 0; y < 40; y++)
-    for (int x = 0; x < 40; x++) bits[y * 40 + x] = x < 20 ? 0xFFFFFFFFu : 0x80000000u;
+    for (int x = 0; x < 40; x++) bits[y * 40 + x] = _AfxLeOrder<DWORD>(x < 20 ? 0xFFFFFFFFu : 0x80000000u);
   bits[0] = 0;
   HDC mem = ::CreateCompatibleDC(NULL);
   HGDIOBJ old = ::SelectObject(mem, dib);
@@ -3900,8 +3900,7 @@ static void TestShellLink() {
   if (fp) fclose(fp);
   CHECK(bytes.size() > 0x4C && bytes[0] == 0x4C && bytes[4] == 0x01 && bytes[5] == 0x14 && bytes[6] == 0x02);
   if (bytes.size() > 0x4C) {
-    DWORD flags;
-    memcpy(&flags, &bytes[0x14], 4);
+    DWORD flags = _AfxLoadLe<DWORD>(&bytes[0x14]);
     CHECK(flags == 0xFE);  // LinkInfo, the five strings, Unicode
     CHECK(bytes[0x3C] == SW_SHOWMAXIMIZED && bytes[0x40] == 'K');
     std::string all(bytes.begin(), bytes.end());

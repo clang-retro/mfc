@@ -10,6 +10,7 @@
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#include "byteorder.h"
 #include "gdi.h"
 #include "user.h"
 
@@ -284,10 +285,10 @@ HICON IconFromDib(const BYTE* data, DWORD size, bool isIcon, POINT hot, int cx, 
         }
       }
       for (int i = 0; i < outW * outH; i++) {
-        DWORD p = bits[i];
+        DWORD p = DibPixel(bits[i]);
         DWORD a = p >> 24;
         DWORD r = ((p >> 16) & 0xFF) * a / 255, g = ((p >> 8) & 0xFF) * a / 255, b = (p & 0xFF) * a / 255;
-        bits[i] = (a << 24) | (r << 16) | (g << 8) | b;
+        bits[i] = DibPixel((a << 24) | (r << 16) | (g << 8) | b);
       }
     }
   }
@@ -587,35 +588,34 @@ std::vector<BYTE> ReadFile(LPCWSTR path) {
 HICON IconFromFile(LPCWSTR path, bool icon, int cx, int cy, UINT flags) {
   std::vector<BYTE> d = ReadFile(path);
   if (d.size() < 6) return NULL;
-  const GroupHeader* h = (const GroupHeader*)d.data();
-  if (h->reserved != 0 || (h->type != 1 && h->type != 2) || h->count == 0) return NULL;
-  // File entries are 16 bytes: the size and offset of each image follow
-  // the same first fields as a resource directory's.
-  struct FileEntry {
-    BYTE width, height, colors, reserved;
-    WORD a, b;  // planes and bits, or a cursor's hotspot
-    DWORD bytes, offset;
-  };
-  if (d.size() < 6 + (size_t)h->count * 16) return NULL;
-  const FileEntry* fe = (const FileEntry*)(d.data() + 6);
+  const int type = LoadLe<WORD>(&d[2]), count = LoadLe<WORD>(&d[4]);
+  if (LoadLe<WORD>(&d[0]) != 0 || (type != 1 && type != 2) || count == 0) return NULL;
+  // File entries are 16 bytes: width, height, colors and a reserved byte,
+  // the planes and bits (or a cursor's hotspot) as WORDs, and the size and
+  // offset of the image as DWORDs.
+  if (d.size() < 6 + (size_t)count * 16) return NULL;
+  auto entry = [&](int i) { return &d[6 + (size_t)i * 16]; };
   if (cx == 0 || (flags & LR_DEFAULTSIZE)) cx = GetSystemMetrics(icon ? SM_CXICON : SM_CXCURSOR);
   if (cy == 0 || (flags & LR_DEFAULTSIZE)) cy = GetSystemMetrics(icon ? SM_CYICON : SM_CYCURSOR);
   int best = 0;
   long bestScore = -1;
-  for (int i = 0; i < h->count; i++) {
-    int w = fe[i].width ? fe[i].width : 256, ht = fe[i].height ? fe[i].height : 256;
-    int bits = h->type == 1 ? fe[i].b : 0;
+  for (int i = 0; i < count; i++) {
+    const BYTE* e = entry(i);
+    int w = e[0] ? e[0] : 256, ht = e[1] ? e[1] : 256;
+    int bits = type == 1 ? LoadLe<WORD>(e + 6) : 0;
     long score = (long)abs(w - cx) * 100000L + (long)abs(ht - cy) * 100000L + (32 - std::min(bits, 32));
     if (bestScore < 0 || score < bestScore) {
       best = i;
       bestScore = score;
     }
   }
-  const FileEntry& e = fe[best];
-  if ((size_t)e.offset + e.bytes > d.size()) return NULL;
+  const BYTE* e = entry(best);
+  DWORD bytes = LoadLe<DWORD>(e + 8), offset = LoadLe<DWORD>(e + 12);
+  if ((size_t)offset + bytes > d.size()) return NULL;
   POINT hot = {0, 0};
-  if (h->type == 2) hot = {e.a, e.b};
-  return IconFromDib(d.data() + e.offset, e.bytes, icon, hot, (flags & LR_DEFAULTSIZE) || cx ? cx : 0,
+  if (type == 2) hot = {LoadLe<WORD>(e + 4), LoadLe<WORD>(e + 6)};
+  DibHeaderToNative(d.data() + offset, bytes);
+  return IconFromDib(d.data() + offset, bytes, icon, hot, (flags & LR_DEFAULTSIZE) || cx ? cx : 0,
                      (flags & LR_DEFAULTSIZE) || cy ? cy : 0);
 }
 
@@ -811,7 +811,7 @@ HICON WINAPI CreateIconIndirect(PICONINFO ii) {
   if (ii->hbmColor && GetObjectW(ii->hbmColor, sizeof bm, &bm) && bm.bmBitsPixel == 32 && bm.bmBits) {
     const DWORD* p = (const DWORD*)bm.bmBits;
     for (int i = 0; i < bm.bmWidth * bm.bmHeight && !alpha; i++)
-      if (p[i] >> 24) alpha = true;
+      if (DibPixel(p[i]) >> 24) alpha = true;
   }
   return NewIcon(ii->fIcon != 0, POINT{(LONG)ii->xHotspot, (LONG)ii->yHotspot}, CopyBitmap(ii->hbmMask),
                  CopyBitmap(ii->hbmColor), alpha);
@@ -967,9 +967,12 @@ HANDLE WINAPI LoadImageW(HINSTANCE inst, LPCWSTR name, UINT type, int cx, int cy
   if (type == IMAGE_BITMAP) {
     if (fromFile) {
       std::vector<BYTE> d = ReadFile(name);
-      if (d.size() > sizeof(BITMAPFILEHEADER) && d[0] == 'B' && d[1] == 'M')
-        result = BitmapFromDib(d.data() + sizeof(BITMAPFILEHEADER), (DWORD)(d.size() - sizeof(BITMAPFILEHEADER)),
-                               cx, cy, flags);
+      if (d.size() > sizeof(BITMAPFILEHEADER) && d[0] == 'B' && d[1] == 'M') {
+        BYTE* dib = d.data() + sizeof(BITMAPFILEHEADER);
+        DWORD size = (DWORD)(d.size() - sizeof(BITMAPFILEHEADER));
+        DibHeaderToNative(dib, size);
+        result = BitmapFromDib(dib, size, cx, cy, flags);
+      }
     } else if (!inst) {
       if (IS_INTRESOURCE(name)) result = SystemBitmap(LOWORD((UINT_PTR)name));
     } else if (HRSRC r = FindResourceW(inst, name, (LPCWSTR)RT_BITMAP)) {

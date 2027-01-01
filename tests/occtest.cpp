@@ -437,19 +437,20 @@ public:
       return S_OK;
     }
     STDMETHOD(IsDirty)() { return S_FALSE; }
+    // Loads the value, which is little-endian, as DLGINIT has it.
     STDMETHOD(Load)(LPSTREAM pStm) {
       METHOD_PROLOGUE(CTestCtl, PersistStreamInit);
       LONG n = 0;
       ULONG cb = 0;
       HRESULT hr = pStm->Read(&n, sizeof(n), &cb);
       if (FAILED(hr) || cb != sizeof(n)) return E_FAIL;
-      pThis->m_nValue = n;
+      pThis->m_nValue = _AfxLeOrder(n);
       pThis->m_bLoaded = TRUE;
       return S_OK;
     }
     STDMETHOD(Save)(LPSTREAM pStm, BOOL) {
       METHOD_PROLOGUE(CTestCtl, PersistStreamInit);
-      LONG n = pThis->m_nValue;
+      LONG n = _AfxLeOrder(pThis->m_nValue);
       return pStm->Write(&n, sizeof(n), NULL);
     }
     STDMETHOD(GetSizeMax)(ULARGE_INTEGER* pcb) {
