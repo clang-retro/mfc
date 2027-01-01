@@ -140,6 +140,27 @@ are special to the web:
 - **File locks.** `LockFile` keeps its locks in the program, because
   there is only one process.
 
+## Files
+
+The program's home folder, `/home/web_user`, stays when the page closes
+or loads again. This folder has the documents (`Documents`), the
+registry (`.config/libmfc/registry.reg`) and the files that the program
+saves in its current folder. The page keeps the folder in the browser's
+IndexedDB:
+
+- Before the program starts, the page reads the saved files.
+- When the program writes and closes a file, or makes, renames or
+  deletes a file or a folder, the page saves the changes 0.5 seconds
+  later. It also saves them when the page is hidden or closed.
+- The current folder of the program is the home folder.
+
+The browser keeps the files for each site (origin). Programs on the same
+site share the home folder and the registry, as programs of one user do
+on Windows. If the user clears the data of the site, the files go away.
+
+To keep a different folder, set `Module.persistentFolder` in the page.
+To keep no files, set it to `null`.
+
 ## Fonts
 
 `make` builds the font package from `WEB_FONT_DIR` and `WEB_FONTS`. The
@@ -192,7 +213,9 @@ for example the fonts of Windows.
   Playwright is installed, it runs the sample in headless Chromium
   (`tests/web/showcase.cjs`). The test opens the View menu and the
   Settings dialog, types a new title and pushes Enter. Then it makes sure
-  that the title of the page changed. The screenshots go to
+  that the title of the page changed. The sample keeps the title in the
+  registry, so the test loads the page again and makes sure that the
+  title stayed. The screenshots go to
   `build/wasm32-unknown-emscripten/tests/shots`.
 
 The `Web` workflow (`.github/workflows/web.yml`) runs `make check` for a
@@ -206,9 +229,9 @@ keeps the compiled objects between runs.
 | Area | On the web |
 | --- | --- |
 | Other processes | A browser tab is one process. `CreateProcess`, `WinExec`, `ShellExecute` of a program, COM between programs (out-of-process servers) and services do not operate. WinHelp cannot start its viewer. |
-| Files | The file system is in memory. Files go away when the page closes. |
+| Files | Only the home folder stays when the page closes (see [Files](#files)). Other folders, for example `/tmp`, are in memory. |
 | Sockets and WinInet | A browser has no direct TCP or UDP. Emscripten sends sockets through a WebSocket, which needs a relay server. |
-| Printing | Printing makes a PDF file in the memory file system. The page does not give it to the browser yet. |
+| Printing | Printing makes a PDF file in the file system of the program. The page does not give it to the browser yet. |
 | Threads | `SuspendThread` stops a thread only before it starts, as on DOS. A worker cannot take a signal. |
 | Changes from outside | No other program can change the registry file, so the program does not watch it. |
 | Clipboard and input methods | Not connected to the browser yet. The clipboard operates only in the program. |

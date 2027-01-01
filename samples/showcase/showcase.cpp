@@ -207,6 +207,8 @@ class CMainFrame : public CFrameWnd {
     CSettingsDlg dlg(this);
     dlg.m_demo = demo;
     if (dlg.DoModal() == IDOK) {
+      // The title is kept for the next start, in the registry.
+      AfxGetApp()->WriteProfileString(_T("Settings"), _T("Title"), g_settings.title);
       SetWindowText(g_settings.title);
       if (CView* v = GetActiveView()) v->Invalidate();
     }
@@ -257,13 +259,16 @@ class CShowApp : public CWinApp {
   // Makes the main frame with its document and view.
   virtual BOOL InitInstance() {
     CWinApp::InitInstance();
+    SetRegistryKey(_T("clang-retro samples"));
+    CString saved = GetProfileString(_T("Settings"), _T("Title"));
+    if (!saved.IsEmpty()) g_settings.title = saved;
     AddDocTemplate(new CSingleDocTemplate(IDR_MAINFRAME, RUNTIME_CLASS(CShowDoc), RUNTIME_CLASS(CMainFrame),
                                           RUNTIME_CLASS(CShowView)));
     CCommandLineInfo info;
     ParseCommandLine(info);
     if (!ProcessShellCommand(info)) return FALSE;
     m_pMainWnd->SetWindowPos(NULL, 120, 90, 640, 420, SWP_NOZORDER);
-    m_pMainWnd->SetWindowText(_T("Showcase"));
+    m_pMainWnd->SetWindowText(saved.IsEmpty() ? CString(_T("Showcase")) : saved);
     m_pMainWnd->ShowWindow(SW_SHOW);
     m_pMainWnd->UpdateWindow();
     return TRUE;
