@@ -571,7 +571,8 @@ void CMFCBaseTabCtrl::_UpdateWindows() {
     if (i == m_iActiveTab) {
       pWnd->SetWindowPos(NULL, m_rectWndArea.left, m_rectWndArea.top, m_rectWndArea.Width(), m_rectWndArea.Height(),
                          SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-    } else if (pWnd->IsWindowVisible()) {
+    } else if (pWnd->GetStyle() & WS_VISIBLE) {
+      // The style, not IsWindowVisible: the parent may still be hidden.
       pWnd->ShowWindow(SW_HIDE);
     }
   }

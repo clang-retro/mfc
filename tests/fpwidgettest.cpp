@@ -3,7 +3,7 @@
 // CMFCColorButton, CMFCColorPickerCtrl, CMFCColorDialog), and the panes,
 // dialogs and views that the other parts of this file test: the caption
 // bar, the desktop alert, the tasks pane, the controls of toolbar
-// buttons, the Outlook bar and CMFCPropertySheet in each look.
+// buttons, the Outlook bar and CMFCPropertySheet in each look, CVSListBox and CTabView.
 #include <afxwinappex.h>
 #include <afxcontrolbars.h>
 #include "testutil.h"
@@ -977,6 +977,245 @@ static void TestPropertySheets() {
   }
 }
 
+// ---------------------------------------------------------------------
+// CVSListBox: the buttons, the keys and the edit of a new item.
+
+class CTestVSListBox : public CVSListBox {
+public:
+  int m_nAdded, m_nRenamed, m_nMovedUp, m_nMovedDown, m_nBeforeRemove, m_nBrowse;
+  CTestVSListBox() : m_nAdded(0), m_nRenamed(0), m_nMovedUp(0), m_nMovedDown(0), m_nBeforeRemove(0), m_nBrowse(0) {}
+  virtual void OnAfterAddItem(int) { m_nAdded++; }
+  virtual void OnAfterRenameItem(int) { m_nRenamed++; }
+  virtual void OnAfterMoveItemUp(int) { m_nMovedUp++; }
+  virtual void OnAfterMoveItemDown(int) { m_nMovedDown++; }
+  virtual BOOL OnBeforeRemoveItem(int) { return ++m_nBeforeRemove > 0; }
+  virtual void OnBrowse() { m_nBrowse++; }
+  CString Items() {
+    CString str;
+    for (int i = 0; i < GetCount(); i++) str += (i ? _T(",") : _T("")) + GetItemText(i);
+    return str;
+  }
+  void ClickButton(UINT uiID) { TestClick(this, GetButtonRect(GetButtonNum(uiID)).CenterPoint()); }
+  // Types text into the edit of the item and presses a key.
+  void FinishEdit(LPCTSTR pszText, UINT nKey) {
+    CEdit* pEdit = GetListCtrl()->GetEditControl();
+    CHECK(pEdit != NULL);
+    if (pEdit == NULL) return;
+    pEdit->SetWindowText(pszText);
+    pEdit->SendMessage(WM_KEYDOWN, nKey, 0);
+    TestPump();
+  }
+};
+
+static void TestVSListBox(CHostWnd* pHost) {
+  CTestVSListBox lb;
+  CHECK(lb.Create(_T("Include directories:"), WS_CHILD | WS_VISIBLE, CRect(10, 10, 310, 210), pHost, 300));
+  lb.SetFont(&afxGlobalData.fontRegular);
+  lb.SetStandardButtons();
+  CHECK(lb.GetButtonsCount() == 4 && lb.GetButtonNum(AFX_VSLISTBOX_BTN_DOWN_ID) == 3);
+  CRect rNew = lb.GetButtonRect(0), rDown = lb.GetButtonRect(3);
+  CHECK(rDown.right < 300 && rDown.right > 290 && rNew.right == lb.GetButtonRect(1).left);
+  CRect rList;
+  lb.GetListCtrl()->GetWindowRect(rList);
+  lb.ScreenToClient(rList);
+  CHECK(rList.top >= rDown.bottom && rList.bottom == 200);
+
+  lb.AddItem(_T("alpha"), 1);
+  lb.AddItem(_T("beta"), 2);
+  lb.AddItem(_T("gamma"), 3);
+  CHECK(lb.GetCount() == 3 && lb.GetSelItem() == -1);
+  lb.SelectItem(0);
+  lb.ClickButton(AFX_VSLISTBOX_BTN_DOWN_ID);
+  CHECK(lb.Items() == _T("beta,alpha,gamma") && lb.GetSelItem() == 1 && lb.GetItemData(1) == 1);
+  CHECK(lb.m_nMovedDown == 1);
+  lb.ClickButton(AFX_VSLISTBOX_BTN_UP_ID);
+  CHECK(lb.Items() == _T("alpha,beta,gamma") && lb.GetSelItem() == 0 && lb.m_nMovedUp == 1);
+  // Up at the top does nothing.
+  lb.ClickButton(AFX_VSLISTBOX_BTN_UP_ID);
+  CHECK(lb.m_nMovedUp == 1);
+  lb.SelectItem(1);
+  lb.ClickButton(AFX_VSLISTBOX_BTN_DELETE_ID);
+  CHECK(lb.Items() == _T("alpha,gamma") && lb.GetSelItem() == 1 && lb.m_nBeforeRemove == 1);
+
+  // New: an empty item to edit. Enter keeps the text.
+  lb.ClickButton(AFX_VSLISTBOX_BTN_NEW_ID);
+  CHECK(lb.GetCount() == 3 && lb.GetSelItem() == 2);
+  lb.FinishEdit(_T("delta"), VK_RETURN);
+  CHECK(lb.Items() == _T("alpha,gamma,delta") && lb.m_nAdded == 1);
+  // A new item with no text goes away.
+  lb.ClickButton(AFX_VSLISTBOX_BTN_NEW_ID);
+  lb.FinishEdit(_T(""), VK_RETURN);
+  CHECK(lb.Items() == _T("alpha,gamma,delta") && lb.m_nAdded == 1);
+  // A rename, then one that is canceled.
+  lb.EditItem(0);
+  lb.FinishEdit(_T("omega"), VK_RETURN);
+  CHECK(lb.Items() == _T("omega,gamma,delta") && lb.m_nRenamed == 1);
+  lb.EditItem(0);
+  lb.FinishEdit(_T("xyz"), VK_ESCAPE);
+  CHECK(lb.GetItemText(0) == _T("omega") && lb.m_nRenamed == 1);
+
+  // The keys of the buttons, in the list.
+  NMLVKEYDOWN kd;
+  memset(&kd, 0, sizeof(kd));
+  kd.hdr.hwndFrom = lb.GetListCtrl()->m_hWnd;
+  kd.hdr.idFrom = 1;
+  kd.hdr.code = LVN_KEYDOWN;
+  kd.wVKey = VK_DELETE;
+  lb.SelectItem(1);
+  lb.SendMessage(WM_NOTIFY, 1, (LPARAM)&kd);
+  CHECK(lb.Items() == _T("omega,delta"));
+  kd.wVKey = VK_INSERT;
+  lb.SendMessage(WM_NOTIFY, 1, (LPARAM)&kd);
+  lb.FinishEdit(_T("epsilon"), VK_RETURN);
+  CHECK(lb.Items() == _T("omega,delta,epsilon") && lb.m_nAdded == 2);
+
+  // With a browse button, the edit of an item gets one.
+  lb.EnableBrowseButton();
+  lb.SelectItem(1);
+  lb.EditItem(1);
+  CEdit* pEdit = lb.GetListCtrl()->GetEditControl();
+  CHECK(pEdit != NULL);
+  if (pEdit != NULL) {
+    CRect rWnd, rClient;
+    pEdit->GetWindowRect(rWnd);
+    pEdit->GetClientRect(rClient);
+    TestLog("vslist edit %d wide, client %d", rWnd.Width(), rClient.Width());
+    CHECK(rWnd.Width() - rClient.Width() > 10);
+    TestSaveWindowBitmap(lb.m_hWnd, _T("fpwidgettest-vslist-edit.bmp"));
+  }
+  lb.FinishEdit(_T("zeta"), VK_RETURN);
+  CHECK(lb.Items() == _T("omega,zeta,epsilon") && lb.m_nRenamed == 2);
+
+  lb.SelectItem(0);
+  TestPump();
+  TestSaveWindowBitmap(lb.m_hWnd, _T("fpwidgettest-vslist.bmp"));
+  lb.DestroyWindow();
+}
+
+// ---------------------------------------------------------------------
+// CTabView: views on tabs, in a frame with a document.
+
+class CTestDoc : public CDocument {};
+
+class CColorView : public CView {
+public:
+  COLORREF m_clr;
+  LPCTSTR m_pszText;
+  CColorView(COLORREF clr, LPCTSTR pszText) : m_clr(clr), m_pszText(pszText) {}
+  virtual void OnDraw(CDC* pDC) {
+    CRect r;
+    GetClientRect(r);
+    pDC->FillSolidRect(r, m_clr);
+    pDC->SetBkMode(TRANSPARENT);
+    pDC->TextOut(10, 10, m_pszText);
+  }
+};
+class CRedView : public CColorView {
+  DECLARE_DYNCREATE(CRedView)
+public:
+  CRedView() : CColorView(RGB(255, 220, 220), _T("The red view")) {}
+};
+IMPLEMENT_DYNCREATE(CRedView, CView)
+class CBlueView : public CColorView {
+  DECLARE_DYNCREATE(CBlueView)
+public:
+  CBlueView() : CColorView(RGB(220, 220, 255), _T("The blue view")) {}
+};
+IMPLEMENT_DYNCREATE(CBlueView, CView)
+class CGreenView : public CColorView {
+  DECLARE_DYNCREATE(CGreenView)
+public:
+  CGreenView() : CColorView(RGB(220, 255, 220), _T("The green view")) {}
+};
+IMPLEMENT_DYNCREATE(CGreenView, CView)
+
+class CTestTabView : public CTabView {
+  DECLARE_DYNCREATE(CTestTabView)
+public:
+  int m_nActivations;
+  CView* m_pLastActivated;
+  CTestTabView() : m_nActivations(0), m_pLastActivated(NULL) {}
+  virtual void OnActivateView(CView* pView) {
+    m_nActivations++;
+    m_pLastActivated = pView;
+  }
+  afx_msg int OnCreate(LPCREATESTRUCT lpcs) {
+    if (CTabView::OnCreate(lpcs) == -1) return -1;
+    AddView(RUNTIME_CLASS(CRedView), _T("Red"));
+    AddView(RUNTIME_CLASS(CBlueView), _T("Blue"));
+    return 0;
+  }
+  DECLARE_MESSAGE_MAP()
+};
+IMPLEMENT_DYNCREATE(CTestTabView, CTabView)
+BEGIN_MESSAGE_MAP(CTestTabView, CTabView)
+  ON_WM_CREATE()
+END_MESSAGE_MAP()
+
+static void TestTabView() {
+  CTestDoc* pDoc = new CTestDoc;
+  CCreateContext ctx;
+  ctx.m_pNewViewClass = RUNTIME_CLASS(CTestTabView);
+  ctx.m_pCurrentDoc = pDoc;
+  CFrameWnd* pFrame = new CFrameWnd;
+  if (!pFrame->Create(NULL, _T("fpwidgettest tab view"), WS_OVERLAPPEDWINDOW, CRect(0, 0, 400, 300), NULL, NULL, 0,
+                      &ctx)) {
+    TestLog("Create of the tab view frame failed");
+    g_nFailures++;
+    return;
+  }
+  pFrame->InitialUpdateFrame(pDoc, TRUE);
+  TestPump();
+  CTestTabView* pTabView = DYNAMIC_DOWNCAST(CTestTabView, pFrame->GetDescendantWindow(AFX_IDW_PANE_FIRST, TRUE));
+  CHECK(pTabView != NULL);
+  if (pTabView == NULL) return;
+  CMFCTabCtrl& tabs = pTabView->GetTabControl();
+  CHECK(tabs.GetTabsNum() == 2 && tabs.GetActiveTab() == 0);
+  CView* pRed = pTabView->GetActiveView();
+  CHECK(pRed != NULL && pRed->IsKindOf(RUNTIME_CLASS(CRedView)));
+  CHECK(pFrame->GetActiveView() == pRed && pTabView->m_pLastActivated == pRed);
+  CView* pBlue = (CView*)tabs.GetTabWnd(1);
+  CHECK(pRed->GetDocument() == pDoc && pBlue->GetDocument() == pDoc);
+  int nViews = 0;
+  for (POSITION pos = pDoc->GetFirstViewPosition(); pos != NULL; pDoc->GetNextView(pos)) nViews++;
+  CHECK(nViews == 3);
+  // The tabs fill the view, the active view shows.
+  CRect rView, rTabs;
+  pTabView->GetClientRect(rView);
+  tabs.GetWindowRect(rTabs);
+  CHECK(rTabs.Width() == rView.Width() && rTabs.Height() == rView.Height());
+  CHECK(pRed->IsWindowVisible() && !pBlue->IsWindowVisible());
+
+  CHECK(pTabView->SetActiveView(1));
+  CHECK(pFrame->GetActiveView() == pBlue && pTabView->m_pLastActivated == pBlue && pBlue->IsWindowVisible());
+  CHECK(pTabView->FindTab(pBlue->m_hWnd) == 1 && pTabView->FindTab(pFrame->m_hWnd) == -1);
+
+  // A click on a tab.
+  CRect rTab;
+  tabs.GetTabRect(0, rTab);
+  TestClick(&tabs, rTab.CenterPoint());
+  CHECK(pFrame->GetActiveView() == pRed);
+
+  // Insert a view in the middle, then remove it.
+  CHECK(pTabView->AddView(RUNTIME_CLASS(CGreenView), _T("Green"), 1) == 1);
+  CString strLabel;
+  tabs.GetTabLabel(1, strLabel);
+  CHECK(tabs.GetTabsNum() == 3 && strLabel == _T("Green") && tabs.GetTabWnd(2) == pBlue);
+  CView* pGreen = (CView*)tabs.GetTabWnd(1);
+  CHECK(pGreen->GetDocument() == pDoc);
+  pTabView->SetActiveView(1);
+  CHECK(pFrame->GetActiveView() == pGreen);
+  TestPump();
+  TestSaveWindowBitmap(pFrame->m_hWnd, _T("fpwidgettest-tabview.bmp"));
+  CHECK(pTabView->RemoveView(1));
+  CHECK(tabs.GetTabsNum() == 2 && pFrame->GetActiveView() != pGreen && pFrame->GetActiveView() != NULL);
+  nViews = 0;
+  for (POSITION pos = pDoc->GetFirstViewPosition(); pos != NULL; pDoc->GetNextView(pos)) nViews++;
+  CHECK(nViews == 3);
+  TestLog("tab view: %d activations", pTabView->m_nActivations);
+  pFrame->DestroyWindow();
+}
+
 // An alert whose link sends a command to the host.
 static void TestDesktopAlert(CHostWnd* pHost) {
   CMFCDesktopAlertWndInfo info;
@@ -1087,6 +1326,8 @@ public:
     }
     TestOutlookBar();
     TestPropertySheets();
+    TestVSListBox(pHost);
+    TestTabView();
 
     pHost->DestroyWindow();
     m_pMainWnd = NULL;

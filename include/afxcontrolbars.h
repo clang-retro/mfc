@@ -30,6 +30,8 @@
 #include <afxtaskspane.h>
 #include <afxoutlookbar.h>
 #include <afxpropertysheet.h>
+#include <afxtabview.h>
+#include <afxvslistbox.h>
 #include <afxeditbrowsectrl.h>
 #include <afxmaskededit.h>
 #include <afxfontcombobox.h>
