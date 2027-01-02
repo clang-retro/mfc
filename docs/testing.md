@@ -489,7 +489,8 @@ Refer to [Byte order](byte-order.md) for the rules that the tests check.
   pane is on its side again with its size, and that a floating pane
   floats at the same place. Then a CMultiPaneFrameWnd: a second pane
   put below a floating pane, the captions, the divider that the mouse
-  moves, a hidden pane, a pane that floats out, and the frame that docks
+  moves, a hidden pane, a pane that floats out, the shared frame that
+  the saved layout gives back, and the frame that docks
   both of its panes. Then the dividers of the docked rows: the default
   divider on the inner edge of a row, which makes the row deeper when
   the mouse moves it, and the divider between two panes of one row,

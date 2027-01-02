@@ -919,7 +919,24 @@ static void TestMultiPaneFrame(CMainFrame* pFrame) {
   CHECK(files.DockToWindow(&search, CBRS_ALIGN_RIGHT));
   TestPump();
   CHECK(pMulti->GetPaneCount() == 2 && pMulti->IsHorizontalLayout());
+
+  // The saved layout keeps the shared frame: both panes come back in one.
+  CDockingManager* pManager = pFrame->GetDockingManager();
+  const LPCTSTR kSharedKey = _T("Software\\clang-retro\\fppanetest-shared");
+  CHECK(pManager->SaveState(kSharedKey, 4));
   BOOL bWasDocked = FALSE;
+  pMulti->DockPane(bWasDocked);
+  pFrame->RecalcLayout();
+  TestPump();
+  CHECK(search.IsDocked() && files.IsDocked());
+  CHECK(pManager->LoadState(kSharedKey, 4));
+  TestPump();
+  pMulti = DYNAMIC_DOWNCAST(CMultiPaneFrameWnd, search.GetParentMiniFrame());
+  TestLog("shared frame after load: %d panes", pMulti != NULL ? pMulti->GetPaneCount() : 0);
+  CHECK(pMulti != NULL && (CWnd*)files.GetParentMiniFrame() == pMulti);
+  if (pMulti == NULL) return;
+  CHECK(pMulti->GetPaneCount() == 2 && pMulti->IsHorizontalLayout());
+
   pMulti->DockPane(bWasDocked);  // destroys the frame
   pFrame->RecalcLayout();
   TestPump();

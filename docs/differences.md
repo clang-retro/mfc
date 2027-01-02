@@ -213,13 +213,13 @@
   A third pane goes in the same line, whatever side it asks for. When
   the frame docks, the first pane docks there and the others dock
   beside it in the same order. A floating toolbar has a CPaneFrameWnd
-  of its own. The saved layout keeps where each floating pane is, but
-  not which panes share a frame.
+  of its own. The saved layout keeps which panes share a frame.
 * CDockingManager::SaveState and LoadState keep the layout in one
   binary registry value, PanesLayout, under the key
   DockingManager-ID of the profile. For each pane with an ID the
   value holds its side, its row, its size, where it floats, whether it
-  is auto-hidden, and whether it shows. A tab of a tabbed pane keeps its
+  is auto-hidden, whether it shows, its share of its row, and the first
+  pane of the floating frame that it shares. A tab of a tabbed pane keeps its
   place. A pane that the program no longer makes is not restored, and a
   new pane stays where the program put it. The value is not the same as
   the MFC value, so the two do not read each other's layout.
