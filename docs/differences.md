@@ -199,34 +199,44 @@
   from that list. These objects tell where the panes are, but they are
   not windows, and a change to them does not move a pane. Keep a row
   only until the next layout.
-* A pane's divider is its own resizing edge, in its nonclient area.
-  There is no CPaneDivider window, and there are no CPaneContainer or
-  CPaneContainerManager objects. Panes docked beside each other share
-  their row; a pane docked on another pane goes in a row of its own, or
-  on a tab (CTabbedPane).
+* The docking manager makes the CPaneContainerManager of each row of
+  resizable panes again at each layout, as it does the dock sites. Do
+  not keep a manager or a CPaneContainer after the next layout. The
+  CPaneDivider windows stay, and the manager uses them again. Each row
+  has one default divider on its inner edge and one divider between
+  each two panes. Panes docked beside each other share their row; a
+  pane docked on another pane goes in a row of its own, or on a tab
+  (CTabbedPane). An auto-hidden pane that slides out has its own
+  resizing edge in its nonclient area, not a divider window.
 * A resizable pane floats in a CMultiPaneFrameWnd. Its panes lie in one
   line, side by side or one above the other, as the second pane sets it.
   A third pane goes in the same line, whatever side it asks for. When
   the frame docks, the first pane docks there and the others dock
   beside it in the same order. A floating toolbar has a CPaneFrameWnd
-  of its own. The saved layout keeps where each floating pane is, but
-  not which panes share a frame.
+  of its own. The saved layout keeps which panes share a frame.
 * CDockingManager::SaveState and LoadState keep the layout in one
   binary registry value, PanesLayout, under the key
   DockingManager-ID of the profile. For each pane with an ID the
   value holds its side, its row, its size, where it floats, whether it
-  is auto-hidden, and whether it shows. A tab of a tabbed pane keeps its
+  is auto-hidden, whether it shows, its share of its row, and the first
+  pane of the floating frame that it shares. A tab of a tabbed pane keeps its
   place. A pane that the program no longer makes is not restored, and a
   new pane stays where the program put it. The value is not the same as
   the MFC value, so the two do not read each other's layout.
 * The smart docking markers are drawn shapes, not bitmaps. The
   highlighter is a layered translucent window, or a frame of the target
   shape where layered windows are not there.
-* The menu bar opens the frame's menus with TrackPopupMenu, not with
-  CMFCPopupMenu. A message filter hook moves the open menu along the bar.
+* CMFCPopupMenu::Create shows the menu and returns when it closes. The
+  top menu runs a modal loop that takes the mouse and the keys for all
+  of its open submenus. In customize mode Create returns at once, and
+  the menu stays open until customize mode ends or another menu opens.
+  The menu sends WM_INITMENUPOPUP and WM_ENTERIDLE (MSGF_MENU) to its
+  owner, as a system menu does. A submenu opens as soon as the mouse is
+  on its item. Menus do not animate, and they have no shadow.
+* A menu that the user edits in customize mode changes the menu of its
+  menu bar item. The frame's own menu does not change, so an MDI frame
+  that changes its menu shows the menu that it had before.
 * CMFCDropDownFrame derives from CWnd, not from CMiniFrameWnd.
-* The personalized menus show a More Commands item at the end of the
-  short menu, in place of the chevron.
 * CMFCToolBarsCustomizeDialog is a dialog with tabs, not a property
   sheet. The custom pages of its constructor are not added. The Keyboard
   page changes only the keys of the parent frame, not the keys of each

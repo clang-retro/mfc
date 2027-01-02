@@ -49,6 +49,9 @@
 #include <afxpane.h>
 #include <afxdockingmanager.h>
 #include <afxdocksite.h>
+#include <afxpanedivider.h>
+#include <afxpanecontainer.h>
+#include <afxpanecontainermanager.h>
 #include <afxdockablepane.h>
 #include <afxtabbedpane.h>
 #include <afxpaneframewnd.h>
@@ -75,6 +78,8 @@
 #include <afxstatusbar.h>
 #include <afxcommandmanager.h>
 #include <afxpopupmenu.h>
+#include <afxpopupmenubar.h>
+#include <afxshowallbutton.h>
 #include <afxtooltipctrl.h>
 #include <afxframewndex.h>
 #include <afxmdiframewndex.h>

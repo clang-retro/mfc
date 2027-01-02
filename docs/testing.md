@@ -475,7 +475,13 @@ Refer to [Byte order](byte-order.md) for the rules that the tests check.
   the menu waits, and presses Escape when no step is left. It also
   checks the usage counts (kept in an archive and in the registry, and
   read back) and the
-  personalized menus (the short menu, More Commands, basic commands). The
+  personalized menus (the short menu, the button that shows all
+  commands, basic commands). It runs menu commands with the keys (Down,
+  Right into a submenu, Enter), with the underlined letters, and with
+  the mouse, and saves pictures of the open menus. In customize mode it
+  drags a command into a menu, drags the item off again, and drags a
+  command over a menu bar item to open its menu. A context menu from
+  CContextMenuManager::TrackPopupMenu returns its command. The
   auto-hide part also moves the mouse over the pane's button: the pane
   slides out after the delay, and back when the mouse goes.
 * `fppanetest` (Windows, Linux and macOS): CPaneDialog (the dialog
@@ -489,8 +495,14 @@ Refer to [Byte order](byte-order.md) for the rules that the tests check.
   pane is on its side again with its size, and that a floating pane
   floats at the same place. Then a CMultiPaneFrameWnd: a second pane
   put below a floating pane, the captions, the divider that the mouse
-  moves, a hidden pane, a pane that floats out, and the frame that docks
-  both of its panes. Then CMFCReBar with two toolbars in its bands (the layout, a command
+  moves, a hidden pane, a pane that floats out, the shared frame that
+  the saved layout gives back, and the frame that docks
+  both of its panes. Then the dividers of the docked rows: the default
+  divider on the inner edge of a row, which makes the row deeper when
+  the mouse moves it, and the divider between two panes of one row,
+  which moves length from one pane to the other. The test also checks
+  the offset limits and a share set with
+  SetLastPercentInPaneContainer. Then CMFCReBar with two toolbars in its bands (the layout, a command
   from a band, the vertical alignment) and CMFCDropDownToolBar (the
   button's command, the toolbar dropped down under its arrow, Escape,
   a command picked from it, and the toolbar dropped down when the button

@@ -19,6 +19,8 @@ class CSmartDockingManager;
 class CSmartDockingInfo;
 class CDockSite;
 class CDockingPanesRow;
+class CPaneDivider;
+class CPaneContainerManager;
 
 class CDockingManager : public CObject {
   friend class CBasePane;
@@ -70,6 +72,12 @@ public:
   void GetDockSiteList(CObList& lstDockSites) const;
   // The row that holds a docked pane, or NULL.
   CDockingPanesRow* FindPaneRow(const CBasePane* pBar) const;
+  // The rows of resizable panes, made at the last layout: one
+  // CPaneContainerManager for each, with its dividers.
+  void GetPaneContainerManagers(CObList& lstManagers) const { lstManagers.AddTail((CObList*)&m_lstContainerManagers); }
+  // The dividers that show, and (with bIncludeDefault) the rows' default
+  // dividers.
+  void GetPaneDividers(CObList& lstSliders, BOOL bIncludeDefault = TRUE) const;
 
   // ----- Auto-hide.
   CMFCAutoHideBar* GetAutoHideBar(DWORD dwAlignment, BOOL bCreate);
@@ -131,6 +139,21 @@ protected:
   void _DockPane(CBasePane* pBar, UINT nDockBarID, BOOL bOuterEdge);
   // Makes the rows of the dock sites again from the docked panes.
   void _UpdateDockSites();
+  // The next divider window of the layout: it takes one that is there,
+  // or makes one. dwStyle: CPaneDivider::SS_HORZ or SS_VERT.
+  CPaneDivider* _NextDivider(BOOL bDefault, DWORD dwStyle);
+  // Deletes the rows' container managers of the last layout.
+  void _ClearContainerManagers();
+  // Puts the default divider of a resizable row between rectRow and the
+  // client area (which it takes from rectClient), and makes the row's
+  // container manager. dwAlign: the side that the row is docked to.
+  CPaneContainerManager* _LayoutRowDividers(DWORD dwAlign, CRect& rectClient, const CRect& rectRow);
+  // Adds a placed pane to its row, with an inner divider at x (along the
+  // row) after it when bDividerAfter is TRUE.
+  void _AddRowPane(CPaneContainerManager* pManager, CBasePane* pBar, BOOL bDividerAfter, BOOL bHorz,
+                   const CRect& rectRow, int x);
+  // Moves a divider window to rect, above the panes, and shows it.
+  void _PlaceDivider(CPaneDivider* pSlider, const CRect& rect);
 
 public:
   // Command UI for the panes that float (their windows are not the
@@ -152,6 +175,9 @@ protected:
   UINT m_uiCustomizeCmd;
   CString m_strCustomizeText;
   CObList m_lstHiddenPanes;  // hidden for print preview or ShowPanes(FALSE)
+  CObList m_lstContainerManagers;  // a CPaneContainerManager for each row
+  CObList m_lstPaneDividers;       // the divider windows, in layout order
+  int m_nDividersUsed;             // how many the last layout used
 
   CSmartDockingManager* m_pSDManager;
 

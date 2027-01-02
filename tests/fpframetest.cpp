@@ -322,6 +322,12 @@ public:
   // The popup menus the frame opened, in order.
   CArray<HMENU, HMENU> m_arOpened;
   CArray<int, int> m_arItemCounts;
+  // At each wait of an open menu: the items that the deepest menu shows,
+  // and whether it hides commands.
+  CArray<int, int> m_arShown;
+  CArray<BOOL, BOOL> m_arHides;
+  int m_nZoomIn = 0, m_nZoomOut = 0;
+  LPCTSTR m_lpszMenuBitmap = NULL;  // saved at the next WM_NULL step
 
   // The messages to post, one each time an open menu waits for input.
   // With none left, Escape closes the menu.
@@ -344,15 +350,45 @@ public:
     m_iStep = 0;
     m_arOpened.RemoveAll();
     m_arItemCounts.RemoveAll();
+    m_arShown.RemoveAll();
+    m_arHides.RemoveAll();
+  }
+  // A step that the menu takes at the center of item iItem of the deepest
+  // open menu.
+  void ScriptItem(UINT message, int iItem) {
+    ScriptStep step = {NULL, message, 0, (LPARAM)iItem};
+    m_script.Add(step);
   }
 
 protected:
   afx_msg void OnEnterIdle(UINT nWhy, CWnd* pWho) {
     CMDIFrameWndEx::OnEnterIdle(nWhy, pWho);
     if (nWhy != MSGF_MENU) return;
+    CMFCPopupMenu* pMenu = CMFCPopupMenu::GetActiveMenu();
+    while (pMenu != NULL && pMenu->GetActiveSubMenu() != NULL) pMenu = pMenu->GetActiveSubMenu();
+    if (pMenu != NULL) {
+      int nShown = 0;
+      for (int i = 0; i < pMenu->GetMenuItemCount(); i++) {
+        CMFCToolBarButton* p = pMenu->GetMenuBar()->GetButton(i);
+        if (!p->IsHidden() && !p->IsSeparator() && !p->IsKindOf(RUNTIME_CLASS(CMFCShowAllButton))) nShown++;
+      }
+      m_arShown.Add(nShown);
+      m_arHides.Add(pMenu->GetMenuBar()->HasHiddenCommands());
+    }
     if (m_iStep < m_script.GetSize()) {
       const ScriptStep& step = m_script[m_iStep++];
-      ::PostMessage(step.hWnd, step.message, step.wParam, step.lParam);
+      if (step.hWnd == NULL && step.message == WM_NULL) {
+        // A picture of the screen with the open menus.
+        if (m_lpszMenuBitmap != NULL) TestSaveWindowBitmap(::GetDesktopWindow(), m_lpszMenuBitmap);
+        m_lpszMenuBitmap = NULL;
+        ::PostMessage(m_hWnd, WM_NULL, 0, 0);
+      } else if (step.hWnd == NULL && pMenu != NULL) {
+        CMFCToolBarButton* p = pMenu->GetMenuBar()->GetButton((int)step.lParam);
+        CPoint pt = p != NULL ? p->Rect().CenterPoint() : CPoint(0, 0);
+        ::PostMessage(pMenu->GetMenuBar()->m_hWnd, step.message, step.wParam, MAKELPARAM(pt.x, pt.y));
+      } else {
+        ::PostMessage(step.hWnd, step.message, step.wParam, step.lParam);
+      }
     } else if (m_hWndEscape != NULL) {
       ::PostMessage(m_hWndEscape, WM_KEYDOWN, VK_ESCAPE, 0);
     }
@@ -374,6 +410,8 @@ protected:
     EnableMDITabbedGroups(TRUE, mdiTabParams);
     return _CreateBars();
   }
+  afx_msg void OnZoomIn() { m_nZoomIn++; }
+  afx_msg void OnZoomOut() { m_nZoomOut++; }
   int _CreateBars() {
     if (!m_wndMenuBar.Create(this)) return -1;
     if (!m_wndToolBar.CreateEx(this, TBSTYLE_FLAT, WS_CHILD | WS_VISIBLE | CBRS_TOP | CBRS_GRIPPER) ||
@@ -391,6 +429,8 @@ protected:
 
 BEGIN_MESSAGE_MAP(CMDIMainFrame, CMDIFrameWndEx)
 ON_WM_CREATE()
+ON_COMMAND(ID_VIEW_ZOOM_IN, OnZoomIn)
+ON_COMMAND(ID_VIEW_ZOOM_OUT, OnZoomOut)
 ON_WM_INITMENUPOPUP()
 ON_WM_ENTERIDLE()
 END_MESSAGE_MAP()
@@ -563,6 +603,115 @@ static void TestMenuBarTracking() {
   CHECK(pFrame->m_arOpened.GetSize() == 2);
   if (pFrame->m_arOpened.GetSize() == 2) CHECK(ItemOfMenu(bar, pFrame->m_arOpened[1]) == 2);
 
+  // The keys: Down to Zoom, Right opens its submenu with In selected, and
+  // Enter runs In.
+  pFrame->ClearScript();
+  pFrame->Script(&bar, WM_KEYDOWN, VK_DOWN);
+  pFrame->Script(&bar, WM_KEYDOWN, VK_DOWN);
+  pFrame->Script(&bar, WM_KEYDOWN, VK_DOWN);
+  pFrame->Script(&bar, WM_KEYDOWN, VK_RIGHT);
+  pFrame->Script(&bar, WM_KEYDOWN, VK_RETURN);
+  bar.OpenItem(1);
+  TestPump();
+  TestLog("zoom in %d, out %d", pFrame->m_nZoomIn, pFrame->m_nZoomOut);
+  CHECK(pFrame->m_nZoomIn == 1 && pFrame->m_nZoomOut == 0);
+  // The underlined letters: Z opens Zoom, O runs Out.
+  pFrame->ClearScript();
+  pFrame->Script(&bar, WM_CHAR, _T('z'));
+  pFrame->Script(&bar, WM_CHAR, _T('o'));
+  bar.OpenItem(1);
+  TestPump();
+  CHECK(pFrame->m_nZoomIn == 1 && pFrame->m_nZoomOut == 1);
+  // The mouse: over Zoom its submenu opens; a click on Out runs it.
+  pFrame->ClearScript();
+  pFrame->ScriptItem(WM_MOUSEMOVE, 2);
+  pFrame->ScriptItem(WM_MOUSEMOVE, 1);
+  pFrame->ScriptItem(WM_LBUTTONUP, 1);
+  pFrame->m_lpszMenuBitmap = NULL;
+  bar.OpenItem(1);
+  TestPump();
+  CHECK(pFrame->m_nZoomOut == 2);
+  CHECK(pFrame->m_arShown.GetSize() >= 3 && pFrame->m_arShown[1] == 2);
+  // A picture of the View menu with its Zoom submenu open.
+  pFrame->ClearScript();
+  pFrame->ScriptItem(WM_MOUSEMOVE, 2);
+  pFrame->ScriptItem(WM_MOUSEMOVE, 0);
+  pFrame->m_lpszMenuBitmap = _T("fpframe-menu-submenu.bmp");
+  pFrame->ScriptItem(WM_NULL, 0);
+  bar.OpenItem(1);
+  TestPump();
+  CHECK(CMFCPopupMenu::GetActiveMenu() == NULL);
+
+  // A context menu returns the command picked, and runs no command.
+  {
+    pFrame->ClearScript();
+    pFrame->Script(&bar, WM_KEYDOWN, VK_DOWN);
+    pFrame->Script(&bar, WM_KEYDOWN, VK_RETURN);
+    CMenu menuContext;
+    menuContext.CreatePopupMenu();
+    menuContext.AppendMenu(MF_STRING, ID_VIEW_ZOOM_IN, _T("Zoom &In"));
+    menuContext.AppendMenu(MF_STRING, ID_VIEW_ZOOM_OUT, _T("Zoom &Out"));
+    CContextMenuManager manager;
+    int nOldIn = pFrame->m_nZoomIn;
+    UINT nCmd = manager.TrackPopupMenu(menuContext.GetSafeHmenu(), 100, 100, pFrame);
+    TestLog("context menu command %u", nCmd);
+    CHECK(nCmd == ID_VIEW_ZOOM_IN && pFrame->m_nZoomIn == nOldIn);
+  }
+
+  // Customize mode: a menu stays open, takes a dragged command, and gives
+  // the change to its menu bar item.
+  CMFCToolBar::SetCustomizeMode(TRUE);
+  bar.OpenItem(0);
+  TestPump();
+  CMFCPopupMenu* pMenu = CMFCPopupMenu::GetActiveMenu();
+  CHECK(pMenu != NULL && pMenu->IsCustomizePane());
+  if (pMenu != NULL) {
+    CHECK(pMenu->GetMenuItemCount() == 2);
+    CRect rectItem = pMenu->GetMenuBar()->GetButton(1)->Rect();
+    CPoint ptDrop(rectItem.CenterPoint().x, rectItem.top + 2);
+    pMenu->GetMenuBar()->ClientToScreen(&ptDrop);
+    CMFCToolBar& tools = pFrame->m_wndToolBar;
+    CPoint ptStart = tools.GetButton(0)->Rect().CenterPoint();
+    CPoint ptEnd = ptDrop;
+    tools.ScreenToClient(&ptEnd);
+    tools.PostMessage(WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(ptStart.x, ptStart.y));
+    tools.PostMessage(WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(ptEnd.x, ptEnd.y));
+    tools.PostMessage(WM_LBUTTONUP, 0, MAKELPARAM(ptEnd.x, ptEnd.y));
+    CMFCToolBarButton button(ID_VIEW_ZOOM_IN, -1, _T("Zoom &In"));
+    CHECK(CMFCToolBar::DragButton(&tools, button, NULL, -1));
+    TestPump();
+    CMFCToolBarMenuButton* pFile = DYNAMIC_DOWNCAST(CMFCToolBarMenuButton, bar.GetButton(0));
+    HMENU hFile = pFile != NULL ? pFile->GetMenu() : NULL;
+    TestLog("edited: %d menu items, %d in File", pMenu->GetMenuItemCount(), hFile ? ::GetMenuItemCount(hFile) : -1);
+    CHECK(pMenu->GetMenuItemCount() == 3 && hFile != NULL && ::GetMenuItemCount(hFile) == 3);
+    if (hFile != NULL) CHECK(::GetMenuItemID(hFile, 1) == ID_VIEW_ZOOM_IN);
+    TestSaveWindowBitmap(pFrame->m_hWnd, _T("fpframe-menu-customize.bmp"));
+    // Dragged off the menu, the item goes.
+    CMFCPopupMenuBar* pMenuBar = pMenu->GetMenuBar();
+    CPoint ptItem = pMenuBar->GetButton(1)->Rect().CenterPoint();
+    CPoint ptAway(ptItem.x + 300, ptItem.y + 200);
+    pMenuBar->PostMessage(WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(ptItem.x, ptItem.y));
+    pMenuBar->PostMessage(WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(ptAway.x, ptAway.y));
+    pMenuBar->PostMessage(WM_LBUTTONUP, 0, MAKELPARAM(ptAway.x, ptAway.y));
+    CHECK(CMFCToolBar::DragButton(pMenuBar, *pMenuBar->GetButton(1), pMenuBar, 1));
+    TestPump();
+    hFile = pFile != NULL ? pFile->GetMenu() : NULL;
+    CHECK(pMenu->GetMenuItemCount() == 2 && hFile != NULL && ::GetMenuItemCount(hFile) == 2);
+    // A command dragged over another item of the menu bar opens its menu.
+    CPoint ptView = bar.GetButton(1)->Rect().CenterPoint();
+    bar.ClientToScreen(&ptView);
+    tools.ScreenToClient(&ptView);
+    tools.PostMessage(WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(ptStart.x, ptStart.y));
+    tools.PostMessage(WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(ptView.x, ptView.y));
+    tools.PostMessage(WM_KEYDOWN, VK_ESCAPE, 0);
+    CHECK(!CMFCToolBar::DragButton(&tools, button, NULL, -1));
+    pMenu = CMFCPopupMenu::GetActiveMenu();
+    CHECK(pMenu != NULL && pMenu->GetParentButton() == bar.GetButton(1));
+  }
+  CMFCToolBar::SetCustomizeMode(FALSE);
+  TestPump();
+  CHECK(CMFCPopupMenu::GetActiveMenu() == NULL);
+
   // The usage counts, kept in an archive and read back.
   CMFCToolBar::ResetAllUsageCounts();
   CHECK(!CMFCToolBar::m_UsageCount.HasEnoughInformation());
@@ -606,32 +755,35 @@ static void TestMenuBarTracking() {
     ::RegDeleteKey(HKEY_CURRENT_USER, _T("Software\\clang-retro\\fpframetest"));
   }
 
-  // Personalized menus: the File menu first shows New and "More
-  // Commands"; that item shows the whole menu.
+  // Personalized menus: the File menu first shows New and the button that
+  // shows all commands; Up and Enter on that button show Exit too.
   CMFCMenuBar::SetRecentlyUsedMenus(TRUE);
   pFrame->ClearScript();
   pFrame->Script(&bar, WM_KEYDOWN, VK_UP);
   pFrame->Script(&bar, WM_KEYDOWN, VK_RETURN);
+  pFrame->m_lpszMenuBitmap = _T("fpframe-menu-personal.bmp");
+  pFrame->ScriptItem(WM_NULL, 0);
   bar.OpenItem(0);
   TestPump();
-  for (int i = 0; i < pFrame->m_arItemCounts.GetSize(); i++) TestLog("opened %d items", pFrame->m_arItemCounts[i]);
-  CHECK(pFrame->m_arItemCounts.GetSize() == 2);
-  if (pFrame->m_arItemCounts.GetSize() == 2) {
-    CHECK(pFrame->m_arItemCounts[0] == 3);
-    CHECK(pFrame->m_arItemCounts[1] == 2);
+  for (int i = 0; i < pFrame->m_arShown.GetSize(); i++)
+    TestLog("menu shows %d items, hides %d", pFrame->m_arShown[i], pFrame->m_arHides[i]);
+  CHECK(pFrame->m_arShown.GetSize() == 4);
+  if (pFrame->m_arShown.GetSize() == 4) {
+    CHECK(pFrame->m_arShown[0] == 1 && pFrame->m_arHides[0]);
+    CHECK(pFrame->m_arShown[3] == 2 && !pFrame->m_arHides[3]);
   }
   // A basic command always shows, and the rare one in a submenu goes.
   CMFCToolBar::AddBasicCommand(ID_APP_EXIT);
   pFrame->ClearScript();
   bar.OpenItem(0);
   TestPump();
-  CHECK(pFrame->m_arItemCounts.GetSize() == 1 && pFrame->m_arItemCounts[0] == 2);
+  CHECK(pFrame->m_arShown.GetSize() == 1 && pFrame->m_arShown[0] == 2 && !pFrame->m_arHides[0]);
   pFrame->ClearScript();
   bar.OpenItem(1);
   TestPump();
   // View: each command is rare (Toolbar ran once in ten runs), so only
-  // "More Commands" shows.
-  CHECK(pFrame->m_arItemCounts.GetSize() == 1 && pFrame->m_arItemCounts[0] == 1);
+  // the button that shows all commands shows.
+  CHECK(pFrame->m_arShown.GetSize() == 1 && pFrame->m_arShown[0] == 0 && pFrame->m_arHides[0]);
   CMFCMenuBar::SetRecentlyUsedMenus(FALSE);
   CList<UINT, UINT> lstNone;
   CMFCToolBar::SetBasicCommands(lstNone);

@@ -14,6 +14,7 @@
 
 class CMFCMenuBar : public CMFCToolBar {
   DECLARE_SERIAL(CMFCMenuBar)
+  friend class CMFCPopupMenu;
 public:
   CMFCMenuBar();
   virtual ~CMFCMenuBar();
@@ -64,18 +65,14 @@ protected:
   BOOL _RemoveMaximizeButtons();
   // The next (nDir 1) or previous (nDir -1) item after iFrom that has a menu.
   int _NextMenuItem(int iFrom, int nDir) const;
-  static LRESULT CALLBACK _MsgFilterHook(int nCode, WPARAM wParam, LPARAM lParam);
-  static LRESULT CALLBACK _CallWndProcHook(int nCode, WPARAM wParam, LPARAM lParam);
 
   HMENU m_hMenu, m_hDefaultMenu;
   UINT m_uiDefMenuResId;
   HWND m_hWndMaxChild;
-  // The menu tracking state: the item open now, the item to open next,
-  // the menu that holds the selection, and the selected item's flags.
+  // The menu tracking state: the item open now, the item to open next
+  // (and whether a key chose it), and a double click on the open item.
   int m_iOpenItem, m_iNextItem;
   BOOL m_bNextByKey, m_bDblClk;
-  HMENU m_hTopMenu, m_hMenuSel;
-  UINT m_uSelFlags;
 };
 
 #endif  // __AFXMENUBAR_H__

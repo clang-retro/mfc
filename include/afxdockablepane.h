@@ -14,6 +14,8 @@
 
 class CTabbedPane;
 class CMFCAutoHideBar;
+class CPaneDivider;
+class CPaneContainerManager;
 
 // A button on a pane's caption.
 #define AFX_HTCLOSE HTCLOSE
@@ -48,6 +50,7 @@ public:
 class CDockablePane : public CPane {
   DECLARE_SERIAL(CDockablePane)
   friend class CDockingManager;
+  friend class CPaneContainerManager;
   friend class CTabbedPane;
   friend class CMFCAutoHideBar;
   friend class CPaneFrameWnd;
@@ -92,6 +95,20 @@ public:
   virtual BOOL CanBeAttached() const { return TRUE; }
   virtual BOOL CanBeTabbedDocument() const { return FALSE; }
   virtual BOOL IsAccessibilityCompatible() { return TRUE; }
+
+  // ----- The row that the pane is docked in.
+  // The default divider of the pane's row, or NULL when it is not docked.
+  CPaneDivider* GetDefaultPaneDivider() const;
+  // The row's container manager (made at each layout), or NULL.
+  CPaneContainerManager* GetPaneContainerManager() const { return m_pContainerManager; }
+  // The share of the row's length, in percent, that the pane has.
+  int GetLastPercentInPaneContainer() const;
+  // Gives the pane n percent of its row's length; the other panes share
+  // the rest as they do now.
+  void SetLastPercentInPaneContainer(int n);
+  // Makes a default divider for a row on side dwAlignment of pParent.
+  static CPaneDivider* AFXAPI CreateDefaultPaneDivider(DWORD dwAlignment, CWnd* pParent,
+                                                       CRuntimeClass* pSliderRTC = NULL);
 
   // ----- Auto-hide.
   virtual void SetAutoHideMode(BOOL bMode, DWORD dwAlignment, CMFCAutoHideBar* pCurrAutoHideBar = NULL,
@@ -152,6 +169,8 @@ protected:
   CPoint m_ptTrackStart;
   CSize m_sizeTrackStart;
   HICON m_hIconBig, m_hIconSmall;
+  CPaneContainerManager* m_pContainerManager;  // the row, at the last layout
+  int m_nRowWeight;  // the pane's share of its row (0: an equal share)
 };
 
 #endif  // __AFXDOCKABLEPANE_H__

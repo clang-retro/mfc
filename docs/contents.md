@@ -278,7 +278,11 @@
   shows markers while a pane moves, and the pane docks at the marker
   where it is dropped; without it, a pane dropped near an edge of the
   frame docks at that edge. CDockSite and CDockingPanesRow tell which
-  panes are docked on each side and in each row. CWinAppEx::SaveState
+  panes are docked on each side and in each row. CPaneDivider windows
+  divide the rows: the default divider of a row changes its depth, and
+  the divider between two panes moves length from one pane to the
+  other. CPaneContainerManager and CPaneContainer hold the panes and
+  dividers of each row. CWinAppEx::SaveState
   and LoadState keep the layout of the panes in the registry
   (CDockingManager::SaveState and LoadState). An auto-hidden pane shows as a
   CMFCAutoHideButton on its side of the frame: the mouse over the button
@@ -291,8 +295,16 @@
   CMFCToolBar::SaveParameters writes these counts and the toolbar and
   menu options to the MFCToolBarParameters key, and LoadParameters reads
   them. CWinAppEx::SaveState and LoadState call them. With recently used menus
-  on, a menu bar's menu first shows the commands used often and a More
-  Commands item that shows the whole menu. LoadToolBarEx takes a
+  on, a menu bar's menu first shows the commands used often and a
+  button with two arrows (CMFCShowAllButton) that shows the whole menu.
+  The rarely used commands then show in a lighter color. The menus are
+  CMFCPopupMenu windows that the library draws: the command's image,
+  the check, the text, the shortcut key, and an arrow for a submenu. The
+  items are the buttons of a CMFCPopupMenuBar. In customize mode a menu
+  of the menu bar stays open: the user drags commands into it, moves
+  its items, and drags them off. A command dragged over a menu bar item
+  opens that item's menu. CContextMenuManager shows its menus as
+  CMFCPopupMenu windows too. LoadToolBarEx takes a
   CMFCToolBarInfo with the image resources. CMDIFrameWndEx draws MDI tabs
   over its children. While a menu of the menu bar is open, the mouse over another
   item, or Left and Right, open the next menu. A maximized MDI child puts
