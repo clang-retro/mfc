@@ -486,7 +486,10 @@ Refer to [Byte order](byte-order.md) for the rules that the tests check.
   depth and panes, a pane at a point), and the layout in the registry:
   the test saves it, moves the panes, loads it, and checks that each
   pane is on its side again with its size, and that a floating pane
-  floats at the same place. Then CMFCReBar with two toolbars in its bands (the layout, a command
+  floats at the same place. Then a CMultiPaneFrameWnd: a second pane
+  put below a floating pane, the captions, the divider that the mouse
+  moves, a hidden pane, a pane that floats out, and the frame that docks
+  both of its panes. Then CMFCReBar with two toolbars in its bands (the layout, a command
   from a band, the vertical alignment) and CMFCDropDownToolBar (the
   button's command, the toolbar dropped down under its arrow, Escape,
   and a command picked from it). Then the Customize window: its

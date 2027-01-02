@@ -204,8 +204,13 @@
   CPaneContainerManager objects. Panes docked beside each other share
   their row; a pane docked on another pane goes in a row of its own, or
   on a tab (CTabbedPane).
-* A CPaneFrameWnd holds one pane. CMultiPaneFrameWnd is the same class:
-  to float panes together, put them on the tabs of a CTabbedPane.
+* A resizable pane floats in a CMultiPaneFrameWnd. Its panes lie in one
+  line, side by side or one above the other, as the second pane sets it.
+  A third pane goes in the same line, whatever side it asks for. When
+  the frame docks, the first pane docks there and the others dock
+  beside it in the same order. A floating toolbar has a CPaneFrameWnd
+  of its own. The saved layout keeps where each floating pane is, but
+  not which panes share a frame.
 * CDockingManager::SaveState and LoadState keep the layout in one
   binary registry value, PanesLayout, under the key
   DockingManager-ID of the profile. For each pane with an ID the

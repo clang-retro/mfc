@@ -621,6 +621,79 @@ static void TestDockState(CMainFrame* pFrame) {
 }
 
 // ---------------------------------------------------------------------
+// Several panes in one floating frame
+
+/// Floats a pane, puts another beside it in its frame, drags the divider,
+/// hides one, takes one out, and docks the frame.
+/// @param pFrame the frame that holds the panes.
+static void TestMultiPaneFrame(CMainFrame* pFrame) {
+  TestLog("multi-pane frame...");
+  CDockablePane& search = pFrame->m_wndSearch;
+  CDockablePane& files = pFrame->m_wndFiles;
+  CWnd* pMini = Float(&search, CPoint(300, 150));
+  CMultiPaneFrameWnd* pMulti = DYNAMIC_DOWNCAST(CMultiPaneFrameWnd, pMini);
+  CHECK(pMulti != NULL && search.GetCaptionHeight() == 0);
+  if (pMulti == NULL) return;
+  CHECK(pMulti->GetPaneCount() == 1);
+
+  // A second pane goes below the first, and both show their captions.
+  CHECK(files.DockToWindow(&search, CBRS_ALIGN_BOTTOM));
+  TestPump();
+  CHECK(pMulti->GetPaneCount() == 2 && !pMulti->IsHorizontalLayout());
+  CHECK(files.IsFloating() && (CWnd*)files.GetParentMiniFrame() == pMulti && !files.IsDocked());
+  CHECK(search.GetCaptionHeight() > 0 && files.GetCaptionHeight() > 0);
+  CRect rSearch, rFiles, rDivider;
+  search.GetWindowRect(rSearch);
+  files.GetWindowRect(rFiles);
+  TestLog("multi: search %d..%d, files %d..%d", rSearch.top, rSearch.bottom, rFiles.top, rFiles.bottom);
+  CHECK(rFiles.top == rSearch.bottom + CMultiPaneFrameWnd::m_nDividerWidth && rFiles.left == rSearch.left);
+  TestSaveWindowBitmap(pMulti->m_hWnd, _T("fppanetest-multipane.bmp"));
+
+  // The divider moves with the mouse.
+  CHECK(pMulti->GetDividerRect(0, rDivider));
+  CPoint pt = rDivider.CenterPoint();
+  pMulti->SendMessage(WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(pt.x, pt.y));
+  pMulti->SendMessage(WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(pt.x, pt.y + 20));
+  pMulti->SendMessage(WM_LBUTTONUP, 0, MAKELPARAM(pt.x, pt.y + 20));
+  CRect rSearch2;
+  search.GetWindowRect(rSearch2);
+  CHECK(rSearch2.Height() == rSearch.Height() + 20);
+
+  // A hidden pane gives its room to the other; the frame stays.
+  files.ShowPane(FALSE, FALSE, FALSE);
+  TestPump();
+  CRect rClient;
+  pMulti->GetClientRect(rClient);
+  search.GetWindowRect(rSearch2);
+  CHECK(pMulti->IsWindowVisible() && rSearch2.Height() == rClient.Height());
+  files.ShowPane(TRUE, FALSE, FALSE);
+  TestPump();
+
+  // A pane that floats on its own leaves the frame.
+  files.FloatPane(CRect(CPoint(500, 300), CSize(150, 100)));
+  TestPump();
+  CHECK(pMulti->GetPaneCount() == 1 && files.IsFloating() && (CWnd*)files.GetParentMiniFrame() != pMulti);
+  CHECK(search.GetCaptionHeight() == 0);
+
+  // Docking the frame docks all of its panes.
+  CHECK(files.DockToWindow(&search, CBRS_ALIGN_RIGHT));
+  TestPump();
+  CHECK(pMulti->GetPaneCount() == 2 && pMulti->IsHorizontalLayout());
+  BOOL bWasDocked = FALSE;
+  pMulti->DockPane(bWasDocked);  // destroys the frame
+  pFrame->RecalcLayout();
+  TestPump();
+  CHECK(search.IsDocked() && files.IsDocked() && !search.IsFloating() && !files.IsFloating());
+  TestLog("docked: search side %lx, files side %lx", search.GetCurrentAlignment(), files.GetCurrentAlignment());
+  CHECK(files.GetCurrentAlignment() == search.GetCurrentAlignment());
+
+  search.DockToFrameWindow(CBRS_ALIGN_LEFT);
+  files.DockToFrameWindow(CBRS_ALIGN_RIGHT);
+  pFrame->RecalcLayout();
+  TestPump();
+}
+
+// ---------------------------------------------------------------------
 
 class CTestApp : public CWinAppEx {
 public:
@@ -643,6 +716,7 @@ public:
     TestPaneDialog(pFrame);
     TestSmartDocking(pFrame);
     TestDockState(pFrame);
+    TestMultiPaneFrame(pFrame);
     TestReBar();
 
     pFrame->DestroyWindow();

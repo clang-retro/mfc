@@ -51,6 +51,7 @@ class CDockablePane : public CPane {
   friend class CTabbedPane;
   friend class CMFCAutoHideBar;
   friend class CPaneFrameWnd;
+  friend class CMultiPaneFrameWnd;
   friend class CBaseTabbedPane;
 
 public:

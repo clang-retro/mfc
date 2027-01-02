@@ -269,7 +269,8 @@
   CMFCToolBarComboBoxButton), CMFCStatusBar (panes with text, icons,
   animations and progress), and the docking manager with CDockablePane:
   panes docked on any side, resized by their dividers, put on tabs
-  together (CTabbedPane), floated in a CPaneFrameWnd, auto-hidden on the
+  together (CTabbedPane), floated in a CPaneFrameWnd or, with other panes
+  and dividers between them, in a CMultiPaneFrameWnd, auto-hidden on the
   frame's edge to slide out over the view, and listed on the View menu
   with commands to show and hide them. CPaneDialog puts a dialog template
   in a docking pane. Smart docking (CSmartDockingManager and its guides)

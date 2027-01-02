@@ -52,6 +52,7 @@
 #include <afxdockablepane.h>
 #include <afxtabbedpane.h>
 #include <afxpaneframewnd.h>
+#include <afxmultipaneframewnd.h>
 #include <afxautohidebutton.h>
 #include <afxautohidebar.h>
 #include <afxtoolbarimages.h>
