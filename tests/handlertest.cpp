@@ -310,6 +310,16 @@ static void TestSearchFilter() {
   // Init again starts from the first chunk.
   CHECK(pFilter->Init(0, 0, NULL, NULL) == S_OK);
   CHECK(pFilter->GetChunk(&stat) == S_OK && stat.idChunk == 1);
+  // Asked for the title only, the filter skips the words.
+  FULLPROPSPEC spec;
+  spec.guidPropSet = PKEY_Title.fmtid;
+  spec.psProperty.ulKind = PRSPEC_PROPID;
+  spec.psProperty.propid = PKEY_Title.pid;
+  CHECK(pFilter->Init(IFILTER_INIT_APPLY_INDEX_ATTRIBUTES, 1, &spec, NULL) == S_OK);
+  CHECK(pFilter->GetChunk(&stat) == S_OK && stat.flags == CHUNK_VALUE &&
+        stat.attribute.psProperty.propid == PKEY_Title.pid);
+  CHECK(pFilter->GetChunk(&stat) == FILTER_E_END_OF_CHUNKS);
+  CHECK(pFilter->Init(0, 1, NULL, NULL) == E_INVALIDARG);
 
   pInit->Release();
   pFilter->Release();

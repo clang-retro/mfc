@@ -272,5 +272,4 @@
   ATL_PREVIEW_HANDLER_ENTRIES, ATL_THUMBNAIL_PROVIDER_ENTRIES or
   ATL_SEARCH_FILTER_ENTRIES macro. ATL::IDocument::OnUnload tells the
   document that the handler is done; CDocument then deletes itself
-  (OnUnloadHandler). CSearchFilterImpl does not use the attributes
-  that IFilter::Init gives, and BindRegion gives E_NOTIMPL.
+  (OnUnloadHandler).

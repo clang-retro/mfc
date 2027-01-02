@@ -23,6 +23,7 @@
 
 #include <atlbase.h>
 #include <atlcom.h>
+#include <atlcoll.h>
 #include <atlhandler.h>
 #include <shobjidl.h>
 #if defined(_WINPORT) || !defined(__has_include) || __has_include(<thumbcache.h>)
@@ -319,10 +320,14 @@ public:
   // IInitializeWithStream
   STDMETHOD(Initialize)(IStream* pStream, DWORD grfMode) { return LoadDocument(pStream, grfMode); }
 
-  // IFilter. Init makes the chunks again; the attributes are not used.
-  STDMETHOD(Init)(ULONG, ULONG, const FULLPROPSPEC*, ULONG* pFlags) {
+  // IFilter. Init makes the chunks again. When it gets attributes, the
+  // filter gives only the chunks of those attributes.
+  STDMETHOD(Init)(ULONG, ULONG cAttributes, const FULLPROPSPEC* aAttributes, ULONG* pFlags) {
     if (m_pDocument == NULL) return E_UNEXPECTED;
+    if (cAttributes > 0 && aAttributes == NULL) return E_INVALIDARG;
     if (pFlags != NULL) *pFlags = 0;
+    m_arAttributes.RemoveAll();
+    for (ULONG i = 0; i < cAttributes; i++) m_arAttributes.Add(_Attribute(aAttributes[i]));
     m_pDocument->ClearChunkList();
     m_pDocument->InitializeSearchContent();
     m_pDocument->BeginReadChunks();
@@ -334,15 +339,19 @@ public:
     if (pStat == NULL) return E_INVALIDARG;
     if (m_pDocument == NULL) return E_UNEXPECTED;
     IFilterChunkValue* pChunk = NULL;
-    if (!m_pDocument->ReadNextChunkValue(&pChunk) || pChunk == NULL) {
-      m_pChunk = NULL;
-      return FILTER_E_END_OF_CHUNKS;
+    HRESULT hr;
+    for (;;) {
+      if (!m_pDocument->ReadNextChunkValue(&pChunk) || pChunk == NULL) {
+        m_pChunk = NULL;
+        return FILTER_E_END_OF_CHUNKS;
+      }
+      hr = pChunk->CopyChunk(pStat);
+      if (FAILED(hr) || _IsWanted(pStat->attribute)) break;
     }
     m_pChunk = pChunk;
     m_nTextPos = 0;
     m_bValueGiven = FALSE;
     m_strText = pChunk->GetString();
-    HRESULT hr = pChunk->CopyChunk(pStat);
     pStat->idChunk = ++m_idChunk;
     pStat->idChunkSource = m_idChunk;
     return hr;
@@ -368,9 +377,40 @@ public:
     m_bValueGiven = TRUE;
     return m_pChunk->GetValue(ppPropValue);
   }
+  // Reserved by the interface: no filter binds a region.
   STDMETHOD(BindRegion)(FILTERREGION, REFIID, void**) { return E_NOTIMPL; }
 
 protected:
+  // An attribute that Init asked for: its property set, and its ID or name.
+  struct Attribute {
+    GUID guidPropSet;
+    ULONG ulKind;
+    PROPID propid;
+    CStringW strName;
+  };
+  // Copies spec, with its name, since the caller keeps the original.
+  static Attribute _Attribute(const FULLPROPSPEC& spec) {
+    Attribute a;
+    a.guidPropSet = spec.guidPropSet;
+    a.ulKind = spec.psProperty.ulKind;
+    a.propid = spec.psProperty.ulKind == PRSPEC_PROPID ? spec.psProperty.propid : 0;
+    if (spec.psProperty.ulKind == PRSPEC_LPWSTR && spec.psProperty.lpwstr != NULL) a.strName = spec.psProperty.lpwstr;
+    return a;
+  }
+  // TRUE when Init asked for no attributes, or for the chunk's attribute.
+  BOOL _IsWanted(const FULLPROPSPEC& spec) const {
+    if (m_arAttributes.IsEmpty()) return TRUE;
+    for (size_t i = 0; i < m_arAttributes.GetCount(); i++) {
+      const Attribute& a = m_arAttributes[i];
+      if (a.guidPropSet != spec.guidPropSet || a.ulKind != spec.psProperty.ulKind) continue;
+      if (a.ulKind == PRSPEC_PROPID ? a.propid == spec.psProperty.propid
+                                    : spec.psProperty.lpwstr != NULL && a.strName.CompareNoCase(spec.psProperty.lpwstr) == 0)
+        return TRUE;
+    }
+    return FALSE;
+  }
+
+  CAtlArray<Attribute> m_arAttributes;  // from Init
   IFilterChunkValue* m_pChunk;  // the chunk of the last GetChunk
   CStringW m_strText;           // its text
   ULONG m_idChunk;

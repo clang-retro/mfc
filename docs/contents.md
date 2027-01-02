@@ -155,7 +155,8 @@
   the COM handlers CPreviewHandlerImpl (IPreviewHandler,
   IPreviewHandlerVisuals, IOleWindow, IObjectWithSite),
   CThumbnailProviderImpl (IThumbnailProvider) and CSearchFilterImpl
-  (IFilter), each with IInitializeWithStream, and the
+  (IFilter; when IFilter::Init gets attributes, it gives only the chunks
+  of those attributes), each with IInitializeWithStream, and the
   ATL_*_ENTRIES macros for their COM maps. The portable layer has the
   headers that they use: `propidl.h` (PROPVARIANT, PropVariantClear,
   PropVariantCopy), `filter.h`, `thumbcache.h`, `propkey.h` and the
