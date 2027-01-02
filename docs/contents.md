@@ -278,7 +278,11 @@
   shows markers while a pane moves, and the pane docks at the marker
   where it is dropped; without it, a pane dropped near an edge of the
   frame docks at that edge. CDockSite and CDockingPanesRow tell which
-  panes are docked on each side and in each row. CWinAppEx::SaveState
+  panes are docked on each side and in each row. CPaneDivider windows
+  divide the rows: the default divider of a row changes its depth, and
+  the divider between two panes moves length from one pane to the
+  other. CPaneContainerManager and CPaneContainer hold the panes and
+  dividers of each row. CWinAppEx::SaveState
   and LoadState keep the layout of the panes in the registry
   (CDockingManager::SaveState and LoadState). An auto-hidden pane shows as a
   CMFCAutoHideButton on its side of the frame: the mouse over the button

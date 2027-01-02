@@ -9,6 +9,8 @@
 #include <afxdockingmanager.h>
 #include <afxdocksite.h>
 #include <afxdockablepane.h>
+#include <afxpanedivider.h>
+#include <afxpanecontainermanager.h>
 #include <afxtabbedpane.h>
 #include <afxpaneframewnd.h>
 #include <afxmultipaneframewnd.h>
@@ -426,7 +428,7 @@ CDockingManager::CDockingManager()
     : m_pParentWnd(NULL), m_pMenuBar(NULL), m_dwEnabledDockingAlignment(0), m_dwEnabledSlideAlignment(0),
       m_rectClientAreaBounds(0, 0, 0, 0), m_bDockSiteMenu(FALSE), m_bPaneContextMenu(FALSE),
       m_bPaneContextMenuToolbarsOnly(FALSE), m_bDisableRestoreDockState(FALSE), m_bIsPrintPreviewMode(FALSE),
-      m_bLockUpdate(FALSE), m_bInLayout(FALSE), m_uiCustomizeCmd(0), m_pSDManager(NULL) {
+      m_bLockUpdate(FALSE), m_bInLayout(FALSE), m_uiCustomizeCmd(0), m_pSDManager(NULL), m_nDividersUsed(0) {
   for (int i = 0; i < 4; i++) m_pAutoHideBars[i] = NULL;
   for (int i = 0; i < 4; i++) m_pDockSites[i] = NULL;
 }
@@ -435,6 +437,8 @@ CDockingManager::~CDockingManager() {
   for (int i = 0; i < 4; i++) delete m_pAutoHideBars[i];
   for (int i = 0; i < 4; i++) delete m_pDockSites[i];
   delete m_pSDManager;
+  _ClearContainerManagers();
+  while (!m_lstPaneDividers.IsEmpty()) delete (CPaneDivider*)m_lstPaneDividers.RemoveHead();
 }
 
 BOOL CDockingManager::Create(CFrameWnd* pParentWnd) {
@@ -827,6 +831,9 @@ void CDockingManager::AdjustDockingLayout(HDWP) {
   m_bInLayout = TRUE;
   CRect rect;
   m_pParentWnd->GetClientRect(rect);
+  _ClearContainerManagers();
+  m_nDividersUsed = 0;
+  const int nDividerWidth = CPaneDivider::m_nDefaultWidth;
 
   // Two passes over the docked panes, outermost first: the bars that
   // keep their size, then (inside the auto-hide strips) the resizable
@@ -877,7 +884,8 @@ void CDockingManager::AdjustDockingLayout(HDWP) {
         int d = bHorz ? aSize[i].cy : aSize[i].cx;
         if (d > nDepth) nDepth = d;
       }
-      int nRoom = bHorz ? rect.Height() : rect.Width();
+      // A row of resizable panes has a default divider on its inner edge.
+      int nRoom = (bHorz ? rect.Height() : rect.Width()) - (nPass == 1 ? nDividerWidth : 0);
       if (nPass == 1 && nDepth > nRoom - kMinDockSize) nDepth = nRoom - kMinDockSize;
       if (nDepth > nRoom) nDepth = nRoom;
       if (nDepth < 0) nDepth = 0;
@@ -888,16 +896,32 @@ void CDockingManager::AdjustDockingLayout(HDWP) {
         case CBRS_ALIGN_LEFT: rectRow.right = rect.left += nDepth; break;
         default: rectRow.left = rect.right -= nDepth; break;
       }
+      CPaneContainerManager* pRowManager = nPass == 1 ? _LayoutRowDividers(dwAlign, rect, rectRow) : NULL;
 
       // Along the row: the bars at their length (the last takes what is
       // left when it stretches), the resizable panes share it.
       int nLength = bHorz ? rectRow.Width() : rectRow.Height();
       int x = bHorz ? rectRow.left : rectRow.top;
       int nEnd = x + nLength;
+      // The panes of a resizable row share its length by their weights
+      // (equal shares when a pane has none), less the inner dividers.
+      int aWeight[64], nWeights = 0;
+      for (int i = 0; i < n; i++) {
+        CDockablePane* pPane = DYNAMIC_DOWNCAST(CDockablePane, aRow[i]);
+        aWeight[i] = pPane != NULL ? pPane->m_nRowWeight : 0;
+        nWeights = aWeight[i] > 0 && nWeights >= 0 ? nWeights + aWeight[i] : -1;
+      }
+      if (pRowManager != NULL) nLength -= (n - 1) * nDividerWidth;
       for (int i = 0; i < n; i++) {
         int cx;
         if (aRow[i]->IsResizable()) {
-          cx = (nEnd - x) / (n - i);
+          if (i == n - 1)
+            cx = nEnd - x;
+          else if (nWeights > 0)
+            cx = max((int)((LONGLONG)nLength * aWeight[i] / nWeights), kMinDockSize);
+          else
+            cx = (nEnd - x - (pRowManager != NULL ? (n - 1 - i) * nDividerWidth : 0)) / (n - i);
+          if (cx < 0) cx = 0;
         } else {
           CSize sizeStretch = aRow[i]->CalcFixedLayout(TRUE, bHorz);
           cx = bHorz ? sizeStretch.cx : sizeStretch.cy;
@@ -907,6 +931,8 @@ void CDockingManager::AdjustDockingLayout(HDWP) {
         CRect r = bHorz ? CRect(x, rectRow.top, x + cx, rectRow.bottom) : CRect(rectRow.left, x, rectRow.right, x + cx);
         aRow[i]->SetWindowPos(NULL, r.left, r.top, r.Width(), r.Height(), SWP_NOZORDER | SWP_NOACTIVATE);
         x += cx;
+        if (pRowManager != NULL) _AddRowPane(pRowManager, aRow[i], i < n - 1, bHorz, rectRow, x);
+        if (pRowManager != NULL && i < n - 1) x += nDividerWidth;
       }
     }
   }
@@ -921,8 +947,56 @@ void CDockingManager::AdjustDockingLayout(HDWP) {
     for (int j = 0; j < pBar->GetCount(); j++)
       if (pBar->GetPane(j)->IsSlidOut()) pBar->GetPane(j)->_PlaceSlidOut();
   }
+  // The dividers that this layout did not use go out of view.
+  int i = 0;
+  for (POSITION posDivider = m_lstPaneDividers.GetHeadPosition(); posDivider != NULL; i++) {
+    CPaneDivider* pSlider = (CPaneDivider*)m_lstPaneDividers.GetNext(posDivider);
+    if (i >= m_nDividersUsed && pSlider->GetSafeHwnd() != NULL && pSlider->IsWindowVisible())
+      pSlider->ShowWindow(SW_HIDE);
+  }
   _UpdateDockSites();
   m_bInLayout = FALSE;
+}
+
+CPaneContainerManager* CDockingManager::_LayoutRowDividers(DWORD dwAlign, CRect& rectClient, const CRect& rectRow) {
+  BOOL bHorz = (dwAlign & CBRS_ORIENT_HORZ) != 0;
+  int nWidth = CPaneDivider::m_nDefaultWidth;
+  CRect r = rectRow;
+  switch (dwAlign) {
+    case CBRS_ALIGN_TOP: r.top = rectRow.bottom; r.bottom = rectClient.top += nWidth; break;
+    case CBRS_ALIGN_BOTTOM: r.bottom = rectRow.top; r.top = rectClient.bottom -= nWidth; break;
+    case CBRS_ALIGN_LEFT: r.left = rectRow.right; r.right = rectClient.left += nWidth; break;
+    default: r.right = rectRow.left; r.left = rectClient.right -= nWidth; break;
+  }
+  CPaneDivider* pDefault = _NextDivider(TRUE, bHorz ? CPaneDivider::SS_HORZ : CPaneDivider::SS_VERT);
+  CPaneContainerManager* pManager = new CPaneContainerManager;
+  pManager->Create(m_pParentWnd, pDefault);
+  m_lstContainerManagers.AddTail(pManager);
+  if (pDefault != NULL) _PlaceDivider(pDefault, r);
+  return pManager;
+}
+
+void CDockingManager::_AddRowPane(CPaneContainerManager* pManager, CBasePane* pBar, BOOL bDividerAfter, BOOL bHorz,
+                                  const CRect& rectRow, int x) {
+  CDockablePane* pPane = DYNAMIC_DOWNCAST(CDockablePane, pBar);
+  if (pPane == NULL) return;
+  CPaneDivider* pSlider = NULL;
+  if (bDividerAfter) {
+    // An inner divider crosses the row, so it is at right angles to it.
+    pSlider = _NextDivider(FALSE, bHorz ? CPaneDivider::SS_VERT : CPaneDivider::SS_HORZ);
+    int nWidth = CPaneDivider::m_nDefaultWidth;
+    if (pSlider != NULL)
+      _PlaceDivider(pSlider, bHorz ? CRect(x, rectRow.top, x + nWidth, rectRow.bottom)
+                                   : CRect(rectRow.left, x, rectRow.right, x + nWidth));
+  }
+  pManager->_AddPane(pPane, pSlider);
+  pPane->m_pContainerManager = pManager;
+}
+
+void CDockingManager::_PlaceDivider(CPaneDivider* pSlider, const CRect& rect) {
+  pSlider->SetWindowPos(&CWnd::wndTop, rect.left, rect.top, rect.Width(), rect.Height(),
+                        SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  pSlider->Invalidate(FALSE);
 }
 
 // ---------------------------------------------------------------------
@@ -958,7 +1032,8 @@ END_MESSAGE_MAP()
 CDockablePane::CDockablePane()
     : m_bHasGripper(TRUE), m_bSlidOut(FALSE), m_bTrackingDivider(FALSE), m_bTrackingButton(FALSE),
       m_bCaptionDown(FALSE), m_bWasActive(FALSE), m_dwTabbedStyle(AFX_CBRS_REGULAR_TABS), m_pAutoHideBar(NULL),
-      m_pPressedButton(NULL), m_ptTrackStart(0, 0), m_sizeTrackStart(0, 0), m_hIconBig(NULL), m_hIconSmall(NULL) {
+      m_pPressedButton(NULL), m_ptTrackStart(0, 0), m_sizeTrackStart(0, 0), m_hIconBig(NULL), m_hIconSmall(NULL),
+      m_pContainerManager(NULL), m_nRowWeight(0) {
   m_lstCaptionButtons.AddTail(new CMFCCaptionButton(AFX_HTCLOSE));
   m_lstCaptionButtons.AddTail(new CMFCCaptionButton(AFX_HTMAXBUTTON));
 }
@@ -1013,7 +1088,9 @@ int CDockablePane::GetCaptionHeight() const {
 
 DWORD CDockablePane::_DividerSide() const {
   if (m_pMiniFrame != NULL || m_pTabbedParent != NULL) return 0;
-  if (m_pAutoHideBar == NULL && !const_cast<CDockablePane*>(this)->IsDocked()) return 0;
+  // A docked pane's row has CPaneDivider windows; only an auto-hidden
+  // pane that slides out has its own resizing edge.
+  if (m_pAutoHideBar == NULL) return 0;
   switch (GetCurrentAlignment()) {
     case CBRS_ALIGN_LEFT: return CBRS_ALIGN_RIGHT;
     case CBRS_ALIGN_RIGHT: return CBRS_ALIGN_LEFT;

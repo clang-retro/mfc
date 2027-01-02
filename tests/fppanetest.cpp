@@ -766,6 +766,101 @@ static void TestDockState(CMainFrame* pFrame) {
 }
 
 // ---------------------------------------------------------------------
+// The dividers of the docked rows
+
+/// Drags the mouse on a divider window from its center by (dx, dy).
+/// @param pSlider the divider.
+/// @param dx, dy the distance to drag.
+static void DragDivider(CPaneDivider* pSlider, int dx, int dy) {
+  CRect rect;
+  pSlider->GetClientRect(rect);
+  CPoint pt = rect.CenterPoint();
+  pSlider->SendMessage(WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(pt.x, pt.y));
+  pSlider->SendMessage(WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(pt.x + dx, pt.y + dy));
+  pSlider->SendMessage(WM_LBUTTONUP, 0, MAKELPARAM(pt.x + dx, pt.y + dy));
+  TestPump();
+}
+
+/// Checks the default divider of a docked row and the inner divider
+/// between two panes of one row, and drags each.
+/// @param pFrame the frame that holds the panes.
+static void TestPaneDividers(CMainFrame* pFrame) {
+  TestLog("pane dividers...");
+  CDockablePane& search = pFrame->m_wndSearch;
+  CDockablePane& files = pFrame->m_wndFiles;
+
+  // The Files row on the right: its default divider is on its left edge.
+  CPaneDivider* pDefault = files.GetDefaultPaneDivider();
+  CHECK(pDefault != NULL && pDefault->IsDefault() && !pDefault->IsHorizontal());
+  if (pDefault == NULL) return;
+  CHECK(pDefault->GetWidth() == CPaneDivider::m_nDefaultWidth && pDefault->IsWindowVisible());
+  CRect rFiles, rDivider;
+  files.GetWindowRect(rFiles);
+  pDefault->GetWindowRect(rDivider);
+  TestLog("default divider %d..%d, files %d..%d", rDivider.left, rDivider.right, rFiles.left, rFiles.right);
+  CHECK(rDivider.right == rFiles.left && rDivider.Height() == rFiles.Height());
+  CObList lstBars;
+  pDefault->GetPanes(lstBars);
+  CHECK(lstBars.GetCount() == 1 && lstBars.GetHead() == &files);
+  CHECK(files.GetLastPercentInPaneContainer() == 100);
+
+  // Dragged left, the row grows.
+  int nWidth = rFiles.Width();
+  DragDivider(pDefault, -30, 0);
+  files.GetWindowRect(rFiles);
+  TestLog("files after drag: width %d (was %d)", rFiles.Width(), nWidth);
+  CHECK(rFiles.Width() == nWidth + 30);
+
+  // Two panes in one row: an inner divider goes between them.
+  CHECK(search.DockToWindow(&files, CBRS_ALIGN_BOTTOM));
+  pFrame->RecalcLayout();
+  TestPump();
+  CHECK(search.IsDocked() && search.GetCurrentAlignment() == files.GetCurrentAlignment());
+  CPaneContainerManager* pManager = files.GetPaneContainerManager();
+  CHECK(pManager != NULL && pManager == search.GetPaneContainerManager());
+  if (pManager == NULL) return;
+  CHECK(pManager->GetPaneCount() == 2 && pManager->GetNodeCount() >= 3);
+  CObList lstSliders;
+  pManager->AddPanesToList(NULL, &lstSliders);
+  CHECK(lstSliders.GetCount() == 1);
+  if (lstSliders.IsEmpty()) return;
+  CPaneDivider* pInner = (CPaneDivider*)lstSliders.GetHead();
+  CHECK(!pInner->IsDefault() && pInner->IsHorizontal());
+  CRect rSearch;
+  files.GetWindowRect(rFiles);
+  search.GetWindowRect(rSearch);
+  pInner->GetWindowRect(rDivider);
+  TestLog("row: files %d..%d, divider %d..%d, search %d..%d", rFiles.top, rFiles.bottom, rDivider.top,
+          rDivider.bottom, rSearch.top, rSearch.bottom);
+  CHECK(rDivider.top == rFiles.bottom && rSearch.top == rDivider.bottom);
+  CHECK(Near(files.GetLastPercentInPaneContainer(), 50));
+  TestSaveWindowBitmap(pFrame->m_hWnd, _T("fppanetest-dividers.bmp"));
+
+  // Dragged down, the inner divider gives length to the upper pane.
+  int nFiles = rFiles.Height(), nSearch = rSearch.Height();
+  DragDivider(pInner, 0, 40);
+  files.GetWindowRect(rFiles);
+  search.GetWindowRect(rSearch);
+  TestLog("after drag: files %d, search %d", rFiles.Height(), rSearch.Height());
+  CHECK(Near(rFiles.Height(), nFiles + 40) && Near(rSearch.Height(), nSearch - 40));
+  int nMin, nMax, nStep;
+  pManager = files.GetPaneContainerManager();
+  pManager->GetMinMaxOffset(pInner, nMin, nMax, nStep);
+  CHECK(nMin < 0 && nMax > 0 && nMax == rSearch.Height() - 24);
+
+  // A set share.
+  files.SetLastPercentInPaneContainer(25);
+  TestPump();
+  TestLog("files share %d", files.GetLastPercentInPaneContainer());
+  CHECK(Near(files.GetLastPercentInPaneContainer(), 25, 1));
+
+  search.DockToFrameWindow(CBRS_ALIGN_LEFT);
+  pFrame->RecalcLayout();
+  TestPump();
+  CHECK(search.GetPaneContainerManager() != files.GetPaneContainerManager());
+}
+
+// ---------------------------------------------------------------------
 // Several panes in one floating frame
 
 /// Floats a pane, puts another beside it in its frame, drags the divider,
@@ -862,6 +957,7 @@ public:
     TestSmartDocking(pFrame);
     TestDockState(pFrame);
     TestMultiPaneFrame(pFrame);
+    TestPaneDividers(pFrame);
     TestReBar();
 
     pFrame->DestroyWindow();

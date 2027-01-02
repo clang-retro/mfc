@@ -45,6 +45,7 @@ class CDockingPanesRow;
 class CBasePane : public CWnd {
   DECLARE_DYNAMIC(CBasePane)
   friend class CDockingManager;
+  friend class CPaneContainerManager;
   friend class CPaneFrameWnd;
   friend class CMultiPaneFrameWnd;
   friend class CBaseTabbedPane;

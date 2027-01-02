@@ -490,7 +490,12 @@ Refer to [Byte order](byte-order.md) for the rules that the tests check.
   floats at the same place. Then a CMultiPaneFrameWnd: a second pane
   put below a floating pane, the captions, the divider that the mouse
   moves, a hidden pane, a pane that floats out, and the frame that docks
-  both of its panes. Then CMFCReBar with two toolbars in its bands (the layout, a command
+  both of its panes. Then the dividers of the docked rows: the default
+  divider on the inner edge of a row, which makes the row deeper when
+  the mouse moves it, and the divider between two panes of one row,
+  which moves length from one pane to the other. The test also checks
+  the offset limits and a share set with
+  SetLastPercentInPaneContainer. Then CMFCReBar with two toolbars in its bands (the layout, a command
   from a band, the vertical alignment) and CMFCDropDownToolBar (the
   button's command, the toolbar dropped down under its arrow, Escape,
   a command picked from it, and the toolbar dropped down when the button

@@ -199,11 +199,15 @@
   from that list. These objects tell where the panes are, but they are
   not windows, and a change to them does not move a pane. Keep a row
   only until the next layout.
-* A pane's divider is its own resizing edge, in its nonclient area.
-  There is no CPaneDivider window, and there are no CPaneContainer or
-  CPaneContainerManager objects. Panes docked beside each other share
-  their row; a pane docked on another pane goes in a row of its own, or
-  on a tab (CTabbedPane).
+* The docking manager makes the CPaneContainerManager of each row of
+  resizable panes again at each layout, as it does the dock sites. Do
+  not keep a manager or a CPaneContainer after the next layout. The
+  CPaneDivider windows stay, and the manager uses them again. Each row
+  has one default divider on its inner edge and one divider between
+  each two panes. Panes docked beside each other share their row; a
+  pane docked on another pane goes in a row of its own, or on a tab
+  (CTabbedPane). An auto-hidden pane that slides out has its own
+  resizing edge in its nonclient area, not a divider window.
 * A resizable pane floats in a CMultiPaneFrameWnd. Its panes lie in one
   line, side by side or one above the other, as the second pane sets it.
   A third pane goes in the same line, whatever side it asks for. When
