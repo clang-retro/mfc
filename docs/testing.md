@@ -480,7 +480,8 @@ Refer to [Byte order](byte-order.md) for the rules that the tests check.
   Right into a submenu, Enter), with the underlined letters, and with
   the mouse, and saves pictures of the open menus. In customize mode it
   drags a command into a menu, drags the item off again, and drags a
-  command over a menu bar item to open its menu. The
+  command over a menu bar item to open its menu. A context menu from
+  CContextMenuManager::TrackPopupMenu returns its command. The
   auto-hide part also moves the mouse over the pane's button: the pane
   slides out after the delay, and back when the mouse goes.
 * `fppanetest` (Windows, Linux and macOS): CPaneDialog (the dialog

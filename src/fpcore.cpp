@@ -10,6 +10,7 @@
 #include <afxtoolbar.h>
 #include <afxwinappex.h>
 #include <afxvisualmanager.h>
+#include <afxpopupmenu.h>
 #include <afxbutton.h>
 #include <afxeditbrowsectrl.h>
 #include <afxspinbuttonctrl.h>
@@ -941,17 +942,11 @@ BOOL CContextMenuManager::ShowPopupMenu(HMENU hmenuPopup, int x, int y, CWnd* pW
     x = pt.x;
     y = pt.y;
   }
-  UINT uFlags = TPM_LEFTBUTTON | TPM_RIGHTBUTTON | (bRightAlign ? TPM_RIGHTALIGN : TPM_LEFTALIGN);
-  BOOL bRes;
-  if (bOwnMessage) {
-    bRes = ::TrackPopupMenu(hmenuPopup, uFlags, x, y, 0, pOwner != NULL ? pOwner->GetSafeHwnd() : NULL, NULL);
-  } else {
-    // The command goes to the main window's routing, as a menu command.
-    HWND hOwner = pOwner != NULL ? pOwner->GetSafeHwnd() : NULL;
-    UINT nCmd = (UINT)::TrackPopupMenu(hmenuPopup, uFlags | TPM_RETURNCMD | TPM_NONOTIFY, x, y, 0, hOwner, NULL);
-    if (nCmd != 0 && hOwner != NULL) ::PostMessage(hOwner, WM_COMMAND, nCmd, 0);
-    bRes = TRUE;
-  }
+  // A menu drawn by the library: the command goes to the owner.
+  CMFCPopupMenu* pMenu = new CMFCPopupMenu;
+  pMenu->SetRightAlign(bRightAlign);
+  if (pOwner != NULL) pMenu->SetMessageWnd(pOwner);
+  BOOL bRes = pMenu->Create(pOwner, x, y, hmenuPopup, FALSE, bOwnMessage);
   if (bAutoDestroy) ::DestroyMenu(hmenuPopup);
   return bRes;
 }
@@ -959,9 +954,20 @@ BOOL CContextMenuManager::ShowPopupMenu(HMENU hmenuPopup, int x, int y, CWnd* pW
 UINT CContextMenuManager::TrackPopupMenu(HMENU hmenuPopup, int x, int y, CWnd* pWndOwner, BOOL bRightAlign) {
   if (hmenuPopup == NULL) return 0;
   HWND hOwner = pWndOwner != NULL ? pWndOwner->GetSafeHwnd() : AfxGetMainWnd()->GetSafeHwnd();
-  UINT uFlags = TPM_LEFTBUTTON | TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY |
-                (bRightAlign ? TPM_RIGHTALIGN : TPM_LEFTALIGN);
-  return (UINT)::TrackPopupMenu(hmenuPopup, uFlags, x, y, 0, hOwner, NULL);
+  if (x == -1 && y == -1) {
+    CPoint pt;
+    ::GetCursorPos(&pt);
+    x = pt.x;
+    y = pt.y;
+  }
+  // The menu returns the command and sends it to no window.
+  CMFCPopupMenu menu;
+  menu.SetAutoDestroy(FALSE);
+  menu.SetTrackMode(TRUE);
+  menu.SetRightAlign(bRightAlign);
+  menu.SetMessageWnd(CWnd::FromHandle(hOwner));
+  menu.Create(CWnd::FromHandle(hOwner), x, y, hmenuPopup, FALSE, TRUE);
+  return menu.GetLastCommand();
 }
 
 BOOL CContextMenuManager::ResetState() { return TRUE; }

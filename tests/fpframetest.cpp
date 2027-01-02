@@ -642,6 +642,22 @@ static void TestMenuBarTracking() {
   TestPump();
   CHECK(CMFCPopupMenu::GetActiveMenu() == NULL);
 
+  // A context menu returns the command picked, and runs no command.
+  {
+    pFrame->ClearScript();
+    pFrame->Script(&bar, WM_KEYDOWN, VK_DOWN);
+    pFrame->Script(&bar, WM_KEYDOWN, VK_RETURN);
+    CMenu menuContext;
+    menuContext.CreatePopupMenu();
+    menuContext.AppendMenu(MF_STRING, ID_VIEW_ZOOM_IN, _T("Zoom &In"));
+    menuContext.AppendMenu(MF_STRING, ID_VIEW_ZOOM_OUT, _T("Zoom &Out"));
+    CContextMenuManager manager;
+    int nOldIn = pFrame->m_nZoomIn;
+    UINT nCmd = manager.TrackPopupMenu(menuContext.GetSafeHmenu(), 100, 100, pFrame);
+    TestLog("context menu command %u", nCmd);
+    CHECK(nCmd == ID_VIEW_ZOOM_IN && pFrame->m_nZoomIn == nOldIn);
+  }
+
   // Customize mode: a menu stays open, takes a dragged command, and gives
   // the change to its menu bar item.
   CMFCToolBar::SetCustomizeMode(TRUE);

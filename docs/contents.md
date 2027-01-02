@@ -303,7 +303,8 @@
   items are the buttons of a CMFCPopupMenuBar. In customize mode a menu
   of the menu bar stays open: the user drags commands into it, moves
   its items, and drags them off. A command dragged over a menu bar item
-  opens that item's menu. LoadToolBarEx takes a
+  opens that item's menu. CContextMenuManager shows its menus as
+  CMFCPopupMenu windows too. LoadToolBarEx takes a
   CMFCToolBarInfo with the image resources. CMDIFrameWndEx draws MDI tabs
   over its children. While a menu of the menu bar is open, the mouse over another
   item, or Left and Right, open the next menu. A maximized MDI child puts
