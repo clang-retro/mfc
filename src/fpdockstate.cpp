@@ -67,19 +67,11 @@ void _AfxLoadPane(CArchive& ar, PaneState& st) {
 }  // namespace
 
 CString CDockingManager::_StateKey(LPCTSTR lpszProfileName, UINT uiID) const {
-  CString strKey;
-  if (lpszProfileName != NULL && *lpszProfileName) {
-    strKey = lpszProfileName;
-  } else {
-    CWinAppEx* pApp = DYNAMIC_DOWNCAST(CWinAppEx, AfxGetApp());
-    strKey = pApp != NULL ? pApp->GetRegSectionPath() : AFXGetRegPath(_T(""));
-  }
-  if (strKey.Right(1) != _T("\\")) strKey += _T("\\");
   if (uiID == (UINT)-1)
     uiID = m_pParentWnd != NULL && m_pParentWnd->GetSafeHwnd() != NULL ? (UINT)m_pParentWnd->GetDlgCtrlID() : 0;
   CString strID;
   strID.Format(_T("DockingManager-%u"), uiID);
-  return strKey + strID;
+  return _AfxStatePath(lpszProfileName, strID);
 }
 
 BOOL CDockingManager::SaveState(LPCTSTR lpszProfileName, UINT uiID) {

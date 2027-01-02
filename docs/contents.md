@@ -283,9 +283,13 @@
   CMFCAutoHideButton on its side of the frame: the mouse over the button
   slides the pane out. CMFCReBar is a rebar control as a pane, with
   toolbars and other windows in its bands. A CMFCDropDownToolBarButton
-  drops a CMFCDropDownToolBar down under itself; the command picked runs
-  and becomes the button's command. The toolbars and the menu bar count
-  each command that runs (CMFCCmdUsageCount). With recently used menus
+  drops a CMFCDropDownToolBar down under itself when the user clicks its
+  arrow, or holds the button down for m_uiShowBarDelay milliseconds. The
+  command picked runs and becomes the button's command. The toolbars and
+  the menu bar count each command that runs (CMFCCmdUsageCount).
+  CMFCToolBar::SaveParameters writes these counts and the toolbar and
+  menu options to the MFCToolBarParameters key, and LoadParameters reads
+  them. CWinAppEx::SaveState and LoadState call them. With recently used menus
   on, a menu bar's menu first shows the commands used often and a More
   Commands item that shows the whole menu. LoadToolBarEx takes a
   CMFCToolBarInfo with the image resources. CMDIFrameWndEx draws MDI tabs

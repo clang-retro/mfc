@@ -473,7 +473,8 @@ Refer to [Byte order](byte-order.md) for the rules that the tests check.
   removes them, a double click on the icon closes the child). The menu
   part posts its keys from the frame's WM_ENTERIDLE, one step each time
   the menu waits, and presses Escape when no step is left. It also
-  checks the usage counts (kept in an archive and read back) and the
+  checks the usage counts (kept in an archive and in the registry, and
+  read back) and the
   personalized menus (the short menu, More Commands, basic commands). The
   auto-hide part also moves the mouse over the pane's button: the pane
   slides out after the delay, and back when the mouse goes.
@@ -492,7 +493,8 @@ Refer to [Byte order](byte-order.md) for the rules that the tests check.
   both of its panes. Then CMFCReBar with two toolbars in its bands (the layout, a command
   from a band, the vertical alignment) and CMFCDropDownToolBar (the
   button's command, the toolbar dropped down under its arrow, Escape,
-  and a command picked from it). Then the Customize window: its
+  a command picked from it, and the toolbar dropped down when the button
+  is held). Then the Customize window: its
   categories, a click that selects and runs nothing, a button moved on
   its toolbar and to another toolbar, a button dragged off, Escape, a
   command dragged from the Commands tab, the Toolbars tab, and the

@@ -181,6 +181,11 @@ public:
   // TRUE when the counts say uiCmd runs rarely (basic commands never do).
   static BOOL AFXAPI IsCommandRarelyUsed(UINT uiCmd);
   static void AFXAPI ResetAllUsageCounts() { m_UsageCount.Reset(); }
+  // Reads and writes the options of all toolbars and menus, and the
+  // command usage counts, under lpszProfileName (NULL: the application's
+  // settings path). Returns FALSE when the key is not there.
+  static BOOL AFXAPI LoadParameters(LPCTSTR lpszProfileName = NULL);
+  static BOOL AFXAPI SaveParameters(LPCTSTR lpszProfileName = NULL);
   static CMFCCmdUsageCount m_UsageCount;
 
   static CMFCToolBarImages m_Images, m_ColdImages, m_DisabledImages, m_MenuImages, m_DisabledMenuImages;
@@ -218,6 +223,8 @@ protected:
   afx_msg void OnLButtonUp(UINT nFlags, CPoint point);
   afx_msg void OnLButtonDblClk(UINT nFlags, CPoint point);
   afx_msg void OnCancelMode();
+  // A drop-down toolbar button held down long enough drops its toolbar.
+  afx_msg void OnTimer(UINT_PTR nIDEvent);
   afx_msg LRESULT OnMouseLeave(WPARAM, LPARAM);
   afx_msg void OnContextMenu(CWnd* pWnd, CPoint point);
   afx_msg LRESULT OnSetFont(WPARAM wParam, LPARAM lParam);

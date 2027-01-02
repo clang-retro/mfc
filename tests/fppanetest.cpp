@@ -525,6 +525,24 @@ static void TestReBar() {
     TestPump();
     ClickAt(&pFrame->m_wndDraw, CPoint(pDrop->Rect().left + 4, pDrop->Rect().CenterPoint().y));
     CHECK(pFrame->m_arCommands.GetSize() == 4 && pFrame->m_arCommands[3] == ID_SHAPE_ELLIPSE);
+    // Held down, the main part drops the toolbar, and the press runs nothing.
+    TestLog("drop-down press and hold...");
+    UINT uiOldDelay = CMFCDropDownToolBarButton::m_uiShowBarDelay;
+    CMFCDropDownToolBarButton::m_uiShowBarDelay = 100;
+    g_iDropDownPick = 0;
+    g_nDropDownButtons = -1;
+    ::SetTimer(NULL, 0, 400, DropDownTimer);
+    CPoint ptMain(pDrop->Rect().left + 4, pDrop->Rect().CenterPoint().y);
+    pFrame->m_wndDraw.SendMessage(WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(ptMain.x, ptMain.y));
+    for (DWORD dwStart = ::GetTickCount(); g_nDropDownButtons < 0 && ::GetTickCount() - dwStart < 3000;) {
+      TestPump();
+      ::Sleep(10);
+    }
+    pFrame->m_wndDraw.SendMessage(WM_LBUTTONUP, 0, MAKELPARAM(ptMain.x, ptMain.y));
+    CMFCDropDownToolBarButton::m_uiShowBarDelay = uiOldDelay;
+    TestLog("hold: %d buttons, %d commands", g_nDropDownButtons, (int)pFrame->m_arCommands.GetSize());
+    CHECK(g_nDropDownButtons == 3);
+    CHECK(pFrame->m_arCommands.GetSize() == 5 && pFrame->m_arCommands[4] == ID_SHAPE_LINE && pDrop->m_nID == ID_SHAPE_LINE);
   }
 
   TestCustomize(pFrame);

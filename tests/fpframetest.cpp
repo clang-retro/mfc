@@ -587,6 +587,24 @@ static void TestMenuBarTracking() {
     copy.Serialize(ar);
     CHECK(copy.GetCount(ID_FILE_NEW) == 9 && copy.GetCount(ID_VIEW_TOOLBAR) == 1 && copy.HasEnoughInformation());
   }
+  // The counts and the options go to the registry and come back.
+  {
+    static const TCHAR kKey[] = _T("Software\\clang-retro\\fpframetest\\");
+    BOOL bOldLarge = CMFCToolBar::IsLargeIcons();
+    CMFCToolBar::SetLargeIcons(TRUE);
+    CHECK(CMFCToolBar::SaveParameters(kKey));
+    CMFCToolBar::SetLargeIcons(FALSE);
+    for (int i = 0; i < 3; i++) CMFCToolBar::AddCommandUsage(ID_APP_EXIT);
+    CHECK(CMFCToolBar::LoadParameters(kKey));
+    TestLog("registry: new %u, exit %u, large %d", CMFCToolBar::m_UsageCount.GetCount(ID_FILE_NEW),
+            CMFCToolBar::m_UsageCount.GetCount(ID_APP_EXIT), CMFCToolBar::IsLargeIcons());
+    CHECK(CMFCToolBar::m_UsageCount.GetCount(ID_FILE_NEW) == 9 && CMFCToolBar::m_UsageCount.GetCount(ID_APP_EXIT) == 0);
+    CHECK(CMFCToolBar::IsLargeIcons());
+    CHECK(!CMFCToolBar::LoadParameters(_T("Software\\clang-retro\\fpframetest-none\\")));
+    CMFCToolBar::SetLargeIcons(bOldLarge);
+    ::RegDeleteKey(HKEY_CURRENT_USER, _T("Software\\clang-retro\\fpframetest\\MFCToolBarParameters"));
+    ::RegDeleteKey(HKEY_CURRENT_USER, _T("Software\\clang-retro\\fpframetest"));
+  }
 
   // Personalized menus: the File menu first shows New and "More
   // Commands"; that item shows the whole menu.

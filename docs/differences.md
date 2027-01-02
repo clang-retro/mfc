@@ -224,13 +224,9 @@
   shape where layered windows are not there.
 * The menu bar opens the frame's menus with TrackPopupMenu, not with
   CMFCPopupMenu. A message filter hook moves the open menu along the bar.
-* CMFCDropDownToolBarButton drops its toolbar down when the user clicks
-  its arrow. It does not drop it down when the user holds the button.
-  CMFCDropDownFrame derives from CWnd, not from CMiniFrameWnd.
+* CMFCDropDownFrame derives from CWnd, not from CMiniFrameWnd.
 * The personalized menus show a More Commands item at the end of the
-  short menu, in place of the chevron. The usage counts are not kept in
-  the registry between runs; CMFCCmdUsageCount::Serialize keeps them in
-  an archive.
+  short menu, in place of the chevron.
 * CMFCToolBarsCustomizeDialog is a dialog with tabs (Commands, Toolbars
   and, with user tools, Tools), not a property sheet with seven pages.
   The keyboard, menu, mouse and options pages are not there. Use

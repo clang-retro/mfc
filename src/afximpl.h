@@ -308,6 +308,11 @@ BOOL AFXAPI AfxLoadString(UINT nIDS, CString& rString);  // with that fallback
 BOOL AFXAPI _AfxIsSplitterWnd(CWnd* pWnd);  // defined with CSplitterWnd
 // The window that a bar's commands go to: its frame, the main one for MDI.
 CWnd* AFXAPI _AfxBarCommandWnd(CWnd* pBar);
+
+// The registry key of a part of the saved state.
+// lpszProfileName: the key to use, or NULL for the application's
+// settings path; lpszSubKey: the part's subkey under it.
+CString AFXAPI _AfxStatePath(LPCTSTR lpszProfileName, LPCTSTR lpszSubKey);
 // Puts the control of a toolbar button in the button's place (hidden
 // when the bar is vertical). cyExtra adds to its height (a drop list).
 class CMFCToolBarButton;

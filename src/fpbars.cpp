@@ -7,6 +7,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include "afximpl.h"
 #include <afxtoolbar.h>
+#include <afxsettingsstore.h>
 #include <afxtoolbareditboxbutton.h>
 #include <afxmenubar.h>
 #include <afxrebar.h>
@@ -14,6 +15,7 @@
 #include <afxcommandmanager.h>
 #include <afxtooltipctrl.h>
 #include <afxpopupmenu.h>
+#include <afxdropdowntoolbar.h>
 #include <afxdockingmanager.h>
 #include <afxpaneframewnd.h>
 #include <afxvisualmanager.h>
@@ -1082,6 +1084,9 @@ CList<UINT, UINT> CMFCToolBar::m_lstUnpermittedCommands;
 COLORREF CMFCToolBar::m_clrTextHot = (COLORREF)-1;
 CObList* CMFCToolBar::m_pAllToolbars = NULL;
 
+// The timer of a drop-down toolbar button that the mouse holds down.
+static const UINT_PTR kDropDownHoldTimer = 0xD0D0;
+
 BEGIN_MESSAGE_MAP(CMFCToolBar, CMFCBaseToolBar)
   ON_WM_CREATE()
   ON_WM_DESTROY()
@@ -1091,6 +1096,7 @@ BEGIN_MESSAGE_MAP(CMFCToolBar, CMFCBaseToolBar)
   ON_WM_LBUTTONUP()
   ON_WM_LBUTTONDBLCLK()
   ON_WM_CANCELMODE()
+  ON_WM_TIMER()
   ON_WM_CONTEXTMENU()
   ON_MESSAGE(WM_MOUSELEAVE, OnMouseLeave)
   ON_MESSAGE(WM_SETFONT, OnSetFont)
@@ -1742,9 +1748,30 @@ void CMFCToolBar::OnLButtonDown(UINT nFlags, CPoint point) {
   p->SetStyle(p->m_nStyle | TBBS_PRESSED);
   InvalidateRect(p->Rect());
   SetCapture();
+  // Held down, a drop-down toolbar button drops its toolbar.
+  CMFCDropDownToolBarButton* pDropDown = DYNAMIC_DOWNCAST(CMFCDropDownToolBarButton, p);
+  if (pDropDown != NULL && pDropDown->HasDropDown())
+    SetTimer(kDropDownHoldTimer, CMFCDropDownToolBarButton::m_uiShowBarDelay, NULL);
+}
+
+void CMFCToolBar::OnTimer(UINT_PTR nIDEvent) {
+  if (nIDEvent != kDropDownHoldTimer) {
+    CMFCBaseToolBar::OnTimer(nIDEvent);
+    return;
+  }
+  KillTimer(kDropDownHoldTimer);
+  CMFCDropDownToolBarButton* p = DYNAMIC_DOWNCAST(CMFCDropDownToolBarButton, GetButton(m_iButtonCapture));
+  if (p == NULL || !(p->m_nStyle & TBBS_PRESSED)) return;  // released, or the mouse left it
+  // The press ends without its command; the toolbar drops down instead.
+  m_iButtonCapture = -1;
+  ReleaseCapture();
+  p->SetStyle(p->m_nStyle & ~TBBS_PRESSED);
+  InvalidateRect(p->Rect());
+  p->OpenPopupMenu(this);
 }
 
 void CMFCToolBar::OnLButtonUp(UINT nFlags, CPoint point) {
+  KillTimer(kDropDownHoldTimer);
   if (m_bTracking) {
     m_bTracking = FALSE;
     ReleaseCapture();
@@ -1785,6 +1812,7 @@ void CMFCToolBar::OnLButtonDblClk(UINT nFlags, CPoint point) {
 
 void CMFCToolBar::OnCancelMode() {
   CMFCBaseToolBar::OnCancelMode();
+  KillTimer(kDropDownHoldTimer);
   m_bTracking = FALSE;
   if (m_iButtonCapture >= 0) {
     CMFCToolBarButton* p = GetButton(m_iButtonCapture);
@@ -2164,6 +2192,47 @@ BOOL AFXAPI CMFCCmdUsageCount::SetOptions(UINT nStartCount, UINT nMinUsagePercen
   m_nStartCount = nStartCount;
   m_nMinUsagePercentage = nMinUsagePercentage;
   return TRUE;
+}
+
+// The registry values of the toolbar options, and where each is kept.
+namespace {
+struct ToolBarParameter {
+  LPCTSTR pszName;
+  BOOL* pbValue;
+};
+}  // namespace
+static const TCHAR _afxToolBarParameters[] = _T("MFCToolBarParameters");
+static const TCHAR _afxCommandsUsage[] = _T("CommandsUsage");
+static const ToolBarParameter _afxToolBarParams[] = {
+    {_T("Tooltips"), &CMFCToolBar::m_bShowTooltips},
+    {_T("ShortcutKeys"), &CMFCToolBar::m_bShowShortcutKeys},
+    {_T("LargeIcons"), &CMFCToolBar::m_bLargeIcons},
+    {_T("RecentlyUsedMenus"), &CMFCMenuBar::m_bRecentlyUsedMenus},
+    {_T("ShowAllMenus"), &CMFCMenuBar::m_bShowAllCommands},
+    {_T("MenuShadows"), &CMFCMenuBar::m_bMenuShadows},
+};
+
+BOOL AFXAPI CMFCToolBar::LoadParameters(LPCTSTR lpszProfileName) {
+  CSettingsStoreSP sp;
+  CSettingsStore& reg = sp.Create(FALSE, TRUE);
+  if (!reg.Open(_AfxStatePath(lpszProfileName, _afxToolBarParameters))) return FALSE;
+  for (size_t i = 0; i < sizeof(_afxToolBarParams) / sizeof(_afxToolBarParams[0]); i++) {
+    int iValue;
+    if (reg.Read(_afxToolBarParams[i].pszName, iValue)) *_afxToolBarParams[i].pbValue = iValue != 0;
+  }
+  // A damaged value leaves the counts empty.
+  if (!reg.Read(_afxCommandsUsage, m_UsageCount)) m_UsageCount.Reset();
+  return TRUE;
+}
+
+BOOL AFXAPI CMFCToolBar::SaveParameters(LPCTSTR lpszProfileName) {
+  CSettingsStoreSP sp;
+  CSettingsStore& reg = sp.Create(FALSE, FALSE);
+  if (!reg.CreateKey(_AfxStatePath(lpszProfileName, _afxToolBarParameters))) return FALSE;
+  BOOL bOK = TRUE;
+  for (size_t i = 0; i < sizeof(_afxToolBarParams) / sizeof(_afxToolBarParams[0]); i++)
+    bOK = reg.Write(_afxToolBarParams[i].pszName, (int)*_afxToolBarParams[i].pbValue) && bOK;
+  return reg.Write(_afxCommandsUsage, m_UsageCount) && bOK;
 }
 
 void AFXAPI CMFCToolBar::SetNonPermittedCommands(CList<UINT, UINT>& lstCommands) {
