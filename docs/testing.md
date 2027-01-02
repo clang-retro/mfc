@@ -497,8 +497,12 @@ Refer to [Byte order](byte-order.md) for the rules that the tests check.
   is held). Then the Customize window: its
   categories, a click that selects and runs nothing, a button moved on
   its toolbar and to another toolbar, a button dragged off, Escape, a
-  command dragged from the Commands tab, the Toolbars tab, and the
-  commands running again when the window closes.
+  command dragged from the Commands tab, the Toolbars tab, the Keyboard
+  tab (a key assigned, a key taken from another command, a key removed),
+  the Menu tab (animation and shadows), the Mouse tab (the double-click
+  command of a view), the Options tab (full menus, usage counts, large
+  icons, tooltips), and the commands running again when the window
+  closes.
 * `fpdialogtest` (Windows, Linux and macOS): the Feature Pack's own
   dialogs in an MDI frame. User tools: the command IDs, the order, the
   Tools menu with the tools in place of its dummy item, a tool's

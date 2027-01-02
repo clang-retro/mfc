@@ -376,8 +376,129 @@ static CPoint ButtonPoint(CMFCToolBar& bar, int i, int dx) {
   return pt;
 }
 
+// Clicks check box or button nID of the dialog: a check box changes state.
+static void ClickDlgButton(CDialog* pDlg, int nID) {
+  CButton* pButton = (CButton*)pDlg->GetDlgItem(nID);
+  if ((pButton->GetButtonStyle() & 0x0F) == BS_AUTOCHECKBOX) pButton->SetCheck(pButton->GetCheck() ? 0 : 1);
+  pDlg->SendMessage(WM_COMMAND, MAKEWPARAM(nID, BN_CLICKED), (LPARAM)pButton->m_hWnd);
+}
+
+// Selects item iItem of list or combo box nID, as the user does.
+static void SelectDlgItem(CDialog* pDlg, int nID, int iItem, BOOL bCombo) {
+  CWnd* pWnd = pDlg->GetDlgItem(nID);
+  pWnd->SendMessage(bCombo ? CB_SETCURSEL : LB_SETCURSEL, (WPARAM)iItem);
+  pDlg->SendMessage(WM_COMMAND, MAKEWPARAM(nID, bCombo ? CBN_SELCHANGE : LBN_SELCHANGE), (LPARAM)pWnd->m_hWnd);
+}
+
+// The frame's keys that send uiCmd.
+static int CountKeys(CFrameWnd* pFrame, UINT uiCmd) {
+  ACCEL accels[32];
+  int n = pFrame->m_hAccelTable != NULL ? ::CopyAcceleratorTable(pFrame->m_hAccelTable, accels, 32) : 0;
+  int nFound = 0;
+  for (int i = 0; i < n; i++)
+    if (accels[i].cmd == uiCmd) nFound++;
+  return nFound;
+}
+
+// The Keyboard, Menu, Mouse and Options tabs of the Customize window.
+static void TestCustomizePages(CBarFrame* pFrame, CMFCToolBarsCustomizeDialog* pDlg) {
+  TestLog("customize pages...");
+  CTabCtrl* pTabs = (CTabCtrl*)pDlg->GetDlgItem(120);
+  TCHAR szText[32];
+  TCITEM item;
+  item.mask = TCIF_TEXT;
+  item.pszText = szText;
+  item.cchTextMax = 32;
+  CString strTabs;
+  for (int i = 0; i < pTabs->GetItemCount(); i++) {
+    pTabs->GetItem(i, &item);
+    strTabs += CString(szText) + _T(" ");
+  }
+  TestLog("tabs: %s", (LPCSTR)CStringA(strTabs));
+  CHECK(strTabs == _T("Commands Toolbars Keyboard Menu Mouse Options "));
+
+  // Keyboard: Ctrl+L sends Line; Ctrl+R and then Ctrl+L go to Rect.
+  ACCEL accel = {FVIRTKEY | FCONTROL, 'L', ID_SHAPE_LINE};
+  pFrame->m_hAccelTable = ::CreateAcceleratorTable(&accel, 1);
+  pDlg->SetActiveTab(2);
+  CHECK(pDlg->GetDlgItem(147)->IsWindowVisible() && !pDlg->GetDlgItem(113)->IsWindowVisible());
+  SelectDlgItem(pDlg, 141, 1, TRUE);  // Shapes
+  CListBox* pKeys = (CListBox*)pDlg->GetDlgItem(145);
+  CHECK(((CListBox*)pDlg->GetDlgItem(143))->GetCount() == 2 && pKeys->GetCount() == 1);
+  if (pKeys->GetCount() == 1) {
+    CString strKey;
+    pKeys->GetText(0, strKey);
+    TestLog("line key: %s", (LPCSTR)CStringA(strKey));
+    CHECK(strKey.Left(5) == _T("Ctrl+"));
+  }
+  SelectDlgItem(pDlg, 143, 1, FALSE);  // Rect
+  CHECK(pKeys->GetCount() == 0);
+  pDlg->GetDlgItem(147)->SendMessage(HKM_SETHOTKEY, MAKEWORD('R', HOTKEYF_CONTROL));
+  ClickDlgButton(pDlg, 148);
+  pDlg->GetDlgItem(147)->SendMessage(HKM_SETHOTKEY, MAKEWORD('L', HOTKEYF_CONTROL));
+  ClickDlgButton(pDlg, 148);
+  TestLog("keys: rect %d, line %d", CountKeys(pFrame, ID_SHAPE_RECT), CountKeys(pFrame, ID_SHAPE_LINE));
+  CHECK(pKeys->GetCount() == 2 && CountKeys(pFrame, ID_SHAPE_RECT) == 2 && CountKeys(pFrame, ID_SHAPE_LINE) == 0);
+  TestPump();
+  TestSaveWindowBitmap(pDlg->m_hWnd, _T("fppanetest-customize-keyboard.bmp"));
+  pKeys = (CListBox*)pDlg->GetDlgItem(145);  // the pump freed the old object
+  pKeys->SetCurSel(0);
+  ClickDlgButton(pDlg, 149);
+  CHECK(pKeys->GetCount() == 1 && CountKeys(pFrame, ID_SHAPE_RECT) == 1);
+
+  // Menu: the animation and the shadows.
+  pDlg->SetActiveTab(3);
+  CMFCPopupMenu::ANIMATION_TYPE oldAnim = CMFCPopupMenu::GetAnimationType();
+  BOOL bOldShadows = CMFCMenuBar::IsMenuShadows();
+  SelectDlgItem(pDlg, 166, CMFCPopupMenu::FADE, TRUE);
+  ClickDlgButton(pDlg, 167);
+  CHECK(CMFCPopupMenu::GetAnimationType() == CMFCPopupMenu::FADE && CMFCMenuBar::IsMenuShadows() != bOldShadows);
+  TestPump();
+  TestSaveWindowBitmap(pDlg->m_hWnd, _T("fppanetest-customize-menu.bmp"));
+  CMFCPopupMenu::SetAnimationType(oldAnim);
+  CMFCMenuBar::EnableMenuShadows(bOldShadows);
+
+  // Mouse: a double click on the view runs Rect.
+  pDlg->SetActiveTab(4);
+  CListBox* pDblClk = (CListBox*)pDlg->GetDlgItem(173);
+  int iRect = -1;
+  for (int i = 0; i < pDblClk->GetCount(); i++)
+    if (pDblClk->GetItemData(i) == ID_SHAPE_RECT) iRect = i;
+  CHECK(iRect > 0 && pDblClk->GetCurSel() == 0);
+  SelectDlgItem(pDlg, 173, iRect, FALSE);
+  CHECK(afxMouseManager->GetViewDblClickCommand(7) == ID_SHAPE_RECT);
+  TestPump();
+  TestSaveWindowBitmap(pDlg->m_hWnd, _T("fppanetest-customize-mouse.bmp"));
+
+  // Options: full menus, large icons and the tips.
+  pDlg->SetActiveTab(5);
+  CMFCMenuBar::SetRecentlyUsedMenus(TRUE);
+  CMFCToolBar::m_UsageCount.AddCmd(ID_SHAPE_RECT);
+  pDlg->CheckDlgButton(181, BST_UNCHECKED);
+  ClickDlgButton(pDlg, 181);
+  CHECK(!CMFCMenuBar::IsRecentlyUsedMenus());
+  ClickDlgButton(pDlg, 182);
+  CHECK(CMFCToolBar::m_UsageCount.GetCount(ID_SHAPE_RECT) == 0);
+  BOOL bOldLarge = CMFCToolBar::IsLargeIcons();
+  ClickDlgButton(pDlg, 184);
+  CHECK(CMFCToolBar::IsLargeIcons() != bOldLarge);
+  ClickDlgButton(pDlg, 184);
+  BOOL bOldTips = CMFCToolBar::GetShowTooltips();
+  ClickDlgButton(pDlg, 185);
+  CHECK(CMFCToolBar::GetShowTooltips() != bOldTips && pDlg->GetDlgItem(186)->IsWindowEnabled() == !bOldTips);
+  TestPump();
+  TestSaveWindowBitmap(pDlg->m_hWnd, _T("fppanetest-customize-options.bmp"));
+  ClickDlgButton(pDlg, 185);
+  CHECK(CMFCToolBar::IsLargeIcons() == bOldLarge && CMFCToolBar::GetShowTooltips() == bOldTips);
+  pDlg->SetActiveTab(1);
+}
+
 static void TestCustomize(CBarFrame* pFrame) {
   TestLog("customize...");
+  CWinAppEx* pApp = (CWinAppEx*)AfxGetApp();
+  pApp->InitKeyboardManager();
+  pApp->InitMouseManager();
+  afxMouseManager->AddView(7, _T("Drawing"));
   CMFCToolBar& tools = pFrame->m_wndTools;
   CMFCToolBar& draw = pFrame->m_wndDraw;
   CMFCToolBarsCustomizeDialog* pDlg = new CMFCToolBarsCustomizeDialog(pFrame, FALSE);
@@ -447,6 +568,7 @@ static void TestCustomize(CBarFrame* pFrame) {
   pDlg->SetActiveTab(1);
   CHECK(pDlg->GetActiveTab() == 1 && pDlg->GetDlgItem(100)->IsWindowVisible() &&
         !pDlg->GetDlgItem(113)->IsWindowVisible());
+  TestCustomizePages(pFrame, pDlg);
   pDlg->SendMessage(WM_COMMAND, IDCANCEL);
   TestPump();
   CHECK(!CMFCToolBar::IsCustomizeMode());

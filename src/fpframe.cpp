@@ -18,6 +18,7 @@
 #include <afxtoolbar.h>
 #include <afxautohidebar.h>
 #include <afxtoolbarscustomizedialog.h>
+#include "afxcustomizeimpl.h"
 #include <afxusertoolsmanager.h>
 #include <afxwindowsmanagerdialog.h>
 #include <afxvslistbox.h>
@@ -862,37 +863,6 @@ void CMDIChildWndEx::OnUpdateFrameMenu(BOOL bActive, CWnd* pActivateWnd, HMENU h
 
 IMPLEMENT_DYNAMIC(CMFCToolBarsCustomizeDialog, CDialog)
 
-enum {
-  kListID = 100,
-  kNewID = 101,
-  kRenameID = 102,
-  kDeleteID = 103,
-  kResetID = 104,
-  kLabelsID = 105,
-  kToolbarsLabelID = 106,
-  kCategoriesLabelID = 110,
-  kCategoriesID = 111,
-  kCommandsLabelID = 112,
-  kCommandsID = 113,
-  kCommandsHintID = 114,
-  kTabsID = 120,
-  kToolsLabelID = 130,
-  kToolsListID = 131,
-  kToolCommandLabelID = 132,
-  kToolCommandID = 133,
-  kToolArgumentsLabelID = 134,
-  kToolArgumentsID = 135,
-  kToolDirLabelID = 136,
-  kToolDirID = 137
-};
-
-// The controls of each tab: Commands, then Toolbars.
-static const UINT _afxCommandsTabIDs[] = {kCategoriesLabelID, kCategoriesID, kCommandsLabelID, kCommandsID,
-                                          kCommandsHintID};
-static const UINT _afxToolbarsTabIDs[] = {kToolbarsLabelID, kListID,  kNewID,   kRenameID,
-                                          kDeleteID,        kResetID, kLabelsID};
-static const UINT _afxToolsTabIDs[] = {kToolsLabelID,         kToolsListID,     kToolCommandLabelID, kToolCommandID,
-                                       kToolArgumentsLabelID, kToolArgumentsID, kToolDirLabelID,     kToolDirID};
 
 // The Tools tab's list: it adds, removes, renames and moves the user
 // tools of afxUserToolsManager with its items.
@@ -954,7 +924,8 @@ END_MESSAGE_MAP()
 CMFCToolBarsCustomizeDialog::CMFCToolBarsCustomizeDialog(CFrameWnd* pWndParentFrame, BOOL bAutoSetFromMenus,
                                                          UINT uiFlags, CList<CRuntimeClass*, CRuntimeClass*>*)
     : m_pParentFrame(pWndParentFrame), m_bAutoSetFromMenus(bAutoSetFromMenus), m_bUserDefinedToolbars(FALSE),
-      m_uiFlags(uiFlags), m_pList(NULL), m_pCommands(NULL), m_pTabs(NULL), m_pTools(NULL), m_bInShowTool(FALSE) {}
+      m_uiFlags(uiFlags), m_pList(NULL), m_pCommands(NULL), m_pTabs(NULL), m_pTools(NULL), m_bInShowTool(FALSE),
+      m_pHotKey(NULL) {}
 
 CMFCToolBarsCustomizeDialog::~CMFCToolBarsCustomizeDialog() {
   for (POSITION pos = m_mapButtonsByCategory.GetStartPosition(); pos != NULL;) {
@@ -969,10 +940,11 @@ CMFCToolBarsCustomizeDialog::~CMFCToolBarsCustomizeDialog() {
   delete m_pCommands;
   delete m_pTabs;
   delete m_pTools;
+  delete m_pHotKey;
 }
 
 BOOL CMFCToolBarsCustomizeDialog::Create() {
-  // The tabs are made in OnInitDialog; the controls of both are here.
+  // The tabs are made in OnInitDialog; the controls of all pages are here.
   CAfxDlgTemplate dt(DS_MODALFRAME | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU | DS_CENTER, 246, 176,
                      L"Customize");
   dt.AddItem(0x82, SS_LEFT, 12, 24, 90, 8, kCategoriesLabelID, L"Cate&gories:");
@@ -1000,6 +972,7 @@ BOOL CMFCToolBarsCustomizeDialog::Create() {
   dt.AddItem(0x81, ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP, 76, 112, 158, 12, kToolArgumentsID, L"");
   dt.AddItem(0x82, SS_LEFT, 12, 130, 62, 8, kToolDirLabelID, L"&Initial directory:");
   dt.AddItem(0x81, ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP, 76, 128, 158, 12, kToolDirID, L"");
+  _AddMorePages(dt);
   dt.AddItem(0x80, BS_DEFPUSHBUTTON | WS_TABSTOP, 174, 155, 65, 14, IDCANCEL, L"Close");
   m_template.SetSize(dt.GetSize());
   memcpy(m_template.GetData(), dt.GetTemplate(), (size_t)dt.GetSize());
@@ -1012,22 +985,27 @@ BOOL CMFCToolBarsCustomizeDialog::OnInitDialog() {
   m_pList->SubclassDlgItem(kListID, this);
   m_pCommands = new CAfxCustomizeCommandsList;
   m_pCommands->SubclassDlgItem(kCommandsID, this);
-  // The tabs, behind the controls of both pages.
+  // The tabs, behind the controls of the pages.
   CRect rectTabs(4, 4, 242, 150);
   MapDialogRect(rectTabs);
   m_pTabs = new CTabCtrl;
   m_pTabs->Create(WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_TABSTOP, rectTabs, this, kTabsID);
   m_pTabs->SetFont(GetFont());
+  m_arTabPages.RemoveAll();
   m_pTabs->InsertItem(0, _T("Commands"));
+  m_arTabPages.Add(kPageCommands);
   m_pTabs->InsertItem(1, _T("Toolbars"));
+  m_arTabPages.Add(kPageToolbars);
   if (_HasToolsTab()) {
-    m_pTabs->InsertItem(2, _T("Tools"));
+    m_pTabs->InsertItem((int)m_arTabPages.GetSize(), _T("Tools"));
+    m_arTabPages.Add(kPageTools);
     CAfxUserToolsList* pTools = new CAfxUserToolsList(this);
     m_pTools = pTools;
     pTools->SubclassDlgItem(kToolsListID, this);
     pTools->SetStandardButtons();
     _FillTools();
   }
+  _InitMorePages();
   m_pTabs->SetWindowPos(&CWnd::wndBottom, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
   if (!m_bUserDefinedToolbars) {
     GetDlgItem(kNewID)->EnableWindow(FALSE);
@@ -1091,18 +1069,15 @@ void CMFCToolBarsCustomizeDialog::_FillCommands() {
 }
 
 void CMFCToolBarsCustomizeDialog::_ShowTab(int iTab) {
-  struct TabIDs {
+  int iShown = iTab >= 0 && iTab < m_arTabPages.GetSize() ? m_arTabPages[iTab] : -1;
+  for (int iPage = 0; iPage < kPageCount; iPage++) {
     const UINT* pIDs;
-    size_t nIDs;
-  };
-  static const TabIDs tabs[] = {
-      {_afxCommandsTabIDs, sizeof(_afxCommandsTabIDs) / sizeof(UINT)},
-      {_afxToolbarsTabIDs, sizeof(_afxToolbarsTabIDs) / sizeof(UINT)},
-      {_afxToolsTabIDs, sizeof(_afxToolsTabIDs) / sizeof(UINT)},
-  };
-  for (int iPage = 0; iPage < 3; iPage++)
-    for (size_t i = 0; i < tabs[iPage].nIDs; i++)
-      GetDlgItem(tabs[iPage].pIDs[i])->ShowWindow(iTab == iPage ? SW_SHOW : SW_HIDE);
+    int nIDs = _PageControls(iPage, &pIDs);
+    for (int i = 0; i < nIDs; i++) {
+      CWnd* pWnd = GetDlgItem(pIDs[i]);
+      if (pWnd != NULL) pWnd->ShowWindow(iPage == iShown ? SW_SHOW : SW_HIDE);
+    }
+  }
   if (m_pTabs != NULL && m_pTabs->GetCurSel() != iTab) m_pTabs->SetCurSel(iTab);
 }
 
@@ -1290,6 +1265,7 @@ BOOL CMFCToolBarsCustomizeDialog::OnCommand(WPARAM wParam, LPARAM lParam) {
       }
       return TRUE;
   }
+  if (_OnMorePagesCommand(nID, nCode)) return TRUE;
   return CDialog::OnCommand(wParam, lParam);
 }
 

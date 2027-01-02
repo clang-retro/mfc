@@ -305,7 +305,12 @@
   toolbars to remove it. A command dragged from the Commands tab goes
   onto the toolbar where it is dropped. When the application has user
   tools, a Tools tab adds, removes, renames and moves them, and sets
-  their commands, arguments and folders. The Feature Pack's own dialogs
+  their commands, arguments and folders. With a keyboard manager, a
+  Keyboard tab assigns, removes and resets the frame's keys. A Menu tab
+  sets the menu animation and the menu shadows. With a mouse manager, a
+  Mouse tab sets the command of a double click on each view. An Options
+  tab sets the full menus, the large icons and the tooltips, and resets
+  the usage counts. The Feature Pack's own dialogs
   are there too: CMFCWindowsManagerDialog (the Windows dialog of
   CMDIFrameWndEx, from EnableWindowsDialog), CMFCKeyMapDialog (the keys
   of the commands, with copy and print), CMFCMousePropertyPage (the

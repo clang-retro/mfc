@@ -227,11 +227,11 @@
 * CMFCDropDownFrame derives from CWnd, not from CMiniFrameWnd.
 * The personalized menus show a More Commands item at the end of the
   short menu, in place of the chevron.
-* CMFCToolBarsCustomizeDialog is a dialog with tabs (Commands, Toolbars
-  and, with user tools, Tools), not a property sheet with seven pages.
-  The keyboard, menu, mouse and options pages are not there. Use
-  CMFCKeyMapDialog to show the keys and CMFCMousePropertyPage in your
-  own property sheet.
+* CMFCToolBarsCustomizeDialog is a dialog with tabs, not a property
+  sheet. The custom pages of its constructor are not added. The Keyboard
+  page changes only the keys of the parent frame, not the keys of each
+  document template. The Menu page does not show the menus to edit
+  them: its Reset buttons restore the menu bar and the context menus.
 * The Tools menu shows the user tools in place of its dummy item. When
   there are no tools, the dummy item stays, disabled. The argument and
   folder menus (uArgMenuID, uInitDirMenuID) are kept but not shown.
