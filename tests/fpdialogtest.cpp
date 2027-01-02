@@ -146,7 +146,17 @@ static void TestUserTools(CMainFrame* pFrame) {
   CHECK(pDlg->Create());
   TestPump();
   CTabCtrl* pTabs = (CTabCtrl*)pDlg->GetDlgItem(120);
-  CHECK(pTabs != NULL && pTabs->GetItemCount() == 3);
+  // Commands, Toolbars, Tools, then at least Menu and Options.
+  CHECK(pTabs != NULL && pTabs->GetItemCount() >= 5);
+  if (pTabs != NULL) {
+    TCHAR szTab[16] = {0};
+    TCITEM item;
+    item.mask = TCIF_TEXT;
+    item.pszText = szTab;
+    item.cchTextMax = 16;
+    pTabs->GetItem(2, &item);
+    CHECK(CString(szTab) == _T("Tools"));
+  }
   pDlg->SetActiveTab(2);
   TestPump();
   CVSListBox* pList = DYNAMIC_DOWNCAST(CVSListBox, CWnd::FromHandlePermanent(pDlg->GetDlgItem(131)->m_hWnd));

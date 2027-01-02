@@ -57,6 +57,14 @@ GestureState* StateOf(HWND hWnd) {
 
 namespace winport {
 
+bool GestureWanted(HWND hWnd, DWORD dwID) {
+  std::lock_guard<std::recursive_mutex> g(Tables().lock);
+  GestureState* p = StateOf(hWnd);
+  if (p == NULL) return false;
+  if (dwID < GID_ZOOM || dwID > GID_PRESSANDTAP) return true;
+  return (p->want[dwID] & GC_ALLGESTURES) != 0;
+}
+
 void ForgetWindowGestures(HWND hWnd) {
   std::lock_guard<std::recursive_mutex> g(Tables().lock);
   Tables().gestures.erase(hWnd);

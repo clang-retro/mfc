@@ -204,8 +204,13 @@
   CPaneContainerManager objects. Panes docked beside each other share
   their row; a pane docked on another pane goes in a row of its own, or
   on a tab (CTabbedPane).
-* A CPaneFrameWnd holds one pane. CMultiPaneFrameWnd is the same class:
-  to float panes together, put them on the tabs of a CTabbedPane.
+* A resizable pane floats in a CMultiPaneFrameWnd. Its panes lie in one
+  line, side by side or one above the other, as the second pane sets it.
+  A third pane goes in the same line, whatever side it asks for. When
+  the frame docks, the first pane docks there and the others dock
+  beside it in the same order. A floating toolbar has a CPaneFrameWnd
+  of its own. The saved layout keeps where each floating pane is, but
+  not which panes share a frame.
 * CDockingManager::SaveState and LoadState keep the layout in one
   binary registry value, PanesLayout, under the key
   DockingManager-ID of the profile. For each pane with an ID the
@@ -219,18 +224,14 @@
   shape where layered windows are not there.
 * The menu bar opens the frame's menus with TrackPopupMenu, not with
   CMFCPopupMenu. A message filter hook moves the open menu along the bar.
-* CMFCDropDownToolBarButton drops its toolbar down when the user clicks
-  its arrow. It does not drop it down when the user holds the button.
-  CMFCDropDownFrame derives from CWnd, not from CMiniFrameWnd.
+* CMFCDropDownFrame derives from CWnd, not from CMiniFrameWnd.
 * The personalized menus show a More Commands item at the end of the
-  short menu, in place of the chevron. The usage counts are not kept in
-  the registry between runs; CMFCCmdUsageCount::Serialize keeps them in
-  an archive.
-* CMFCToolBarsCustomizeDialog is a dialog with tabs (Commands, Toolbars
-  and, with user tools, Tools), not a property sheet with seven pages.
-  The keyboard, menu, mouse and options pages are not there. Use
-  CMFCKeyMapDialog to show the keys and CMFCMousePropertyPage in your
-  own property sheet.
+  short menu, in place of the chevron.
+* CMFCToolBarsCustomizeDialog is a dialog with tabs, not a property
+  sheet. The custom pages of its constructor are not added. The Keyboard
+  page changes only the keys of the parent frame, not the keys of each
+  document template. The Menu page does not show the menus to edit
+  them: its Reset buttons restore the menu bar and the context menus.
 * The Tools menu shows the user tools in place of its dummy item. When
   there are no tools, the dummy item stays, disabled. The argument and
   folder menus (uArgMenuID, uInitDirMenuID) are kept but not shown.
@@ -238,8 +239,6 @@
   bitmap's format. OK copies the image back into the bitmap. The toolbars drag
   buttons with the mouse capture, not with OLE drag and drop.
 * CMFCTasksPane shows scroll buttons when its groups do not fit.
-* CMFCOutlookBar animates its page buttons only in the classic look. In
-  the Office 2003 look the page changes at once.
 * CMFCPropertySheet moves the property sheet's pages to the side of its
   list, tree or Outlook bar. Each CMFCPropertyPage keeps itself at that
   place when the sheet moves it. The OneNote look puts an empty window
@@ -252,11 +251,16 @@
   CMFCRibbonBar, then collect it again.
 * The ribbon draws the frame's caption only with a visual manager whose
   IsOwnerDrawCaption gives TRUE (CMFCVisualManagerOffice2007). It does
-  not use the desktop window manager's glass. The caption has no
-  context category names.
-* The portable layer does not make gestures or touches from a touch
-  screen. A program or a test sends them with WinportSendGesture and
-  WinportSendTouch. CWnd::OnGestureRotate gets the angle from the
+  not use the desktop window manager's glass.
+* On X11 (XInput 2.2) and Wayland, the portable layer gets the touch
+  screen's fingers and makes the messages itself. A touch window gets
+  WM_TOUCH. Other windows get one gesture at a time (a pan, a zoom or a
+  rotation does not change to another while the fingers stay down), and
+  taps become mouse clicks. There is no inertia after a pan, and no
+  WM_HSCROLL or WM_VSCROLL for a window that does not take the pan; a
+  window whose configuration turns the pan off gets a mouse drag. Other
+  backends get no touches. A test puts fingers on the screen with
+  WinportInjectTouch. CWnd::OnGestureRotate gets the angle from the
   start of the gesture, as Windows gives it.
 * The preview, thumbnail and search handlers do not have the
   application wizard's registration and DLL code. A handler class gives
@@ -265,5 +269,4 @@
   ATL_PREVIEW_HANDLER_ENTRIES, ATL_THUMBNAIL_PROVIDER_ENTRIES or
   ATL_SEARCH_FILTER_ENTRIES macro. ATL::IDocument::OnUnload tells the
   document that the handler is done; CDocument then deletes itself
-  (OnUnloadHandler). CSearchFilterImpl does not use the attributes
-  that IFilter::Init gives, and BindRegion gives E_NOTIMPL.
+  (OnUnloadHandler).

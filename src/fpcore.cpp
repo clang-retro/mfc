@@ -7,6 +7,7 @@
 #include "afximpl.h"
 #include <afxglobals.h>
 #include <afxsettingsstore.h>
+#include <afxtoolbar.h>
 #include <afxwinappex.h>
 #include <afxvisualmanager.h>
 #include <afxbutton.h>
@@ -544,6 +545,18 @@ CMouseManager* afxMouseManager = NULL;
 CShellManager* afxShellManager = NULL;
 CTooltipManager* afxTooltipManager = NULL;
 
+CString AFXAPI _AfxStatePath(LPCTSTR lpszProfileName, LPCTSTR lpszSubKey) {
+  CString str;
+  if (lpszProfileName != NULL && *lpszProfileName) {
+    str = lpszProfileName;
+  } else {
+    CWinAppEx* pApp = DYNAMIC_DOWNCAST(CWinAppEx, AfxGetApp());
+    str = pApp != NULL ? pApp->GetRegSectionPath() : AFXGetRegPath(_T(""));
+  }
+  if (str.Right(1) != _T("\\")) str += _T("\\");
+  return str + lpszSubKey;
+}
+
 CString AFXAPI AFXGetRegPath(LPCTSTR lpszPostFix, LPCTSTR lpszProfileName) {
   CWinApp* pApp = AfxGetApp();
   CString str = _T("Software\\");
@@ -800,6 +813,7 @@ BOOL CWinAppEx::LoadState(CFrameWnd* pFrame, LPCTSTR lpszSectionName) {
   if (afxKeyboardManager != NULL) afxKeyboardManager->LoadState(GetRegSectionPath(), pFrame);
   if (afxContextMenuManager != NULL) afxContextMenuManager->LoadState(GetRegSectionPath());
   if (afxUserToolsManager != NULL) afxUserToolsManager->LoadState(GetRegSectionPath());
+  CMFCToolBar::LoadParameters(GetRegSectionPath());
   if (pFrame != NULL && m_bLoadWindowPlacement) ReloadWindowPlacement(pFrame);
   CDockingManager* pDockManager = pFrame != NULL ? CBasePane::GetDockingManagerOf(pFrame) : NULL;
   if (pDockManager != NULL) pDockManager->LoadState(GetRegSectionPath());
@@ -816,6 +830,7 @@ BOOL CWinAppEx::SaveState(CFrameWnd* pFrame, LPCTSTR lpszSectionName) {
   if (afxKeyboardManager != NULL) afxKeyboardManager->SaveState(GetRegSectionPath(), pFrame);
   if (afxContextMenuManager != NULL) afxContextMenuManager->SaveState(GetRegSectionPath());
   if (afxUserToolsManager != NULL) afxUserToolsManager->SaveState(GetRegSectionPath());
+  CMFCToolBar::SaveParameters(GetRegSectionPath());
   if (pFrame != NULL && pFrame->m_hWnd != NULL) {
     WINDOWPLACEMENT wp;
     memset(&wp, 0, sizeof(wp));
@@ -963,17 +978,7 @@ CFrameWnd* CKeyboardManager::_Frame(CFrameWnd* pFrame) {
   return pFrame != NULL ? pFrame : DYNAMIC_DOWNCAST(CFrameWnd, AfxGetMainWnd());
 }
 
-CString CKeyboardManager::_Path(LPCTSTR lpszProfileName) {
-  CString str;
-  if (lpszProfileName != NULL && *lpszProfileName) {
-    str = lpszProfileName;
-  } else {
-    CWinAppEx* pApp = DYNAMIC_DOWNCAST(CWinAppEx, AfxGetApp());
-    str = pApp != NULL ? pApp->GetRegSectionPath() : AFXGetRegPath(_T(""));
-  }
-  if (str.Right(1) != _T("\\")) str += _T("\\");
-  return str + _T("Keyboard");
-}
+CString CKeyboardManager::_Path(LPCTSTR lpszProfileName) { return _AfxStatePath(lpszProfileName, _T("Keyboard")); }
 
 BOOL CKeyboardManager::LoadState(LPCTSTR lpszProfileName, CFrameWnd* pDefaultFrame) {
   CFrameWnd* pFrame = _Frame(pDefaultFrame);

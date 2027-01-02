@@ -13,6 +13,7 @@ class CPane : public CBasePane {
   DECLARE_DYNCREATE(CPane)
   friend class CDockingManager;
   friend class CPaneFrameWnd;
+  friend class CMultiPaneFrameWnd;
 
 public:
   CPane();

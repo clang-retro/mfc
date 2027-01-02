@@ -7,9 +7,11 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #include "afximpl.h"
 #include <afxdockingmanager.h>
+#include <afxdocksite.h>
 #include <afxdockablepane.h>
 #include <afxtabbedpane.h>
 #include <afxpaneframewnd.h>
+#include <afxmultipaneframewnd.h>
 #include <afxautohidebar.h>
 #include <afxmenubar.h>
 #include <afxframewndex.h>
@@ -221,7 +223,7 @@ void CBasePane::ShowPane(BOOL bShow, BOOL bDelay, BOOL bActivate) {
   if (m_hWnd == NULL) return;
   m_bVisibleState = bShow;
   ShowWindow(bShow ? SW_SHOWNOACTIVATE : SW_HIDE);
-  if (m_pMiniFrame != NULL) ((CWnd*)m_pMiniFrame)->ShowWindow(bShow ? SW_SHOWNOACTIVATE : SW_HIDE);
+  if (m_pMiniFrame != NULL) m_pMiniFrame->OnShowPane(this, bShow);
   if (m_pDockSite != NULL) {
     if (bDelay)
       m_pDockSite->DelayRecalcLayout();
@@ -323,7 +325,10 @@ BOOL CPane::DockPane(CBasePane* pDockBar, LPCRECT lpRect, AFX_DOCK_METHOD) {
 
 BOOL CPane::FloatPane(CRect rectFloat, AFX_DOCK_METHOD, bool bShow) {
   if (m_hWnd == NULL || m_pDockSite == NULL) return FALSE;
-  if (m_pMiniFrame != NULL) {
+  if (m_pMiniFrame != NULL && m_pMiniFrame->GetPaneCount() > 1) {
+    // One of several panes in a frame leaves it for a frame of its own.
+    m_pMiniFrame->RemovePane(this);
+  } else if (m_pMiniFrame != NULL) {
     if (!rectFloat.IsRectEmpty())
       ((CWnd*)m_pMiniFrame)->SetWindowPos(NULL, rectFloat.left, rectFloat.top, 0, 0,
                                           SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
@@ -350,7 +355,8 @@ BOOL CPane::FloatPane(CRect rectFloat, AFX_DOCK_METHOD, bool bShow) {
 
   CString strTitle;
   GetWindowText(strTitle);
-  CPaneFrameWnd* pMiniFrame = new CPaneFrameWnd;
+  // A resizable pane floats where other panes can join it.
+  CPaneFrameWnd* pMiniFrame = IsResizable() ? new CMultiPaneFrameWnd : new CPaneFrameWnd;
   if (!pMiniFrame->CreateEx(WS_EX_TOOLWINDOW, strTitle, dwStyle, rectFrame, m_pDockSite)) {
     delete pMiniFrame;
     if (pManager != NULL) pManager->DockPane(this);
@@ -999,7 +1005,9 @@ void CDockablePane::EnableGripper(BOOL bEnable) {
 }
 
 int CDockablePane::GetCaptionHeight() const {
-  if (!m_bHasGripper || m_pMiniFrame != NULL || m_pTabbedParent != NULL) return 0;
+  // A floating pane shows its caption only beside other panes.
+  if (!m_bHasGripper || m_pTabbedParent != NULL) return 0;
+  if (m_pMiniFrame != NULL && m_pMiniFrame->GetPaneCount() < 2) return 0;
   return afxGlobalData.GetTextHeight() + 4 + CMFCVisualManager::GetInstance()->GetDockingPaneCaptionExtraHeight();
 }
 
@@ -1412,7 +1420,23 @@ BOOL CDockablePane::DockToFrameWindow(DWORD dwAlignment, LPCRECT lpRect, DWORD d
 
 BOOL CDockablePane::DockToWindow(CDockablePane* pTargetWindow, DWORD dwAlignment, LPCRECT lpRect) {
   CDockingManager* pManager = GetDockingManager();
-  if (pManager == NULL || pTargetWindow == NULL || !pManager->IsPaneDocked(pTargetWindow)) return FALSE;
+  if (pManager == NULL || pTargetWindow == NULL || pTargetWindow == this) return FALSE;
+  CMultiPaneFrameWnd* pMulti = DYNAMIC_DOWNCAST(CMultiPaneFrameWnd, (CWnd*)pTargetWindow->m_pMiniFrame);
+  if (pMulti != NULL) {
+    // Beside a floating pane: into its frame.
+    if (m_pMiniFrame == pMulti) return FALSE;
+    if (m_pTabbedParent != NULL) ((CBaseTabbedPane*)m_pTabbedParent)->DetachPane(this, TRUE);
+    if (m_pAutoHideBar != NULL) SetAutoHideMode(FALSE, GetCurrentAlignment());
+    if (m_pMiniFrame != NULL) m_pMiniFrame->RemovePane(this);
+    if (GetCurrentAlignment() != 0) m_dwRecentAlignment = GetCurrentAlignment();
+    pManager->_Remove(this);
+    if (lpRect != NULL && !::IsRectEmpty(lpRect)) m_sizeDock = CRect(lpRect).Size();
+    ShowWindow(SW_SHOWNOACTIVATE);
+    BOOL bOK = pMulti->AddPaneTo(this, pTargetWindow, dwAlignment);
+    pManager->_RecalcFrame();
+    return bOK;
+  }
+  if (!pManager->IsPaneDocked(pTargetWindow)) return FALSE;
   if (m_pTabbedParent != NULL) ((CBaseTabbedPane*)m_pTabbedParent)->DetachPane(this, TRUE);
   if (m_pAutoHideBar != NULL) SetAutoHideMode(FALSE, GetCurrentAlignment());
   if (m_pMiniFrame != NULL) m_pMiniFrame->RemovePane(this);
@@ -1976,12 +2000,23 @@ LRESULT CPaneFrameWnd::OnDockAtDrop(WPARAM, LPARAM lParam) {
   CDockingManager* pManager = m_pDockManager != NULL ? m_pDockManager : CBasePane::GetDockingManagerOf(m_pDockSite);
   if (pManager == NULL) return 0;
   CPoint pt((short)LOWORD(lParam), (short)HIWORD(lParam));
-  CBasePane* pPane = m_pPane;
   // Docking may destroy this frame: nothing uses it after the call.
-  BOOL bDocked = pPane != NULL && pManager->DockPaneAtDrop(pPane, pt);
+  CBasePane* pPane = DockPanesAtDrop(pManager, pt);
   pManager->StopSDocking();
-  if (bDocked) pPane->SetFocus();
+  if (pPane != NULL) pPane->SetFocus();
   return 0;
+}
+
+CBasePane* CPaneFrameWnd::DockPanesAtDrop(CDockingManager* pManager, CPoint ptScreen) {
+  CBasePane* pPane = m_pPane;
+  return pPane != NULL && pManager->DockPaneAtDrop(pPane, ptScreen) ? pPane : NULL;
+}
+
+void CPaneFrameWnd::OnShowPane(CBasePane*, BOOL bShow) { ShowWindow(bShow ? SW_SHOWNOACTIVATE : SW_HIDE); }
+
+void CPaneFrameWnd::GetPaneList(CObList& lstPanes) const {
+  lstPanes.RemoveAll();
+  if (m_pPane != NULL) lstPanes.AddTail(m_pPane);
 }
 
 void CPaneFrameWnd::OnMove(int x, int y) {

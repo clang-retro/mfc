@@ -250,6 +250,12 @@ void QueueInput(Window* w, UINT msg, WPARAM wParam, LPARAM lParam);
 void ForgetWindowMessages(Window* w);
 // Drops a destroyed window's gesture configuration and touch registration.
 void ForgetWindowGestures(HWND hWnd);
+// @return true when hWnd's gesture configuration takes the gesture dwID.
+bool GestureWanted(HWND hWnd, DWORD dwID);
+// A touch point from a backend: x and y in the top-level window's surface,
+// flags the TOUCHEVENTF_ DOWN, MOVE or UP. user_touch.cpp turns the points
+// into WM_TOUCH for a touch window, or into gestures and mouse clicks.
+void TouchInput(Window* top, DWORD id, int x, int y, DWORD flags);
 void WakeQueue(Queue* q);  // call with the lock held
 void WakeAllQueues();      // takes the lock
 // The look: a number that changes whenever it does (for fonts made from

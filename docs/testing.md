@@ -473,7 +473,8 @@ Refer to [Byte order](byte-order.md) for the rules that the tests check.
   removes them, a double click on the icon closes the child). The menu
   part posts its keys from the frame's WM_ENTERIDLE, one step each time
   the menu waits, and presses Escape when no step is left. It also
-  checks the usage counts (kept in an archive and read back) and the
+  checks the usage counts (kept in an archive and in the registry, and
+  read back) and the
   personalized menus (the short menu, More Commands, basic commands). The
   auto-hide part also moves the mouse over the pane's button: the pane
   slides out after the delay, and back when the mouse goes.
@@ -486,14 +487,22 @@ Refer to [Byte order](byte-order.md) for the rules that the tests check.
   depth and panes, a pane at a point), and the layout in the registry:
   the test saves it, moves the panes, loads it, and checks that each
   pane is on its side again with its size, and that a floating pane
-  floats at the same place. Then CMFCReBar with two toolbars in its bands (the layout, a command
+  floats at the same place. Then a CMultiPaneFrameWnd: a second pane
+  put below a floating pane, the captions, the divider that the mouse
+  moves, a hidden pane, a pane that floats out, and the frame that docks
+  both of its panes. Then CMFCReBar with two toolbars in its bands (the layout, a command
   from a band, the vertical alignment) and CMFCDropDownToolBar (the
   button's command, the toolbar dropped down under its arrow, Escape,
-  and a command picked from it). Then the Customize window: its
+  a command picked from it, and the toolbar dropped down when the button
+  is held). Then the Customize window: its
   categories, a click that selects and runs nothing, a button moved on
   its toolbar and to another toolbar, a button dragged off, Escape, a
-  command dragged from the Commands tab, the Toolbars tab, and the
-  commands running again when the window closes.
+  command dragged from the Commands tab, the Toolbars tab, the Keyboard
+  tab (a key assigned, a key taken from another command, a key removed),
+  the Menu tab (animation and shadows), the Mouse tab (the double-click
+  command of a view), the Options tab (full menus, usage counts, large
+  icons, tooltips), and the commands running again when the window
+  closes.
 * `fpdialogtest` (Windows, Linux and macOS): the Feature Pack's own
   dialogs in an MDI frame. User tools: the command IDs, the order, the
   Tools menu with the tools in place of its dummy item, a tool's
@@ -543,8 +552,9 @@ Refer to [Byte order](byte-order.md) for the rules that the tests check.
   and in the keyboard dialog a new key for a command that the frame then
   has. Then the caption: with the Office 2007 look the frame loses its
   own caption and the ribbon draws one, with the quick access toolbar in
-  it; its maximize button and a double-click maximize and restore the
-  frame; the default look gives the frame its caption again.
+  it; a context's name over its tab, whose click shows the context's
+  category; its maximize button and a double-click maximize and restore
+  the frame; the default look gives the frame its caption again.
 * `fpribbonxmltest` (Windows, Linux and macOS): the ribbon from the
   ribbon designer's XML. A CMFCRibbonBar and a CMFCRibbonStatusBar load
   an RT_RIBBON_XML resource: the application button, the main category
@@ -572,7 +582,11 @@ Refer to [Byte order](byte-order.md) for the rules that the tests check.
   (WinportSendGesture, WinportSendTouch): a zoom that the window blocks
   does not come, the zoom delta and the pan points, the rotate angle, a
   gesture that the handler does not take, and touch only after
-  RegisterTouchWindow.
+  RegisterTouchWindow. Then it puts fingers on a window with
+  WinportInjectTouch: a tap that clicks, a long press that clicks the
+  right button, a one-finger pan, a zoom, a rotation, a two-finger tap,
+  a press and tap, a mouse drag where the pan is off, and the points
+  that a touch window gets.
 * `handlertest` (Windows, Linux, macOS and Haiku): the shell's handlers.
   CMFCFilterChunkValueImpl with each type of value; a document's chunks
   (a value takes the place of the value of its key, RemoveChunk,

@@ -858,6 +858,7 @@ static LRESULT DefCore(HWND h, UINT msg, WPARAM wp, LPARAM lp, bool unicode) {
     case WM_CONTEXTMENU:
     case WM_MOUSEWHEEL:
     case WM_MOUSEHWHEEL:
+    case WM_GESTURE:
     case WM_APPCOMMAND:
     case WM_HELP:
       // Children pass these up.

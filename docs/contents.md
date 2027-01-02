@@ -155,7 +155,8 @@
   the COM handlers CPreviewHandlerImpl (IPreviewHandler,
   IPreviewHandlerVisuals, IOleWindow, IObjectWithSite),
   CThumbnailProviderImpl (IThumbnailProvider) and CSearchFilterImpl
-  (IFilter), each with IInitializeWithStream, and the
+  (IFilter; when IFilter::Init gets attributes, it gives only the chunks
+  of those attributes), each with IInitializeWithStream, and the
   ATL_*_ENTRIES macros for their COM maps. The portable layer has the
   headers that they use: `propidl.h` (PROPVARIANT, PropVariantClear,
   PropVariantCopy), `filter.h`, `thumbcache.h`, `propkey.h` and the
@@ -171,9 +172,13 @@
   WM_TOUCH. A handler that gives TRUE takes the message; otherwise it
   goes to DefWindowProc. The library finds the functions in user32.dll
   when it runs, so before Windows 7 they do nothing. The portable layer
-  keeps each window's configuration and touch registration, and a
-  program or test sends gestures and touches with WinportSendGesture and
-  WinportSendTouch (`winuser.h`).
+  keeps each window's configuration and touch registration. It reads
+  the touch screen on X11 and Wayland and makes WM_TOUCH for a touch
+  window, or else GID_BEGIN, pan, zoom, rotate, two-finger tap, press
+  and tap, and GID_END, with mouse clicks for a tap (left) and a long
+  press (right). A program or test sends gestures and touches with
+  WinportSendGesture and WinportSendTouch, or puts fingers on the
+  screen with WinportInjectTouch (`winuser.h`).
 * The restart manager and application recovery (MFC 10):
   `CWinApp::m_dwRestartManagerSupportFlags` (AFX_RESTART_MANAGER_*),
   RegisterWithRestartManager (RegisterApplicationRestart and the
@@ -265,7 +270,8 @@
   CMFCToolBarComboBoxButton), CMFCStatusBar (panes with text, icons,
   animations and progress), and the docking manager with CDockablePane:
   panes docked on any side, resized by their dividers, put on tabs
-  together (CTabbedPane), floated in a CPaneFrameWnd, auto-hidden on the
+  together (CTabbedPane), floated in a CPaneFrameWnd or, with other panes
+  and dividers between them, in a CMultiPaneFrameWnd, auto-hidden on the
   frame's edge to slide out over the view, and listed on the View menu
   with commands to show and hide them. CPaneDialog puts a dialog template
   in a docking pane. Smart docking (CSmartDockingManager and its guides)
@@ -278,9 +284,13 @@
   CMFCAutoHideButton on its side of the frame: the mouse over the button
   slides the pane out. CMFCReBar is a rebar control as a pane, with
   toolbars and other windows in its bands. A CMFCDropDownToolBarButton
-  drops a CMFCDropDownToolBar down under itself; the command picked runs
-  and becomes the button's command. The toolbars and the menu bar count
-  each command that runs (CMFCCmdUsageCount). With recently used menus
+  drops a CMFCDropDownToolBar down under itself when the user clicks its
+  arrow, or holds the button down for m_uiShowBarDelay milliseconds. The
+  command picked runs and becomes the button's command. The toolbars and
+  the menu bar count each command that runs (CMFCCmdUsageCount).
+  CMFCToolBar::SaveParameters writes these counts and the toolbar and
+  menu options to the MFCToolBarParameters key, and LoadParameters reads
+  them. CWinAppEx::SaveState and LoadState call them. With recently used menus
   on, a menu bar's menu first shows the commands used often and a More
   Commands item that shows the whole menu. LoadToolBarEx takes a
   CMFCToolBarInfo with the image resources. CMDIFrameWndEx draws MDI tabs
@@ -296,7 +306,12 @@
   toolbars to remove it. A command dragged from the Commands tab goes
   onto the toolbar where it is dropped. When the application has user
   tools, a Tools tab adds, removes, renames and moves them, and sets
-  their commands, arguments and folders. The Feature Pack's own dialogs
+  their commands, arguments and folders. With a keyboard manager, a
+  Keyboard tab assigns, removes and resets the frame's keys. A Menu tab
+  sets the menu animation and the menu shadows. With a mouse manager, a
+  Mouse tab sets the command of a double click on each view. An Options
+  tab sets the full menus, the large icons and the tooltips, and resets
+  the usage counts. The Feature Pack's own dialogs
   are there too: CMFCWindowsManagerDialog (the Windows dialog of
   CMDIFrameWndEx, from EnableWindowsDialog), CMFCKeyMapDialog (the keys
   of the commands, with copy and print), CMFCMousePropertyPage (the
@@ -339,7 +354,10 @@
   CMFCRibbonCommandsListBox. With a visual manager that draws captions
   (CMFCVisualManagerOffice2007), the ribbon takes the frame's caption:
   it draws the frame's icon, the quick access toolbar, the title and the
-  minimize, maximize and close buttons (CMFCRibbonCaptionButton). A drag
+  minimize, maximize and close buttons (CMFCRibbonCaptionButton). Each
+  context that shows puts its name in the caption, over its tabs, in
+  its color (CMFCRibbonContextCaption); a click on the name shows the
+  context's category. A drag
   on the caption moves the frame, a double-click maximizes or restores
   it, and a right click opens the system menu. Then the later widgets:
   CDrawingManager (gradients, shadows, highlights and color changes),

@@ -31,6 +31,11 @@ public:
   virtual void OnPaneRecalcLayout();
   virtual BOOL DockPane(BOOL& bWasDocked);
   virtual void SetCaptionButtons(DWORD) {}
+  // A pane of the frame was shown or hidden: the frame shows while one
+  // of its panes shows.
+  virtual void OnShowPane(CBasePane* pBar, BOOL bShow);
+  // The frame's panes, in their order.
+  virtual void GetPaneList(CObList& lstPanes) const;
 
 protected:
   virtual void PostNcDestroy();
@@ -44,12 +49,15 @@ protected:
   afx_msg LRESULT OnDockAtDrop(WPARAM wParam, LPARAM lParam);
   DECLARE_MESSAGE_MAP()
 
+  // Docks the frame's panes where a drag of the frame ended.
+  // @return the pane that docked first, or NULL.
+  virtual CBasePane* DockPanesAtDrop(CDockingManager* pManager, CPoint ptScreen);
+
   CBasePane* m_pPane;
   CFrameWnd* m_pDockSite;
   CDockingManager* m_pDockManager;
   BOOL m_bMoving;  // in a drag of the caption
 };
 
-typedef CPaneFrameWnd CMultiPaneFrameWnd;
 
 #endif  // __AFXPANEFRAMEWND_H__

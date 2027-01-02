@@ -2,6 +2,8 @@
 // Customize window of the Feature Pack's toolbars: it lists the frame's
 // toolbars to show or hide, makes, renames and deletes the user's own
 // toolbars, turns text labels on, and resets a toolbar to its resource.
+// Its other tabs edit the user tools, the keys, the menu options, the
+// views' double-click commands and the toolbar options.
 // It is modeless: Create shows it, and it deletes itself when closed.
 // The commands it is told about (AddButton, AddMenu, AddToolBar) are kept
 // by category for the program to ask about.
@@ -12,6 +14,8 @@
 #define __AFXTOOLBARSCUSTOMIZEDIALOG_H__
 
 #include <afxtoolbar.h>
+
+class CAfxDlgTemplate;
 
 class CMFCToolBarsCustomizeDialog : public CDialog {
   DECLARE_DYNAMIC(CMFCToolBarsCustomizeDialog)
@@ -64,7 +68,8 @@ public:
   BOOL GetCommandName(UINT uiCmd, CString& strCommandName) const;
   CFrameWnd* GetParentFrame() const { return m_pParentFrame; }
   UINT GetFlags() const { return m_uiFlags; }
-  // The tab shown: 0 for Commands, 1 for Toolbars.
+  // The tab shown: 0 for Commands, 1 for Toolbars, then the tabs of
+  // Tools, Keyboard, Menu, Mouse and Options that are there.
   int GetActiveTab() const;
   void SetActiveTab(int iTab);
 
@@ -87,8 +92,25 @@ protected:
   void _FillList();
   // Fills the commands list with the buttons of the selected category.
   void _FillCommands();
-  // Shows the controls of the Commands (0), Toolbars (1) or Tools (2) tab.
+  // The pages, in the order of their tabs.
+  enum { kPageCommands, kPageToolbars, kPageTools, kPageKeyboard, kPageMenu, kPageMouse, kPageOptions, kPageCount };
+  // Shows the controls of tab iTab, and hides the others.
   void _ShowTab(int iTab);
+  // The controls of page iPage; *ppIDs gets the array. Returns the count.
+  static int AFXAPI _PageControls(int iPage, const UINT** ppIDs);
+  // The Keyboard, Menu, Mouse and Options pages (fpcustpages.cpp): their
+  // controls in the template, their set-up, and their commands.
+  static void AFXAPI _AddMorePages(CAfxDlgTemplate& dt);
+  void _InitMorePages();
+  BOOL _OnMorePagesCommand(UINT nID, UINT nCode);
+  // The Keyboard page: the commands of the category, and the keys of the
+  // command. The keys go to the parent frame's accelerator table.
+  void _FillKeyCommands();
+  void _FillKeys();
+  void _AssignKey();
+  void _RemoveKey();
+  // The Mouse page: selects the command of the view selected.
+  void _ShowMouseCommand();
   // The Tools tab: the tools' list, and the fields of the selected tool.
   BOOL _HasToolsTab() const;
   void _FillTools();
@@ -112,6 +134,8 @@ protected:
   CWnd* m_pTools;  // the Tools tab's list (a CVSListBox)
   BOOL m_bInShowTool;
   CByteArray m_template;
+  CArray<int, int> m_arTabPages;  // the page of each tab
+  CWnd* m_pHotKey;                // the Keyboard page's new key
 };
 
 #endif  // __AFXTOOLBARSCUSTOMIZEDIALOG_H__

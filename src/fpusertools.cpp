@@ -3,6 +3,7 @@
 //
 // Part of clang-retro MFC, an independent implementation of the MFC API.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#include "afximpl.h"
 #include <afxwinappex.h>
 #include <afxusertoolsmanager.h>
 #include <afxsettingsstore.h>
@@ -121,17 +122,7 @@ void CUserToolsManager::RemoveAll() {
 
 // The registry path of the tools: the application's settings path (or
 // lpszProfileName) and the manager's subkey.
-static CString _AfxUserToolsPath(LPCTSTR lpszProfileName) {
-  CString str;
-  if (lpszProfileName != NULL && *lpszProfileName) {
-    str = lpszProfileName;
-  } else {
-    CWinAppEx* pApp = DYNAMIC_DOWNCAST(CWinAppEx, AfxGetApp());
-    str = pApp != NULL ? pApp->GetRegSectionPath() : AFXGetRegPath(_T(""));
-  }
-  if (str.Right(1) != _T("\\")) str += _T("\\");
-  return str + _afxUserToolsSection;
-}
+static CString _AfxUserToolsPath(LPCTSTR lpszProfileName) { return _AfxStatePath(lpszProfileName, _afxUserToolsSection); }
 
 BOOL CUserToolsManager::LoadState(LPCTSTR lpszProfileName) {
   CSettingsStoreSP sp;

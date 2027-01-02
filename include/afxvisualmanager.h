@@ -38,6 +38,7 @@ class CMFCRibbonStatusBar;
 class CMFCRibbonStatusBarPane;
 class CMFCRibbonSlider;
 class CMFCRibbonCaptionButton;
+class CMFCRibbonContextCaption;
 class CMFCRibbonProgressBar;
 class CMFCCaptionBar;
 class CMFCTasksPaneTaskGroup;
@@ -142,6 +143,9 @@ public:
   virtual void OnDrawRibbonCaption(CDC* pDC, CMFCRibbonBar* pBar, CRect rectCaption, CRect rectText);
   // A minimize, maximize, restore or close button of the ribbon's caption.
   virtual void OnDrawRibbonCaptionButton(CDC* pDC, CMFCRibbonCaptionButton* pButton);
+  // A context's name over its tabs in the ribbon's caption. Returns the
+  // color of the text.
+  virtual COLORREF OnDrawRibbonCategoryCaption(CDC* pDC, CMFCRibbonContextCaption* pContextCaption);
   virtual void OnDrawRibbonCategory(CDC* pDC, CMFCRibbonCategory* pCategory, CRect rectCategory);
   virtual COLORREF OnDrawRibbonCategoryTab(CDC* pDC, CMFCRibbonTab* pTab, BOOL bIsActive);
   virtual COLORREF OnDrawRibbonPanel(CDC* pDC, CMFCRibbonPanel* pPanel, CRect rectPanel, CRect rectCaption);
