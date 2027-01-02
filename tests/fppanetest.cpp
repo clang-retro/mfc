@@ -655,6 +655,11 @@ static void TestReBar() {
     g_nDropDownButtons = -1;
     ::SetTimer(NULL, 0, 400, DropDownTimer);
     CPoint ptMain(pDrop->Rect().left + 4, pDrop->Rect().CenterPoint().y);
+    // Windows sends a mouse move when the capture changes: the cursor must
+    // be on the button, or the button is not pressed any more.
+    CPoint ptCursor = ptMain;
+    pFrame->m_wndDraw.ClientToScreen(&ptCursor);
+    ::SetCursorPos(ptCursor.x, ptCursor.y);
     pFrame->m_wndDraw.SendMessage(WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(ptMain.x, ptMain.y));
     for (DWORD dwStart = ::GetTickCount(); g_nDropDownButtons < 0 && ::GetTickCount() - dwStart < 3000;) {
       TestPump();
