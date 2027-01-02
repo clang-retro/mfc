@@ -239,8 +239,6 @@
   bitmap's format. OK copies the image back into the bitmap. The toolbars drag
   buttons with the mouse capture, not with OLE drag and drop.
 * CMFCTasksPane shows scroll buttons when its groups do not fit.
-* CMFCOutlookBar animates its page buttons only in the classic look. In
-  the Office 2003 look the page changes at once.
 * CMFCPropertySheet moves the property sheet's pages to the side of its
   list, tree or Outlook bar. Each CMFCPropertyPage keeps itself at that
   place when the sheet moves it. The OneNote look puts an empty window
