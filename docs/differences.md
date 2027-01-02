@@ -253,8 +253,7 @@
   CMFCRibbonBar, then collect it again.
 * The ribbon draws the frame's caption only with a visual manager whose
   IsOwnerDrawCaption gives TRUE (CMFCVisualManagerOffice2007). It does
-  not use the desktop window manager's glass. The caption has no
-  context category names.
+  not use the desktop window manager's glass.
 * On X11 (XInput 2.2) and Wayland, the portable layer gets the touch
   screen's fingers and makes the messages itself. A touch window gets
   WM_TOUCH. Other windows get one gesture at a time (a pan, a zoom or a

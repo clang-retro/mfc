@@ -354,7 +354,10 @@
   CMFCRibbonCommandsListBox. With a visual manager that draws captions
   (CMFCVisualManagerOffice2007), the ribbon takes the frame's caption:
   it draws the frame's icon, the quick access toolbar, the title and the
-  minimize, maximize and close buttons (CMFCRibbonCaptionButton). A drag
+  minimize, maximize and close buttons (CMFCRibbonCaptionButton). Each
+  context that shows puts its name in the caption, over its tabs, in
+  its color (CMFCRibbonContextCaption); a click on the name shows the
+  context's category. A drag
   on the caption moves the frame, a double-click maximizes or restores
   it, and a right click opens the system menu. Then the later widgets:
   CDrawingManager (gradients, shadows, highlights and color changes),

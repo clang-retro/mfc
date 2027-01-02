@@ -2022,6 +2022,8 @@ CMFCRibbonBar::~CMFCRibbonBar() {
   m_arTabElements.RemoveAll();
   for (int i = 0; i < m_arQAT.GetSize(); i++) delete m_arQAT[i];
   m_arQAT.RemoveAll();
+  for (int i = 0; i < m_arContextCaptions.GetSize(); i++) delete m_arContextCaptions[i];
+  m_arContextCaptions.RemoveAll();
   delete m_pToolTip;
   delete m_pXmlMainButton;
 }
@@ -2524,6 +2526,26 @@ void CMFCRibbonBar::_LayoutTabsRow(CDC* pDC) {
     cxAll += p->m_Tab.m_nFullWidth;
     nTabs++;
   }
+  // A context's tabs widen so that its name in the caption fits over them.
+  for (int i = 0; m_bCaptionReplaced && i < m_arCategories.GetSize(); i++) {
+    CMFCRibbonCategory* p = m_arCategories[i];
+    if (p->GetContextID() == 0 || !p->IsVisible()) continue;
+    int cxTabs = 0, iLast = -1;
+    BOOL bFirst = TRUE;
+    for (int j = 0; j < m_arCategories.GetSize(); j++) {
+      CMFCRibbonCategory* q = m_arCategories[j];
+      if (q->GetContextID() != p->GetContextID() || !q->IsVisible()) continue;
+      if (j < i) bFirst = FALSE;
+      cxTabs += q->m_Tab.m_nFullWidth;
+      iLast = j;
+    }
+    if (!bFirst) continue;  // the context's first visible tab does it once
+    int cxName = pDC->GetTextExtent(p->_GetContextName()).cx + 16;
+    if (cxName > cxTabs) {
+      m_arCategories[iLast]->m_Tab.m_nFullWidth += cxName - cxTabs;
+      cxAll += cxName - cxTabs;
+    }
+  }
   int cxRoom = xRight - 8 - x;
   m_rectTabs.SetRect(x, yTop, xRight - 8, yBottom);
   for (int i = 0; i < m_arCategories.GetSize(); i++) {
@@ -2582,6 +2604,7 @@ void CMFCRibbonBar::_DrawRibbon(CDC* pDC, BOOL bCategory) {
     m_btnSysMin.OnDraw(pDC);
     m_btnSysMax.OnDraw(pDC);
     m_btnSysClose.OnDraw(pDC);
+    for (int i = 0; i < m_arContextCaptions.GetSize(); i++) m_arContextCaptions[i]->OnDraw(pDC);
   }
   CRect rectTabsRow(rectClient.left, m_nCaptionHeight, rectClient.right, m_nCaptionHeight + m_nTabsHeight);
   pVM->OnDrawRibbonTabsFrame(pDC, this, rectTabsRow);
@@ -2623,6 +2646,8 @@ CMFCRibbonBaseElement* CMFCRibbonBar::_ElementAt(CPoint point) {
     CMFCRibbonCaptionButton* arButtons[] = {&m_btnSysMin, &m_btnSysMax, &m_btnSysClose};
     for (int i = 0; i < 3; i++)
       if (arButtons[i]->GetRect().PtInRect(point)) return arButtons[i];
+    for (int i = 0; i < m_arContextCaptions.GetSize(); i++)
+      if (m_arContextCaptions[i]->GetRect().PtInRect(point)) return m_arContextCaptions[i];
   }
   for (int i = 0; i < m_arTabElements.GetSize(); i++) {
     CMFCRibbonBaseElement* p = m_arTabElements[i]->HitTest(point);
@@ -2673,6 +2698,12 @@ int CMFCRibbonBar::_CalcCaptionHeight() const {
 
 void CMFCRibbonBar::_LayoutCaption(CDC* pDC) {
   CMFCRibbonCaptionButton* arButtons[] = {&m_btnSysMin, &m_btnSysMax, &m_btnSysClose};
+  for (int i = 0; i < m_arContextCaptions.GetSize(); i++) {
+    if (m_pHot == m_arContextCaptions[i]) m_pHot = NULL;
+    if (m_pPressed == m_arContextCaptions[i]) m_pPressed = NULL;
+    delete m_arContextCaptions[i];
+  }
+  m_arContextCaptions.RemoveAll();
   if (!m_bCaptionReplaced) {
     m_rectCaption.SetRectEmpty();
     m_rectCaptionText.SetRectEmpty();
@@ -2691,9 +2722,80 @@ void CMFCRibbonBar::_LayoutCaption(CDC* pDC) {
     arButtons[i]->SetRect(CRect(x - size.cx, y, x, y + size.cy));
     x -= size.cx + (i == 2 ? 2 : 0);
   }
-  // The title between the quick access toolbar (or the icon) and the buttons.
-  int xLeft = m_bQuickAccessToolbarOnTop ? m_rectQAT.right : 4 + ::GetSystemMetrics(SM_CXSMICON);
-  m_rectCaptionText.SetRect(xLeft + 8, 0, x - 8, m_nCaptionHeight);
+  // Each context that shows: its name over its tabs, from the first to
+  // the last.
+  int xContextLeft = INT_MAX, xContextRight = INT_MIN;
+  for (int i = 0; i < m_arCategories.GetSize(); i++) {
+    CMFCRibbonCategory* p = m_arCategories[i];
+    if (p->GetContextID() == 0 || !p->IsVisible()) continue;
+    CRect rectTab = p->m_Tab.GetRect();
+    CMFCRibbonContextCaption* pCaption = NULL;
+    for (int j = 0; j < m_arContextCaptions.GetSize() && pCaption == NULL; j++)
+      if (m_arContextCaptions[j]->GetContextId() == p->GetContextID()) pCaption = m_arContextCaptions[j];
+    if (pCaption == NULL) {
+      pCaption = new CMFCRibbonContextCaption(p->_GetContextName(), p->GetContextID(), p->GetTabColor());
+      pCaption->_SetHost(this);
+      pCaption->SetParentRibbonBar(this);
+      pCaption->SetRect(CRect(rectTab.left, 0, rectTab.right, m_nCaptionHeight));
+      m_arContextCaptions.Add(pCaption);
+    }
+    CRect rect = pCaption->GetRect();
+    rect.left = min(rect.left, rectTab.left);
+    rect.right = max(rect.right, rectTab.right);
+    pCaption->SetRect(rect);
+    pCaption->m_nRightTabX = rect.right;
+    xContextLeft = min(xContextLeft, (int)rect.left);
+    xContextRight = max(xContextRight, (int)rect.right);
+  }
+  // The title between the quick access toolbar (or the icon) and the
+  // buttons, on the wider side of the contexts' names.
+  int xLeft = (m_bQuickAccessToolbarOnTop ? m_rectQAT.right : 4 + ::GetSystemMetrics(SM_CXSMICON)) + 8;
+  int xRight = x - 8;
+  if (!m_arContextCaptions.IsEmpty()) {
+    if (xContextLeft - 8 - xLeft >= xRight - xContextRight - 8)
+      xRight = xContextLeft - 8;
+    else
+      xLeft = xContextRight + 8;
+  }
+  m_rectCaptionText.SetRect(xLeft, 0, max(xLeft, xRight), m_nCaptionHeight);
+}
+
+// ---------------------------------------------------------------------
+// CMFCRibbonContextCaption
+
+IMPLEMENT_DYNCREATE(CMFCRibbonContextCaption, CMFCRibbonButton)
+
+CMFCRibbonContextCaption::CMFCRibbonContextCaption(LPCTSTR lpszName, UINT uiID, AFX_RibbonCategoryColor clrContext)
+    : m_uiID(uiID), m_Color(clrContext), m_nRightTabX(0) {
+  m_strText = lpszName != NULL ? lpszName : _T("");
+}
+
+void CMFCRibbonContextCaption::OnDraw(CDC* pDC) {
+  CMFCVisualManager::GetInstance()->OnDrawRibbonCategoryCaption(pDC, this);
+}
+
+void CMFCRibbonContextCaption::OnClick(CPoint) {
+  if (m_pRibbonBar != NULL) m_pRibbonBar->ActivateContextCategory(m_uiID);
+}
+
+COLORREF CMFCVisualManager::OnDrawRibbonCategoryCaption(CDC* pDC, CMFCRibbonContextCaption* pContextCaption) {
+  CRect rect = pContextCaption->GetRect();
+  COLORREF clr = _AfxRibbonCategoryColor(pContextCaption->GetColor());
+  if (clr == (COLORREF)-1) clr = ::GetSysColor(COLOR_BTNFACE);
+  pDC->FillSolidRect(rect, clr);
+  // A darker line at the top, in the context's color.
+  pDC->FillSolidRect(CRect(rect.left, rect.top, rect.right, rect.top + 3),
+                     RGB(GetRValue(clr) * 3 / 5, GetGValue(clr) * 3 / 5, GetBValue(clr) * 3 / 5));
+  COLORREF clrText = RGB(0, 0, 0);
+  CFont* pOld = pDC->SelectObject(CMFCRibbonBar::_GetFont());
+  pDC->SetBkMode(TRANSPARENT);
+  pDC->SetTextColor(clrText);
+  CRect rectText = rect;
+  rectText.DeflateRect(4, 3, 4, 0);
+  pDC->DrawText(pContextCaption->GetText(), rectText,
+                DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
+  pDC->SelectObject(pOld);
+  return clrText;
 }
 
 void CMFCRibbonBar::_OnFrameChanged(int nActive) {

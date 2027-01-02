@@ -530,6 +530,34 @@ static void TestCaption(CMainFrame* pFrame) {
   TestPump();
   TestSaveWindowBitmap(pFrame->m_hWnd, _T("fpribbon-caption.bmp"));
 
+  // A context that shows puts its name over its tab, in the caption; a
+  // click on the name shows the context's category.
+  ribbon.ShowContextCategories(ID_CONTEXT_PICTURE);
+  ribbon.RecalcLayout();
+  TestPump();
+  CRect rcTab = pFrame->m_pPicture->GetTab().GetRect();
+  CPoint ptName(rcTab.CenterPoint().x, cyCaption / 2);
+  CMFCRibbonContextCaption* pName = DYNAMIC_DOWNCAST(CMFCRibbonContextCaption, ribbon.HitTest(ptName));
+  CHECK(pName != NULL);
+  if (pName != NULL) {
+    CRect rcName = pName->GetRect();
+    TestLog("context name %d..%d over tab %d..%d", rcName.left, rcName.right, rcTab.left, rcTab.right);
+    CHECK(pName->GetContextId() == ID_CONTEXT_PICTURE && CString(pName->GetText()) == _T("Picture Tools"));
+    CHECK(rcName.left == rcTab.left && rcName.right == rcTab.right && rcName.bottom == cyCaption);
+    CRect rcOverlap;
+    CHECK(!rcOverlap.IntersectRect(rcName, ribbon._GetCaptionTextRect()));
+    pFrame->RedrawWindow(NULL, NULL, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
+    TestSaveWindowBitmap(pFrame->m_hWnd, _T("fpribbon-caption-context.bmp"));
+    ClickElement(pName);
+    TestPump();
+    CHECK(ribbon.GetActiveCategory() == pFrame->m_pPicture);
+  }
+  ribbon.SetActiveCategory(pFrame->m_pHome);
+  ribbon.HideAllContextCategories();
+  ribbon.RecalcLayout();
+  TestPump();
+  CHECK(DYNAMIC_DOWNCAST(CMFCRibbonContextCaption, ribbon.HitTest(ptName)) == NULL);
+
   // The maximize button maximizes the frame, then restores it.
   ClickElement(pMax);
   TestPump();

@@ -99,6 +99,30 @@ protected:
   HWND m_hwndMDIChild;
 };
 
+// The name of a context, in the caption that the ribbon draws, above the
+// tabs of the context's categories. A click shows the context's first
+// category.
+class CMFCRibbonContextCaption : public CMFCRibbonButton {
+  DECLARE_DYNCREATE(CMFCRibbonContextCaption)
+  friend class CMFCRibbonBar;
+
+public:
+  CMFCRibbonContextCaption(LPCTSTR lpszName = NULL, UINT uiID = 0,
+                           AFX_RibbonCategoryColor clrContext = AFX_CategoryColor_None);
+  AFX_RibbonCategoryColor GetColor() const { return m_Color; }
+  UINT GetContextId() const { return m_uiID; }
+  // The right side of the context's last tab.
+  int GetRightTabX() const { return m_nRightTabX; }
+  virtual void OnDraw(CDC* pDC);
+  virtual void OnClick(CPoint point);
+  virtual BOOL CanBeAddedToQuickAccessToolBar() const { return FALSE; }
+
+protected:
+  UINT m_uiID;
+  AFX_RibbonCategoryColor m_Color;
+  int m_nRightTabX;
+};
+
 class CMFCRibbonBar : public CPane {
   DECLARE_DYNAMIC(CMFCRibbonBar)
   friend class CMFCRibbonCategory;
@@ -236,6 +260,7 @@ public:
   void ForceRecalcLayout();
   int GetCaptionHeight() const { return m_nCaptionHeight; }
   CRect _GetCaptionRect() const { return m_rectCaption; }
+  CRect _GetCaptionTextRect() const { return m_rectCaptionText; }
   int GetCaptionButtonCount() const { return 3; }
   CMFCRibbonCaptionButton* GetCaptionButton(int nIndex);
   int GetTabsHeight() const { return m_nTabsHeight; }
@@ -316,6 +341,8 @@ protected:
   int m_nCaptionHeight;
   CRect m_rectCaption, m_rectCaptionText;
   CMFCRibbonCaptionButton m_btnSysMin, m_btnSysMax, m_btnSysClose;
+  // The names of the contexts that show, over their tabs.
+  CArray<CMFCRibbonContextCaption*, CMFCRibbonContextCaption*> m_arContextCaptions;
   HMENU m_hMenuSaved;
   CToolTipCtrl* m_pToolTip;
   CMFCRibbonBaseElement* m_pToolTipElem;

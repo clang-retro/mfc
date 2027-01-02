@@ -552,8 +552,9 @@ Refer to [Byte order](byte-order.md) for the rules that the tests check.
   and in the keyboard dialog a new key for a command that the frame then
   has. Then the caption: with the Office 2007 look the frame loses its
   own caption and the ribbon draws one, with the quick access toolbar in
-  it; its maximize button and a double-click maximize and restore the
-  frame; the default look gives the frame its caption again.
+  it; a context's name over its tab, whose click shows the context's
+  category; its maximize button and a double-click maximize and restore
+  the frame; the default look gives the frame its caption again.
 * `fpribbonxmltest` (Windows, Linux and macOS): the ribbon from the
   ribbon designer's XML. A CMFCRibbonBar and a CMFCRibbonStatusBar load
   an RT_RIBBON_XML resource: the application button, the main category
