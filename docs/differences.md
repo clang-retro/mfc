@@ -226,11 +226,17 @@
 * The smart docking markers are drawn shapes, not bitmaps. The
   highlighter is a layered translucent window, or a frame of the target
   shape where layered windows are not there.
-* The menu bar opens the frame's menus with TrackPopupMenu, not with
-  CMFCPopupMenu. A message filter hook moves the open menu along the bar.
+* CMFCPopupMenu::Create shows the menu and returns when it closes. The
+  top menu runs a modal loop that takes the mouse and the keys for all
+  of its open submenus. In customize mode Create returns at once, and
+  the menu stays open until customize mode ends or another menu opens.
+  The menu sends WM_INITMENUPOPUP and WM_ENTERIDLE (MSGF_MENU) to its
+  owner, as a system menu does. A submenu opens as soon as the mouse is
+  on its item. Menus do not animate, and they have no shadow.
+* A menu that the user edits in customize mode changes the menu of its
+  menu bar item. The frame's own menu does not change, so an MDI frame
+  that changes its menu shows the menu that it had before.
 * CMFCDropDownFrame derives from CWnd, not from CMiniFrameWnd.
-* The personalized menus show a More Commands item at the end of the
-  short menu, in place of the chevron.
 * CMFCToolBarsCustomizeDialog is a dialog with tabs, not a property
   sheet. The custom pages of its constructor are not added. The Keyboard
   page changes only the keys of the parent frame, not the keys of each

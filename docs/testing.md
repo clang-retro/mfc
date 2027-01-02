@@ -475,7 +475,12 @@ Refer to [Byte order](byte-order.md) for the rules that the tests check.
   the menu waits, and presses Escape when no step is left. It also
   checks the usage counts (kept in an archive and in the registry, and
   read back) and the
-  personalized menus (the short menu, More Commands, basic commands). The
+  personalized menus (the short menu, the button that shows all
+  commands, basic commands). It runs menu commands with the keys (Down,
+  Right into a submenu, Enter), with the underlined letters, and with
+  the mouse, and saves pictures of the open menus. In customize mode it
+  drags a command into a menu, drags the item off again, and drags a
+  command over a menu bar item to open its menu. The
   auto-hide part also moves the mouse over the pane's button: the pane
   slides out after the delay, and back when the mouse goes.
 * `fppanetest` (Windows, Linux and macOS): CPaneDialog (the dialog

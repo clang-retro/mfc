@@ -514,7 +514,7 @@ IMPLEMENT_SERIAL(CMFCToolBarMenuButton, CMFCToolBarButton, VERSIONABLE_SCHEMA | 
 BOOL CMFCToolBarMenuButton::m_bAlwaysCallOwnerDraw = FALSE;
 
 // A deep copy of a menu and its submenus.
-static HMENU _AfxCopyMenu(HMENU hMenu) {
+HMENU AFXAPI _AfxCopyMenu(HMENU hMenu) {
   if (hMenu == NULL) return NULL;
   HMENU hCopy = ::CreatePopupMenu();
   int n = ::GetMenuItemCount(hMenu);
@@ -533,56 +533,6 @@ static HMENU _AfxCopyMenu(HMENU hMenu) {
     else
       ::InsertMenu(hCopy, i, uFlags | MF_STRING, ::GetMenuItemID(hMenu, i), szText);
   }
-  return hCopy;
-}
-
-// Removes the rarely used commands from a menu, and the separators and
-// submenus that are then empty or doubled. Returns TRUE when any went.
-static BOOL _AfxRemoveRareCommands(HMENU hMenu) {
-  BOOL bRemoved = FALSE;
-  for (int i = ::GetMenuItemCount(hMenu) - 1; i >= 0; i--) {
-    HMENU hSub = ::GetSubMenu(hMenu, i);
-    if (hSub != NULL) {
-      if (_AfxRemoveRareCommands(hSub)) bRemoved = TRUE;
-      if (::GetMenuItemCount(hSub) == 0) ::DeleteMenu(hMenu, i, MF_BYPOSITION);
-      continue;
-    }
-    UINT uID = ::GetMenuItemID(hMenu, i);
-    if (!(::GetMenuState(hMenu, i, MF_BYPOSITION) & MF_SEPARATOR) && CMFCToolBar::IsCommandRarelyUsed(uID)) {
-      ::DeleteMenu(hMenu, i, MF_BYPOSITION);
-      bRemoved = TRUE;
-    }
-  }
-  // No separator first, last, or after another.
-  BOOL bPrevSeparator = TRUE;
-  for (int i = 0; i < ::GetMenuItemCount(hMenu);) {
-    BOOL bSeparator = (::GetMenuState(hMenu, i, MF_BYPOSITION) & MF_SEPARATOR) != 0 && ::GetSubMenu(hMenu, i) == NULL;
-    BOOL bLast = i == ::GetMenuItemCount(hMenu) - 1;
-    if (bSeparator && (bPrevSeparator || bLast)) {
-      ::DeleteMenu(hMenu, i, MF_BYPOSITION);
-      continue;
-    }
-    bPrevSeparator = bSeparator;
-    i++;
-  }
-  return bRemoved;
-}
-
-// The command of the item that shows the whole menu again. The frame's
-// update handlers leave commands from 0xF000 on enabled.
-static const UINT kExpandMenuCmd = 0xFFF0;
-
-// The personalized menu: a copy of hMenu without its rarely used
-// commands, and an item that shows them all. NULL when none is rare.
-static HMENU _AfxPersonalizedMenu(HMENU hMenu) {
-  if (!CMFCMenuBar::IsRecentlyUsedMenus() || !CMFCToolBar::m_UsageCount.HasEnoughInformation()) return NULL;
-  HMENU hCopy = _AfxCopyMenu(hMenu);
-  if (!_AfxRemoveRareCommands(hCopy)) {
-    ::DestroyMenu(hCopy);
-    return NULL;
-  }
-  if (::GetMenuItemCount(hCopy) > 0) ::AppendMenu(hCopy, MF_SEPARATOR, 0, NULL);
-  ::AppendMenu(hCopy, MF_STRING, kExpandMenuCmd, _T("&More Commands"));
   return hCopy;
 }
 
@@ -636,33 +586,47 @@ void CMFCToolBarMenuButton::CreateFromMenu(HMENU hMenu) {
 BOOL CMFCToolBarMenuButton::OpenPopupMenu(CWnd* pWnd) {
   if (pWnd == NULL) pWnd = m_pWndParent;
   if (pWnd == NULL || m_hMenu == NULL) return FALSE;
+  // The frame owns the menu, so its items get their command UI and prompts.
+  CWnd* pTarget = m_pWndMessage != NULL ? m_pWndMessage : _AfxBarCommandWnd(pWnd);
+  UINT nCmd = _TrackMenu(pWnd, m_hMenu, pTarget);
+  m_nLastCommand = nCmd;
+  if (nCmd != 0 && pTarget->GetSafeHwnd() != NULL) pTarget->SendMessage(WM_COMMAND, nCmd);
+  return TRUE;
+}
+
+UINT CMFCToolBarMenuButton::_TrackMenu(CWnd* pWnd, HMENU hMenu, CWnd* pOwner) {
   CRect rect = m_rect;
   pWnd->ClientToScreen(rect);
   CBasePane* pBar = DYNAMIC_DOWNCAST(CBasePane, pWnd);
   BOOL bHorz = pBar == NULL || pBar->IsHorizontal();
-  CWnd* pTarget = m_pWndMessage != NULL ? m_pWndMessage : _AfxBarCommandWnd(pWnd);
+  int x = bHorz ? rect.left : rect.right, y = bHorz ? rect.bottom : rect.top;
+  if (CMFCToolBar::IsCustomizeMode()) {
+    // The menu stays open, so that the user can drag commands into it.
+    CMFCPopupMenu* pMenu = new CMFCPopupMenu(this);
+    pMenu->m_rectExclude = rect;
+    pMenu->SetMessageWnd(pOwner);
+    pMenu->Create(pWnd, x, y, hMenu, FALSE, TRUE);
+    return 0;
+  }
+  HWND hWnd = pWnd->m_hWnd;
   m_bDroppedDown = TRUE;
   m_nStyle |= TBBS_PRESSED;
   pWnd->InvalidateRect(m_rect);
   pWnd->UpdateWindow();
-  // The frame owns the menu, so its items get their command UI and prompts.
-  // A menu bar's menu first shows only the commands used often.
-  HMENU hShort = m_bMenuMode ? _AfxPersonalizedMenu(m_hMenu) : NULL;
   UINT nCmd = 0;
-  for (HMENU hTrack = hShort != NULL ? hShort : m_hMenu; hTrack != NULL;) {
-    nCmd = (UINT)::TrackPopupMenu(hTrack, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RETURNCMD | TPM_LEFTBUTTON,
-                                  bHorz ? rect.left : rect.right, bHorz ? rect.bottom : rect.top, 0,
-                                  pTarget->GetSafeHwnd(), NULL);
-    hTrack = hTrack == hShort && nCmd == kExpandMenuCmd ? m_hMenu : NULL;
+  {
+    CMFCPopupMenu menu(this);
+    menu.SetAutoDestroy(FALSE);
+    menu.SetTrackMode(TRUE);
+    menu.SetMessageWnd(pOwner);
+    menu.m_rectExclude = rect;
+    menu.Create(pWnd, x, y, hMenu, FALSE, TRUE);
+    nCmd = menu.GetLastCommand();
   }
-  if (hShort != NULL) ::DestroyMenu(hShort);
-  if (nCmd != 0) CMFCToolBar::AddCommandUsage(nCmd);
   m_bDroppedDown = FALSE;
   m_nStyle &= ~TBBS_PRESSED;
-  m_nLastCommand = nCmd;
-  if (::IsWindow(pWnd->m_hWnd)) pWnd->InvalidateRect(m_rect);
-  if (nCmd != 0 && pTarget->GetSafeHwnd() != NULL) pTarget->SendMessage(WM_COMMAND, nCmd);
-  return TRUE;
+  if (::IsWindow(hWnd)) pWnd->InvalidateRect(m_rect);
+  return nCmd;
 }
 
 BOOL CMFCToolBarMenuButton::OnClick(CWnd* pWnd, BOOL) {
@@ -1973,6 +1937,9 @@ BOOL CMFCToolBar::m_bCustomizeMode = FALSE;
 
 BOOL AFXAPI CMFCToolBar::SetCustomizeMode(BOOL bSet) {
   if (m_bCustomizeMode == bSet) return FALSE;
+  // The menus that stayed open for customize mode close with it.
+  if (!bSet && CMFCPopupMenu::GetActiveMenu() != NULL && CMFCPopupMenu::GetActiveMenu()->IsCustomizePane())
+    CMFCPopupMenu::GetActiveMenu()->CloseMenu();
   m_bCustomizeMode = bSet;
   const CObList& lst = GetAllToolbars();
   for (POSITION pos = lst.GetHeadPosition(); pos != NULL;) {
@@ -2027,9 +1994,31 @@ static CMFCToolBar* _AfxToolBarFromPoint(CPoint ptScreen) {
   return NULL;
 }
 
+// In customize mode, a command dragged over an item of the menu bar
+// opens that item's menu, so that the command can go in it.
+static void _AfxOpenMenuBarItemAt(CPoint ptScreen) {
+  CMFCMenuBar* pMenuBar = NULL;
+  for (HWND hWnd = ::WindowFromPoint(ptScreen); hWnd != NULL && pMenuBar == NULL; hWnd = ::GetParent(hWnd))
+    pMenuBar = DYNAMIC_DOWNCAST(CMFCMenuBar, CWnd::FromHandlePermanent(hWnd));
+  if (pMenuBar == NULL) return;
+  CPoint pt = ptScreen;
+  pMenuBar->ScreenToClient(&pt);
+  CMFCToolBarMenuButton* pItem = DYNAMIC_DOWNCAST(CMFCToolBarMenuButton, pMenuBar->GetButton(pMenuBar->HitTest(pt)));
+  if (pItem == NULL || pItem->GetMenu() == NULL) return;
+  CMFCPopupMenu* pOpen = CMFCPopupMenu::GetActiveMenu();
+  if (pOpen != NULL && pOpen->GetParentButton() == pItem) return;
+  pItem->OpenPopupMenu(pMenuBar);
+}
+
 // Lays a toolbar out again after a button came or went, and its frame.
 static void _AfxToolBarChanged(CMFCToolBar* pBar) {
   if (pBar == NULL || pBar->GetSafeHwnd() == NULL) return;
+  // A menu's items go back to the item that opened the menu.
+  CMFCPopupMenuBar* pMenuBar = DYNAMIC_DOWNCAST(CMFCPopupMenuBar, pBar);
+  if (pMenuBar != NULL && pMenuBar->GetParentMenu() != NULL) {
+    pMenuBar->GetParentMenu()->OnItemsEdited();
+    return;
+  }
   pBar->AdjustLayout();
   CFrameWnd* pFrame = pBar->GetParentFrame();
   if (pFrame != NULL && !pFrame->IsKindOf(RUNTIME_CLASS(CMiniFrameWnd))) pFrame->RecalcLayout();
@@ -2064,6 +2053,7 @@ BOOL AFXAPI CMFCToolBar::DragButton(CWnd* pWndFrom, const CMFCToolBarButton& but
       if (bDragging) {
         // The drop mark follows the mouse from toolbar to toolbar.
         CMFCToolBar* pBar = _AfxToolBarFromPoint(pt);
+        if (pBar == NULL) _AfxOpenMenuBarItemAt(pt);
         if (pBar != pTarget && pTarget != NULL) pTarget->_SetDropIndex(-1);
         pTarget = pBar;
         iDrop = -1;
@@ -2272,7 +2262,7 @@ BOOL CMFCMenuBar::m_bMenuShadows = FALSE;
 
 CMFCMenuBar::CMFCMenuBar()
     : m_hMenu(NULL), m_hDefaultMenu(NULL), m_uiDefMenuResId(0), m_hWndMaxChild(NULL), m_iOpenItem(-1),
-      m_iNextItem(-1), m_bNextByKey(FALSE), m_bDblClk(FALSE), m_hTopMenu(NULL), m_hMenuSel(NULL), m_uSelFlags(0) {}
+      m_iNextItem(-1), m_bNextByKey(FALSE), m_bDblClk(FALSE) {}
 
 CMFCMenuBar::~CMFCMenuBar() {}
 
@@ -2360,7 +2350,6 @@ BOOL CMFCMenuBar::TranslateChar(UINT nChar) {
 }
 
 // The menu bar whose menu is open now. Menus are modal, so one is enough.
-static CMFCMenuBar* _afxTrackingMenuBar = NULL;
 
 int CMFCMenuBar::_NextMenuItem(int iFrom, int nDir) const {
   int n = GetCount();
@@ -2372,67 +2361,6 @@ int CMFCMenuBar::_NextMenuItem(int iFrom, int nDir) const {
   return -1;
 }
 
-// Moves the open menu along the bar: the mouse over another item, or Left
-// and Right at the edge of the menu, close the menu and name the next one.
-LRESULT CALLBACK CMFCMenuBar::_MsgFilterHook(int nCode, WPARAM wParam, LPARAM lParam) {
-  CMFCMenuBar* pBar = _afxTrackingMenuBar;
-  MSG* pMsg = (MSG*)lParam;
-  // Once the menu is ending, the menu loop takes the rest as usual.
-  BOOL bEnding = pBar != NULL && (pBar->m_iNextItem >= 0 || pBar->m_bDblClk);
-  if (nCode == MSGF_MENU && pBar != NULL && !bEnding && pMsg != NULL && ::IsWindow(pBar->m_hWnd)) {
-    if (pMsg->message == WM_MOUSEMOVE || pMsg->message == WM_LBUTTONDBLCLK) {
-      CPoint pt((short)LOWORD(pMsg->lParam), (short)HIWORD(pMsg->lParam));
-      ::ClientToScreen(pMsg->hwnd, &pt);
-      pBar->ScreenToClient(&pt);
-      int iHit = pBar->HitTest(pt);
-      if (pMsg->message == WM_LBUTTONDBLCLK && iHit == pBar->m_iOpenItem) {
-        pBar->m_bDblClk = TRUE;
-        ::EndMenu();
-        return TRUE;
-      }
-      CMFCToolBarMenuButton* pHit = DYNAMIC_DOWNCAST(CMFCToolBarMenuButton, pBar->GetButton(iHit));
-      if (pMsg->message == WM_MOUSEMOVE && iHit >= 0 && iHit != pBar->m_iOpenItem && pHit != NULL &&
-          pHit->m_hMenu != NULL && !(pHit->m_nStyle & TBBS_DISABLED)) {
-        pBar->m_iNextItem = iHit;
-        pBar->m_bNextByKey = FALSE;
-        ::EndMenu();
-        return TRUE;
-      }
-    } else if (pMsg->message == WM_KEYDOWN && (pMsg->wParam == VK_LEFT || pMsg->wParam == VK_RIGHT)) {
-      // Left goes back along the bar only from the top menu. Right goes on
-      // unless the selected item opens a submenu.
-      BOOL bLeft = pMsg->wParam == VK_LEFT;
-      BOOL bMove = bLeft ? (pBar->m_hMenuSel == NULL || pBar->m_hMenuSel == pBar->m_hTopMenu)
-                         : (pBar->m_uSelFlags & MF_POPUP) == 0;
-      int iNext = bMove ? pBar->_NextMenuItem(pBar->m_iOpenItem, bLeft ? -1 : 1) : -1;
-      if (iNext >= 0 && iNext != pBar->m_iOpenItem) {
-        pBar->m_iNextItem = iNext;
-        pBar->m_bNextByKey = TRUE;
-        ::EndMenu();
-        return TRUE;
-      }
-    }
-  }
-  return ::CallNextHookEx(NULL, nCode, wParam, lParam);
-}
-
-// Records the menu and the flags of the item the menu selects.
-LRESULT CALLBACK CMFCMenuBar::_CallWndProcHook(int nCode, WPARAM wParam, LPARAM lParam) {
-  CMFCMenuBar* pBar = _afxTrackingMenuBar;
-  CWPSTRUCT* pCwp = (CWPSTRUCT*)lParam;
-  if (nCode == HC_ACTION && pBar != NULL && pCwp != NULL && pCwp->message == WM_MENUSELECT) {
-    UINT uFlags = HIWORD(pCwp->wParam);
-    if (uFlags == 0xFFFF && pCwp->lParam == 0) {
-      pBar->m_hMenuSel = NULL;
-      pBar->m_uSelFlags = 0;
-    } else {
-      pBar->m_hMenuSel = (HMENU)pCwp->lParam;
-      pBar->m_uSelFlags = uFlags;
-    }
-  }
-  return ::CallNextHookEx(NULL, nCode, wParam, lParam);
-}
-
 BOOL CMFCMenuBar::OpenItem(int iItem) {
   CMFCToolBarButton* p = GetButton(iItem);
   if (p == NULL) return FALSE;
@@ -2441,27 +2369,21 @@ BOOL CMFCMenuBar::OpenItem(int iItem) {
     _SendCommand(p);
     return TRUE;
   }
-  if (_afxTrackingMenuBar != NULL) return FALSE;
+  if (IsCustomizeMode()) return pMenu->OpenPopupMenu(this);
+  if (m_iOpenItem >= 0) return FALSE;
   HWND hWnd = m_hWnd;
-  DWORD dwThread = ::GetCurrentThreadId();
-  HHOOK hFilter = ::SetWindowsHookEx(WH_MSGFILTER, _MsgFilterHook, NULL, dwThread);
-  HHOOK hCallWnd = ::SetWindowsHookEx(WH_CALLWNDPROC, _CallWndProcHook, NULL, dwThread);
-  _afxTrackingMenuBar = this;
   m_bNextByKey = FALSE;
+  // The open menu tells the bar which item to open next (the mouse moved
+  // to it, or Left or Right), or that its item was double-clicked.
   for (int i = iItem; i >= 0;) {
     pMenu = DYNAMIC_DOWNCAST(CMFCToolBarMenuButton, GetButton(i));
     if (pMenu == NULL || pMenu->m_hMenu == NULL) break;
     m_iOpenItem = i;
     m_iNextItem = -1;
     m_bDblClk = FALSE;
-    m_hTopMenu = pMenu->m_hMenu;
-    m_hMenuSel = NULL;
-    m_uSelFlags = 0;
     OnChangeHot(i);
-    // A menu reached by a key opens with its first item selected.
-    if (m_bNextByKey) PostMessage(WM_KEYDOWN, VK_DOWN, 0);
     pMenu->OpenPopupMenu(this);
-    if (!::IsWindow(hWnd)) break;
+    if (!::IsWindow(hWnd)) return TRUE;
     if (m_bDblClk) {
       pMenu->OnDblClk(this);
       break;
@@ -2469,9 +2391,6 @@ BOOL CMFCMenuBar::OpenItem(int iItem) {
     if (pMenu->GetLastCommand() != 0) break;
     i = m_iNextItem;
   }
-  _afxTrackingMenuBar = NULL;
-  if (hCallWnd != NULL) ::UnhookWindowsHookEx(hCallWnd);
-  if (hFilter != NULL) ::UnhookWindowsHookEx(hFilter);
   if (!::IsWindow(hWnd)) return TRUE;
   m_iOpenItem = -1;
   OnChangeHot(-1);
@@ -2602,11 +2521,8 @@ BOOL CMFCToolBarSystemMenuButton::OpenPopupMenu(CWnd* pWnd) {
   if (pWnd == NULL || m_hSystemMenu == NULL || !::IsWindow(m_hWndChild)) return FALSE;
   CRect rect = m_rect;
   pWnd->ClientToScreen(rect);
-  m_bDroppedDown = TRUE;
   // The child owns its system menu, so it updates the items itself.
-  UINT nCmd = (UINT)::TrackPopupMenu(m_hSystemMenu, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RETURNCMD | TPM_LEFTBUTTON,
-                                     rect.left, rect.bottom, 0, m_hWndChild, NULL);
-  m_bDroppedDown = FALSE;
+  UINT nCmd = _TrackMenu(pWnd, m_hSystemMenu, CWnd::FromHandle(m_hWndChild));
   m_nLastCommand = nCmd;
   if (nCmd != 0 && ::IsWindow(m_hWndChild)) ::PostMessage(m_hWndChild, WM_SYSCOMMAND, nCmd, 0);
   return TRUE;
@@ -3198,44 +3114,3 @@ void CMFCToolTipCtrl::SetDescription(const CString strDescription) { m_strDescri
 // ---------------------------------------------------------------------
 // CMFCPopupMenu
 
-IMPLEMENT_SERIAL(CMFCPopupMenu, CMiniFrameWnd, VERSIONABLE_SCHEMA | 1)
-
-BOOL CMFCPopupMenu::m_bForceShadow = FALSE;
-BOOL CMFCPopupMenu::m_bForceMenuFocus = TRUE;
-BOOL CMFCPopupMenu::m_bMenuSound = TRUE;
-CMFCPopupMenu::ANIMATION_TYPE CMFCPopupMenu::m_AnimationType = CMFCPopupMenu::NO_ANIMATION;
-UINT CMFCPopupMenu::m_AnimationSpeed = 15;
-CMFCPopupMenu* CMFCPopupMenu::m_pActivePopupMenu = NULL;
-
-CMFCPopupMenu::CMFCPopupMenu()
-    : m_hMenu(NULL), m_bRightAlign(FALSE), m_bAutoDestroy(TRUE), m_pParentBtn(NULL), m_pMessageWnd(NULL),
-      m_nLastCommand(0) {}
-
-CMFCPopupMenu::~CMFCPopupMenu() {
-  if (m_pActivePopupMenu == this) m_pActivePopupMenu = NULL;
-}
-
-BOOL CMFCPopupMenu::Create(CWnd* pWndParent, int x, int y, HMENU hMenu, BOOL, BOOL bOwnMessage) {
-  m_hMenu = hMenu;
-  CWnd* pOwner = m_pMessageWnd;
-  if (pOwner == NULL) pOwner = bOwnMessage ? pWndParent : AfxGetMainWnd();
-  if (pOwner == NULL) pOwner = pWndParent;
-  BOOL bOK = FALSE;
-  if (hMenu != NULL && pOwner != NULL && pOwner->GetSafeHwnd() != NULL) {
-    if (x == -1 && y == -1) {
-      POINT pt;
-      ::GetCursorPos(&pt);
-      x = pt.x;
-      y = pt.y;
-    }
-    m_pActivePopupMenu = this;
-    m_nLastCommand = (UINT)::TrackPopupMenu(
-        hMenu, (m_bRightAlign ? TPM_RIGHTALIGN : TPM_LEFTALIGN) | TPM_RETURNCMD | TPM_RIGHTBUTTON, x, y, 0,
-        pOwner->m_hWnd, NULL);
-    m_pActivePopupMenu = NULL;
-    if (m_nLastCommand != 0) pOwner->SendMessage(WM_COMMAND, m_nLastCommand);
-    bOK = TRUE;
-  }
-  if (m_bAutoDestroy) delete this;
-  return bOK;
-}

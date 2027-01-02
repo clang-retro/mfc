@@ -78,6 +78,8 @@
 #include <afxstatusbar.h>
 #include <afxcommandmanager.h>
 #include <afxpopupmenu.h>
+#include <afxpopupmenubar.h>
+#include <afxshowallbutton.h>
 #include <afxtooltipctrl.h>
 #include <afxframewndex.h>
 #include <afxmdiframewndex.h>

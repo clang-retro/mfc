@@ -27,6 +27,8 @@ class CBasePane;
 class CDockablePane;
 class CMFCToolBar;
 class CMFCToolBarButton;
+class CMFCToolBarMenuButton;
+class CMFCPopupMenu;
 class CMFCCaptionButton;
 class CMFCStatusBar;
 class CMFCRibbonBar;
@@ -115,6 +117,16 @@ public:
   virtual void OnDrawButtonBorder(CDC* pDC, CMFCToolBarButton* pButton, CRect rect, AFX_BUTTON_STATE state);
   virtual COLORREF GetToolbarButtonTextColor(CMFCToolBarButton* pButton, AFX_BUTTON_STATE state);
   virtual void OnHighlightMenuItem(CDC* pDC, CMFCToolBarButton* pButton, CRect rect, COLORREF& clrText);
+  // ----- Popup menus: the border, the check of a checked item, and the
+  // button at the end of a personalized menu that shows all commands.
+  virtual void OnDrawMenuBorder(CDC* pDC, CMFCPopupMenu* pMenu, CRect rect);
+  virtual void OnDrawMenuCheck(CDC* pDC, CMFCToolBarMenuButton* pButton, CRect rect, BOOL bHighlight,
+                               BOOL bIsRadio);
+  virtual void OnDrawShowAllMenuItems(CDC* pDC, CRect rect, AFX_BUTTON_STATE state);
+  virtual int GetShowAllMenuItemsHeight(CDC* pDC, const CSize& sizeDefault);
+  // The background of a rarely used command that a personalized menu
+  // shows after the user asked for all commands.
+  virtual COLORREF GetMenuRarelyUsedColor() const;
 
   // ----- Dockable panes: the caption (returns its text color), its
   // buttons, and the divider that resizes the pane.

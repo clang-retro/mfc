@@ -36,7 +36,7 @@ public:
   virtual void OnDraw(CDC* pDC, const CRect& rect, CMFCToolBarImages* pImages, BOOL bHorz = TRUE,
                       BOOL bCustomizeMode = FALSE, BOOL bHighlight = FALSE, BOOL bDrawBorder = TRUE,
                       BOOL bGrayDisabledButtons = TRUE);
-  CMFCPopupMenu* GetPopupMenu() const { return NULL; }
+  CMFCPopupMenu* GetPopupMenu() const;
   void SetMenuOnly(BOOL bMenuOnly) { m_bMenuOnly = bMenuOnly; }
   void SetMessageWnd(CWnd* pWndMessage) { m_pWndMessage = pWndMessage; }
   void SetMenuPaletteMode(BOOL, int = 2) {}
@@ -48,6 +48,11 @@ public:
   static BOOL m_bAlwaysCallOwnerDraw;
 
 protected:
+  // Shows hMenu under the button (beside it on a vertical bar) as a
+  // CMFCPopupMenu owned by pOwner, and returns the command picked (0 for
+  // none). In customize mode the menu stays open, and this returns 0.
+  UINT _TrackMenu(CWnd* pWnd, HMENU hMenu, CWnd* pOwner);
+
   HMENU m_hMenu;
   BOOL m_bOwnMenu, m_bDroppedDown;
   CWnd* m_pWndMessage;
